@@ -1,5 +1,6 @@
 package com.ganyansosyal.mp3
 
+import android.app.PendingIntent
 import android.content.Intent
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.Player
@@ -22,7 +23,15 @@ class PlaybackService : MediaSessionService() {
             }
         })
         SesGuclendirici.bagla(oynatici.audioSessionId)
-        oturum = MediaSession.Builder(this, oynatici).build()
+        val ac = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java).addFlags(
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            ),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        oturum = MediaSession.Builder(this, oynatici).setSessionActivity(ac).build()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = oturum
