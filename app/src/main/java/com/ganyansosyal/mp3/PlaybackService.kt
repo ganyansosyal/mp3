@@ -1,0 +1,38 @@
+package com.ganyansosyal.mp3
+
+import android.content.Intent
+import androidx.media3.common.AudioAttributes
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSessionService
+
+class PlaybackService : MediaSessionService() {
+    private var oturum: MediaSession? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        val oynatici = ExoPlayer.Builder(this)
+            .setAudioAttributes(AudioAttributes.DEFAULT, true)
+            .setHandleAudioBecomingNoisy(true)
+            .build()
+        oturum = MediaSession.Builder(this, oynatici).build()
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = oturum
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val p = oturum?.player
+        if (p == null || !p.playWhenReady || p.mediaItemCount == 0) {
+            stopSelf()
+        }
+    }
+
+    override fun onDestroy() {
+        oturum?.run {
+            player.release()
+            release()
+        }
+        oturum = null
+        super.onDestroy()
+    }
+}
