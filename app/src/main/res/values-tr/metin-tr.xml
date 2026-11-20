@@ -14,4 +14,5 @@
     <string name="listeye_ekle">Listeye ekle</string>
     <string name="once_liste">Önce Listelerim sekmesinden bir liste oluştur.</string>
     <string name="sarki_sayisi">%1$d şarkı</string>
+    <string name="su_an_caliyor">Şu an çalıyor</string>
 </resources>
