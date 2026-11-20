@@ -1,0 +1,17 @@
+<resources>
+    <string name="sekme_muzik">My Music</string>
+    <string name="sekme_liste">Playlists</string>
+    <string name="bos_muzik">No music found</string>
+    <string name="bos_liste">No playlists yet</string>
+    <string name="liste_bos">This playlist is empty</string>
+    <string name="bilinmeyen">Unknown artist</string>
+    <string name="izin_metin">Allow access to your music files to see your songs.</string>
+    <string name="izin_ver">Allow</string>
+    <string name="yeni_liste">New playlist</string>
+    <string name="liste_adi">Playlist name</string>
+    <string name="olustur">Create</string>
+    <string name="iptal">Cancel</string>
+    <string name="listeye_ekle">Add to playlist</string>
+    <string name="once_liste">Create a playlist first in the Playlists tab.</string>
+    <string name="sarki_sayisi">%1$d songs</string>
+</resources>
