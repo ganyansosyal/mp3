@@ -4,7 +4,7 @@ import android.media.audiofx.LoudnessEnhancer
 
 /** Sesi %100'ün üstüne çıkarır. Oynatıcı servisinde aynı süreçte çalıştığı için doğrudan paylaşılır. */
 object SesGuclendirici {
-    private const val EN_FAZLA_MB = 1000 // +10 dB, bozulmayı sınırlamak için
+    private const val EN_FAZLA_MB = 500 // +5 dB, cızırtıyı önlemek için
 
     private var efekt: LoudnessEnhancer? = null
     private var yuzde = 0
