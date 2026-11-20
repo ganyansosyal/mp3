@@ -14,4 +14,5 @@
     <string name="listeye_ekle">Add to playlist</string>
     <string name="once_liste">Create a playlist first in the Playlists tab.</string>
     <string name="sarki_sayisi">%1$d songs</string>
+    <string name="su_an_caliyor">Now playing</string>
 </resources>
