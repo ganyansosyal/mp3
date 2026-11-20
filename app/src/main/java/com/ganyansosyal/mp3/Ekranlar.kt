@@ -5,6 +5,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
@@ -71,6 +75,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
@@ -105,6 +111,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     var menuGuc by remember { mutableStateOf(false) }
     var ekoAcik by remember { mutableStateOf(false) }
     val cekmece = rememberDrawerState(DrawerValue.Closed)
+    val arkaFirca = remember { Brush.verticalGradient(listOf(UstRenk, Zemin)) }
     val kapsam = rememberCoroutineScope()
 
     LaunchedEffect(model.caliyor, tamEkran) {
@@ -136,7 +143,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
         Modifier
             .fillMaxSize()
             .background(Zemin)
-            .background(Brush.verticalGradient(listOf(UstRenk, Zemin), startY = 0f, endY = 900f))
+            .background(arkaFirca)
     ) {
         Scaffold(
             containerColor = Color.Transparent,
@@ -245,20 +252,27 @@ fun Hap(yazi: String, secili: Boolean, tikla: () -> Unit) {
 @Composable
 fun Kapak(albumId: Long, modifier: Modifier, koseler: Dp = 6.dp) {
     val context = LocalContext.current
-    val bitmap by produceState<Bitmap?>(initialValue = KapakOnbellek.hazir(albumId), albumId) {
+    val ilk = remember(albumId) { KapakOnbellek.hazir(albumId) }
+    val bitmap by produceState<Bitmap?>(initialValue = ilk, albumId) {
         value = KapakOnbellek.hazir(albumId) ?: withContext(Dispatchers.IO) { KapakOnbellek.al(context, albumId) }
     }
+    val gorsel = remember(bitmap) { bitmap?.asImageBitmap() }
+    // Önbellekteyse anında görünür; diskten geliyorsa sertçe belirmez, yumuşakça açılır
+    val alfa = animateFloatAsState(
+        if (gorsel != null) 1f else 0f,
+        if (ilk != null) snap() else tween(150),
+        label = "kapak"
+    )
     Box(
         modifier.clip(RoundedCornerShape(koseler)).background(Yuzey),
         contentAlignment = Alignment.Center
     ) {
-        val b = bitmap
-        if (b != null) {
+        if (gorsel != null) {
             Image(
-                bitmap = b.asImageBitmap(),
+                bitmap = gorsel,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = alfa.value }
             )
         } else {
             Icon(Ikon.Nota, null, tint = Soluk, modifier = Modifier.fillMaxSize(0.4f))
@@ -432,6 +446,10 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
             if (q.isEmpty()) temel
             else temel.filter { duzle(it.baslik).contains(q) || duzle(it.sanatci).contains(q) }
         }
+        val baglam = LocalContext.current
+        LaunchedEffect(temel) {
+            withContext(Dispatchers.IO) { temel.take(60).forEach { KapakOnbellek.al(baglam, it.albumId) } }
+        }
         Column(Modifier.fillMaxSize()) {
             if (model.aramaAcik) AramaKutusu(model.ara) { model.aramaYaz(it) }
             if (liste.isEmpty()) {
@@ -439,7 +457,7 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
             } else {
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 8.dp)) {
                     item { OynatSatiri(model, liste) }
-                    itemsIndexed(liste, key = { _, s -> s.id }) { i, s ->
+                    itemsIndexed(liste, key = { _, s -> s.id }, contentType = { _, _ -> "sarki" }) { i, s ->
                         SarkiSatiri(s, s.id == model.calanId, {
                             // Kuyruk sekmedeki tüm şarkılar olsun, arama sadece bulmak için
                             model.cal(temel, temel.indexOfFirst { it.id == s.id }.coerceAtLeast(0))
@@ -622,7 +640,7 @@ fun ListeEkrani(model: Mp3Model, acik: String?, ac: (String?) -> Unit) {
                 }
             } else {
                 item { OynatSatiri(model, sarkilar) }
-                itemsIndexed(sarkilar, key = { _, s -> s.id }) { i, s ->
+                itemsIndexed(sarkilar, key = { _, s -> s.id }, contentType = { _, _ -> "sarki" }) { i, s ->
                     SarkiSatiri(s, s.id == model.calanId, { model.cal(sarkilar, i) }) {
                         SimgeDugme(Ikon.Kapat, { model.listedenCikar(acik, s.id) }, Soluk, boyut = 20.dp)
                     }
@@ -707,63 +725,56 @@ fun MiniOynatici(model: Mp3Model, ac: () -> Unit) {
     val s = model.calan ?: return
     val bilinmeyen = stringResource(R.string.bilinmeyen)
     val ton = kapakTonu(s.albumId)
-    val oran = if (model.sure > 0) (model.konum.toFloat() / model.sure).coerceIn(0f, 1f) else 0f
 
     Box(Modifier.navigationBarsPadding().padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) {
-        Column(
+        Row(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(ton)
+                .clip(RoundedCornerShape(50))
+                .background(
+                    Brush.horizontalGradient(listOf(ton, androidx.compose.ui.graphics.lerp(ton, Color.Black, 0.45f)))
+                )
                 .clickable(onClick = ac)
+                .padding(start = 4.dp, top = 4.dp, end = 10.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                Modifier.padding(start = 8.dp, top = 8.dp, end = 4.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Kapak(s.albumId, Modifier.size(44.dp), 6.dp)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        s.baslik,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        s.sanatci.ifBlank { bilinmeyen },
-                        color = Color.White.copy(alpha = 0.7f),
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+            Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+                Kapak(s.albumId, Modifier.size(32.dp), 50.dp)
+                Canvas(Modifier.fillMaxSize()) {
+                    val oran = if (model.sure > 0) (model.konum.toFloat() / model.sure).coerceIn(0f, 1f) else 0f
+                    val kalin = 2.dp.toPx()
+                    val yer = androidx.compose.ui.geometry.Offset(kalin / 2f, kalin / 2f)
+                    val boy = androidx.compose.ui.geometry.Size(size.width - kalin, size.height - kalin)
+                    drawArc(Color.White.copy(alpha = 0.25f), -90f, 360f, false, yer, boy, style = Stroke(kalin))
+                    drawArc(Color.White, -90f, 360f * oran, false, yer, boy, style = Stroke(kalin, cap = StrokeCap.Round))
                 }
-                SimgeDugme(Ikon.Onceki, { model.onceki() }, boyut = 24.dp)
-                SimgeDugme(
-                    if (model.caliyor) Ikon.Duraklat else Ikon.Oynat,
-                    { model.oynatDuraklat() },
-                    boyut = 30.dp
-                )
-                SimgeDugme(Ikon.Sonraki, { model.sonraki() }, boyut = 24.dp)
             }
-            Box(
-                Modifier
-                    .padding(horizontal = 8.dp)
-                    .padding(bottom = 6.dp)
-                    .fillMaxWidth()
-                    .height(2.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.25f))
-            ) {
-                Box(
-                    Modifier
-                        .fillMaxWidth(oran)
-                        .fillMaxHeight()
-                        .background(Color.White)
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    s.baslik,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    s.sanatci.ifBlank { bilinmeyen },
+                    color = Color.White.copy(alpha = 0.7f),
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
+            SimgeDugme(Ikon.Onceki, { model.onceki() }, kutu = 30.dp, boyut = 17.dp)
+            SimgeDugme(
+                if (model.caliyor) Ikon.Duraklat else Ikon.Oynat,
+                { model.oynatDuraklat() },
+                kutu = 30.dp,
+                boyut = 20.dp
+            )
+            SimgeDugme(Ikon.Sonraki, { model.sonraki() }, kutu = 30.dp, boyut = 17.dp)
         }
     }
 }
@@ -1085,6 +1096,7 @@ fun MenuPaneli(gucYuzde: Int, eko: () -> Unit, guc: () -> Unit, uyku: () -> Unit
     val ekoYazi = if (Ekolayzer.acik) {
         if (onAyar != null) "ON · " + stringResource(onAyar.ad) else "ON"
     } else "OFF"
+    val menuFirca = remember { Brush.verticalGradient(listOf(UstRenk, Color(0xFF121C26))) }
     ModalDrawerSheet(
         modifier = Modifier.width(240.dp),
         drawerContainerColor = Kart,
@@ -1093,7 +1105,7 @@ fun MenuPaneli(gucYuzde: Int, eko: () -> Unit, guc: () -> Unit, uyku: () -> Unit
         Column(
             Modifier
                 .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(UstRenk, Kart), endY = 800f))
+                .background(menuFirca)
         ) {
             Text(
                 stringResource(R.string.app_name),

@@ -59,7 +59,7 @@ fun EkolayzerEkrani(kapat: () -> Unit) {
         Modifier
             .fillMaxSize()
             .background(Zemin)
-            .background(Brush.verticalGradient(listOf(UstRenk, Zemin), startY = 0f, endY = 900f))
+            .background(Brush.verticalGradient(listOf(UstRenk, Zemin)))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
             .statusBarsPadding()
             .navigationBarsPadding()
