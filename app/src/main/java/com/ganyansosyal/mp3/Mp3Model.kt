@@ -56,6 +56,12 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
     private val dinleyici = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             durumuGuncelle(player)
+            if (events.containsAny(
+                    Player.EVENT_MEDIA_ITEM_TRANSITION,
+                    Player.EVENT_PLAY_WHEN_READY_CHANGED,
+                    Player.EVENT_TIMELINE_CHANGED
+                )
+            ) durumKaydet()
         }
     }
 
@@ -75,6 +81,7 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
             kontrol = k
             k.addListener(dinleyici)
             durumuGuncelle(k)
+            geriYukle()
         }, ContextCompat.getMainExecutor(ctx))
     }
 
@@ -92,6 +99,11 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
             konum = it.currentPosition
             if (it.duration > 0) sure = it.duration
         }
+        val simdi = System.currentTimeMillis()
+        if (simdi - sonKayit > 5000) {
+            sonKayit = simdi
+            durumKaydet()
+        }
     }
 
     fun tara() {
@@ -99,27 +111,60 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
             val sonuc = withContext(Dispatchers.IO) { sarkilariTara(getApplication()) }
             sarkilar = sonuc
             harita = sonuc.associateBy { it.id }
+            geriYukle()
         }
     }
 
     fun cal(liste: List<Sarki>, bas: Int) {
         val k = kontrol ?: return
-        val ogeler = liste.map { s ->
-            MediaItem.Builder()
-                .setMediaId(s.id.toString())
-                .setUri(s.uri)
-                .setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setTitle(s.baslik)
-                        .setArtist(s.sanatci)
-                        .setArtworkUri(albumUri(s.albumId))
-                        .build()
-                )
-                .build()
-        }
+        val ogeler = liste.map { ogeYap(it) }
         k.setMediaItems(ogeler, bas, 0L)
         k.prepare()
         k.play()
+    }
+
+    private fun ogeYap(s: Sarki): MediaItem =
+        MediaItem.Builder()
+            .setMediaId(s.id.toString())
+            .setUri(s.uri)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(s.baslik)
+                    .setArtist(s.sanatci)
+                    .setArtworkUri(albumUri(s.albumId))
+                    .build()
+            )
+            .build()
+
+    // Kalınan yerden devam: son kuyruk, sıra ve konum kaydedilir
+    private var sonKayit = 0L
+    private var geriYuklendi = false
+
+    private fun durumKaydet() {
+        val k = kontrol ?: return
+        if (!geriYuklendi || k.mediaItemCount == 0) return
+        val idler = (0 until k.mediaItemCount).joinToString(",") { k.getMediaItemAt(it).mediaId }
+        prefs.edit()
+            .putString("son_kuyruk", idler)
+            .putInt("son_sira", k.currentMediaItemIndex)
+            .putLong("son_konum", k.currentPosition)
+            .apply()
+    }
+
+    private fun geriYukle() {
+        val k = kontrol ?: return
+        if (geriYuklendi || harita.isEmpty()) return
+        geriYuklendi = true
+        if (k.mediaItemCount > 0) return
+        val idler = prefs.getString("son_kuyruk", null)
+            ?.split(",")?.mapNotNull { it.toLongOrNull() } ?: return
+        val liste = idler.mapNotNull { harita[it] }
+        if (liste.isEmpty()) return
+        val sira = prefs.getInt("son_sira", 0)
+        val hedefId = idler.getOrNull(sira)
+        val yeniSira = liste.indexOfFirst { it.id == hedefId }.coerceAtLeast(0)
+        k.setMediaItems(liste.map { ogeYap(it) }, yeniSira, prefs.getLong("son_konum", 0L))
+        k.prepare()
     }
 
     fun oynatDuraklat() {
@@ -204,6 +249,7 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        durumKaydet()
         kontrol?.removeListener(dinleyici)
         kontrol?.release()
         kontrol = null

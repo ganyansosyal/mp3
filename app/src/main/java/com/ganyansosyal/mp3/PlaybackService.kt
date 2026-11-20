@@ -23,6 +23,7 @@ class PlaybackService : MediaSessionService() {
             }
         })
         SesGuclendirici.bagla(oynatici.audioSessionId)
+        UykuSayaci.bagla(oynatici)
         val ac = PendingIntent.getActivity(
             this,
             0,
@@ -50,6 +51,7 @@ class PlaybackService : MediaSessionService() {
         }
         oturum = null
         SesGuclendirici.birak()
+        UykuSayaci.birak()
         super.onDestroy()
     }
 }

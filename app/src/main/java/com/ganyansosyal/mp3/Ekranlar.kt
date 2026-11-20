@@ -36,6 +36,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -63,6 +64,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -352,13 +355,73 @@ fun MuzikEkrani(model: Mp3Model, izinIste: () -> Unit, ekle: (Sarki) -> Unit) {
     } else if (model.sarkilar.isEmpty()) {
         Bos(stringResource(R.string.bos_muzik))
     } else {
-        LazyColumn(contentPadding = PaddingValues(bottom = 8.dp)) {
-            item { OynatSatiri(model, model.sarkilar) }
-            itemsIndexed(model.sarkilar, key = { _, s -> s.id }) { i, s ->
-                SarkiSatiri(s, s.id == model.calanId, { model.cal(model.sarkilar, i) }) {
-                    SimgeDugme(Ikon.ListeEkle, { ekle(s) }, Soluk)
+        var ara by remember { mutableStateOf("") }
+        val q = duzle(ara.trim())
+        val liste = remember(model.sarkilar, q) {
+            if (q.isEmpty()) model.sarkilar
+            else model.sarkilar.filter { duzle(it.baslik).contains(q) || duzle(it.sanatci).contains(q) }
+        }
+        Column(Modifier.fillMaxSize()) {
+            AramaKutusu(ara) { ara = it }
+            if (liste.isEmpty()) {
+                Box(Modifier.weight(1f)) { Bos(stringResource(R.string.sonuc_yok)) }
+            } else {
+                LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 8.dp)) {
+                    item { OynatSatiri(model, liste) }
+                    itemsIndexed(liste, key = { _, s -> s.id }) { i, s ->
+                        SarkiSatiri(s, s.id == model.calanId, { model.cal(liste, i) }) {
+                            SimgeDugme(Ikon.ListeEkle, { ekle(s) }, Soluk)
+                        }
+                    }
                 }
             }
+        }
+    }
+}
+
+/** Türkçe karakterleri sadeleştirir: "Şarkılar" aramada "sarkilar" ile de bulunur. */
+private fun duzle(s: String): String =
+    s.map {
+        when (it) {
+            'İ', 'I', 'ı' -> 'i'
+            'ş', 'Ş' -> 's'
+            'ğ', 'Ğ' -> 'g'
+            'ü', 'Ü' -> 'u'
+            'ö', 'Ö' -> 'o'
+            'ç', 'Ç' -> 'c'
+            else -> it.lowercaseChar()
+        }
+    }.joinToString("")
+
+@Composable
+fun AramaKutusu(deger: String, degisti: (String) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .height(44.dp)
+            .clip(CircleShape)
+            .background(Yuzey)
+            .padding(start = 14.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Ikon.Ara, null, tint = Soluk, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.weight(1f)) {
+            if (deger.isEmpty()) {
+                Text(stringResource(R.string.ara), color = Soluk, fontSize = 15.sp, maxLines = 1)
+            }
+            BasicTextField(
+                value = deger,
+                onValueChange = degisti,
+                singleLine = true,
+                textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
+                cursorBrush = SolidColor(Vurgu),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        if (deger.isNotEmpty()) {
+            SimgeDugme(Ikon.Kapat, { degisti("") }, Soluk, kutu = 36.dp, boyut = 18.dp)
         }
     }
 }
@@ -678,6 +741,7 @@ fun TamOynatici(model: Mp3Model, kapat: () -> Unit) {
     val bilinmeyen = stringResource(R.string.bilinmeyen)
     val ton = kapakTonu(s?.albumId ?: -1L)
     var surukle by remember { mutableStateOf<Float?>(null) }
+    var uykuDialog by remember { mutableStateOf(false) }
     val enFazla = if (model.sure > 0) model.sure.toFloat() else 1f
     val simdi = (surukle ?: model.konum.toFloat()).coerceIn(0f, enFazla)
 
@@ -692,16 +756,30 @@ fun TamOynatici(model: Mp3Model, kapat: () -> Unit) {
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             SimgeDugme(Ikon.Asagi, kapat, boyut = 32.dp)
-            Text(
-                stringResource(R.string.su_an_caliyor),
-                color = Color.White,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    stringResource(R.string.su_an_caliyor),
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                if (UykuSayaci.kalanSn > 0) {
+                    Text(
+                        sureYaz(UykuSayaci.kalanSn * 1000L),
+                        color = Vurgu,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            SimgeDugme(
+                Ikon.Zamanlayici,
+                { uykuDialog = true },
+                if (UykuSayaci.kalanSn > 0) Vurgu else Color.White,
+                boyut = 26.dp
             )
-            Spacer(Modifier.width(44.dp))
         }
+        if (uykuDialog) UykuDialog { uykuDialog = false }
         Spacer(Modifier.weight(1f))
         if (s != null) {
             Kapak(s.albumId, Modifier.fillMaxWidth().aspectRatio(1f), 12.dp)
@@ -801,4 +879,45 @@ fun TamOynatici(model: Mp3Model, kapat: () -> Unit) {
         }
         Spacer(Modifier.weight(1f))
     }
+}
+
+@Composable
+fun UykuDialog(kapat: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = kapat,
+        containerColor = Yuzey,
+        titleContentColor = Color.White,
+        textContentColor = Color.White,
+        title = { Text(stringResource(R.string.uyku_zamanlayici)) },
+        text = {
+            Column {
+                listOf(15, 30, 45, 60).forEach { dk ->
+                    Text(
+                        stringResource(R.string.uyku_dk, dk),
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                UykuSayaci.kur(dk)
+                                kapat()
+                            }
+                            .padding(horizontal = 8.dp, vertical = 12.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            if (UykuSayaci.kalanSn > 0) {
+                TextButton(onClick = {
+                    UykuSayaci.kur(0)
+                    kapat()
+                }) { Text(stringResource(R.string.uyku_kapat)) }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = kapat) { Text(stringResource(R.string.iptal)) }
+        }
+    )
 }
