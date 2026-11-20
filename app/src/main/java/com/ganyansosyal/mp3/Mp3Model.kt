@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.ComponentName
 import android.content.Context
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +25,8 @@ import org.json.JSONObject
 
 class Mp3Model(app: Application) : AndroidViewModel(app) {
     var izinVar by mutableStateOf(true)
+    var yukleniyor by mutableStateOf(true)
+        private set
     var sarkilar by mutableStateOf<List<Sarki>>(emptyList())
         private set
     var harita by mutableStateOf<Map<Long, Sarki>>(emptyMap())
@@ -45,6 +48,8 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
         private set
 
     var guclendirme by mutableIntStateOf(0)
+        private set
+    var hiz by mutableFloatStateOf(1f)
         private set
 
     var favoriler by mutableStateOf<Set<Long>>(emptySet())
@@ -77,6 +82,8 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
         guclendirme = prefs.getInt("guc", 0)
         favoriler = prefs.getString("fav", "")?.split(",")?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet()
         SesGuclendirici.ayarla(guclendirme)
+        Ekolayzer.yukle(app)
+        onbellekten()
         listeleriYukle()
         baglan()
     }
@@ -101,6 +108,7 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
         karistir = p.shuffleModeEnabled
         tekrar = p.repeatMode
         konum = p.currentPosition
+        hiz = p.playbackParameters.speed
     }
 
     fun konumuYenile() {
@@ -120,7 +128,49 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
             val sonuc = withContext(Dispatchers.IO) { sarkilariTara(getApplication()) }
             sarkilar = sonuc
             harita = sonuc.associateBy { it.id }
+            yukleniyor = false
+            onbellegeYaz(sonuc)
+            kapaklariIsit(sonuc)
             geriYukle()
+        }
+    }
+
+    // Liste son taramadan önbelleğe yazılır; açılışta ekran boş kalmaz, kayma olmaz
+    // İlk ekrandaki kapaklar önceden yüklenir, tek tek belirmez
+    private fun kapaklariIsit(liste: List<Sarki>) {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            liste.take(40).map { it.albumId }.distinct().forEach { KapakOnbellek.al(ctx, it) }
+        }
+    }
+
+    private fun onbellegeYaz(liste: List<Sarki>) {
+        val dizi = JSONArray()
+        liste.forEach {
+            dizi.put(
+                JSONObject().put("i", it.id).put("b", it.baslik).put("s", it.sanatci)
+                    .put("d", it.sure).put("a", it.albumId)
+            )
+        }
+        prefs.edit().putString("onbellek", dizi.toString()).apply()
+    }
+
+    private fun onbellekten() {
+        val metin = prefs.getString("onbellek", null)
+        if (metin == null) return
+        try {
+            val dizi = JSONArray(metin)
+            val liste = List(dizi.length()) {
+                val o = dizi.getJSONObject(it)
+                Sarki(o.getLong("i"), o.getString("b"), o.getString("s"), o.getLong("d"), o.getLong("a"))
+            }
+            if (liste.isNotEmpty()) {
+                sarkilar = liste
+                harita = liste.associateBy { it.id }
+                yukleniyor = false
+                kapaklariIsit(liste)
+            }
+        } catch (e: Exception) {
         }
     }
 
@@ -206,6 +256,13 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
     fun git(ms: Long) {
         kontrol?.seekTo(ms)
         konum = ms
+    }
+
+    fun hizDegistir() {
+        val k = kontrol ?: return
+        val liste = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+        val sira = liste.indexOfFirst { it == k.playbackParameters.speed }
+        k.setPlaybackSpeed(liste[(sira + 1) % liste.size])
     }
 
     fun karistirDegistir() {

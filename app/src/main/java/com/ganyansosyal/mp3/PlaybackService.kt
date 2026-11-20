@@ -20,9 +20,12 @@ class PlaybackService : MediaSessionService() {
         oynatici.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 SesGuclendirici.bagla(audioSessionId)
+                Ekolayzer.bagla(audioSessionId)
             }
         })
+        Ekolayzer.yukle(this)
         SesGuclendirici.bagla(oynatici.audioSessionId)
+        Ekolayzer.bagla(oynatici.audioSessionId)
         UykuSayaci.bagla(oynatici)
         val ac = PendingIntent.getActivity(
             this,
@@ -51,6 +54,7 @@ class PlaybackService : MediaSessionService() {
         }
         oturum = null
         SesGuclendirici.birak()
+        Ekolayzer.birak()
         UykuSayaci.birak()
         super.onDestroy()
     }

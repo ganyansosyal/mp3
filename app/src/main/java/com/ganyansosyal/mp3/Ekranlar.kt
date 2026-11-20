@@ -10,6 +10,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -41,6 +42,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +60,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,6 +89,7 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 // ---------- Ana iskelet ----------
@@ -94,6 +101,11 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     var tamEkran by remember { mutableStateOf(false) }
     val favSayi = remember(model.sarkilar, model.favoriler) { model.sarkilar.count { it.id in model.favoriler } }
     var eklenecek by remember { mutableStateOf<Sarki?>(null) }
+    var menuUyku by remember { mutableStateOf(false) }
+    var menuGuc by remember { mutableStateOf(false) }
+    var ekoAcik by remember { mutableStateOf(false) }
+    val cekmece = rememberDrawerState(DrawerValue.Closed)
+    val kapsam = rememberCoroutineScope()
 
     LaunchedEffect(model.caliyor, tamEkran) {
         model.konumuYenile()
@@ -103,9 +115,22 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
         }
     }
     BackHandler(enabled = tamEkran) { tamEkran = false }
+    BackHandler(enabled = !tamEkran && cekmece.isOpen) { kapsam.launch { cekmece.close() } }
     BackHandler(enabled = !tamEkran && sekme <= 1 && model.aramaAcik) { model.aramaDegistir() }
     BackHandler(enabled = !tamEkran && sekme == 2 && acikListe != null) { acikListe = null }
+    BackHandler(enabled = ekoAcik) { ekoAcik = false }
 
+    ModalNavigationDrawer(
+        drawerState = cekmece,
+        gesturesEnabled = !tamEkran && !ekoAcik,
+        drawerContent = {
+            MenuPaneli(
+                eko = { kapsam.launch { cekmece.close() }; ekoAcik = true },
+                guc = { kapsam.launch { cekmece.close() }; menuGuc = true },
+                uyku = { kapsam.launch { cekmece.close() }; menuUyku = true }
+            )
+        }
+    ) {
     Box(
         Modifier
             .fillMaxSize()
@@ -116,7 +141,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
-                UstBar(sekme, favSayi, model.aramaAcik, { model.aramaDegistir() }) {
+                UstBar(sekme, favSayi, model.aramaAcik, { kapsam.launch { cekmece.open() } }, { model.aramaDegistir() }) {
                     if (model.aramaAcik) model.aramaDegistir()
                     sekme = it
                     acikListe = null
@@ -144,19 +169,25 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
             enter = slideInVertically { it },
             exit = slideOutVertically { it }
         ) {
-            TamOynatici(model) { tamEkran = false }
+            TamOynatici(model, { ekoAcik = true }) { tamEkran = false }
         }
+        if (ekoAcik) EkolayzerEkrani { ekoAcik = false }
         eklenecek?.let { s -> ListeSecDialog(model, s) { eklenecek = null } }
+        if (menuUyku) UykuDialog { menuUyku = false }
+        if (menuGuc) GuclendirDialog(model) { menuGuc = false }
+    }
     }
 }
 
 @Composable
-fun UstBar(secili: Int, favSayi: Int, aramaAcik: Boolean, aramaDegistir: () -> Unit, sec: (Int) -> Unit) {
+fun UstBar(secili: Int, favSayi: Int, aramaAcik: Boolean, menuAc: () -> Unit, aramaDegistir: () -> Unit, sec: (Int) -> Unit) {
     Column(Modifier.statusBarsPadding()) {
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            SimgeDugme(Ikon.Menu, menuAc, boyut = 26.dp)
+            Spacer(Modifier.width(4.dp))
             Text(
                 text = stringResource(R.string.app_name),
                 fontSize = 30.sp,
@@ -213,8 +244,8 @@ fun Hap(yazi: String, secili: Boolean, tikla: () -> Unit) {
 @Composable
 fun Kapak(albumId: Long, modifier: Modifier, koseler: Dp = 6.dp) {
     val context = LocalContext.current
-    val bitmap by produceState<Bitmap?>(initialValue = null, albumId) {
-        value = withContext(Dispatchers.IO) { KapakOnbellek.al(context, albumId) }
+    val bitmap by produceState<Bitmap?>(initialValue = KapakOnbellek.hazir(albumId), albumId) {
+        value = KapakOnbellek.hazir(albumId) ?: withContext(Dispatchers.IO) { KapakOnbellek.al(context, albumId) }
     }
     Box(
         modifier.clip(RoundedCornerShape(koseler)).background(Yuzey),
@@ -234,21 +265,24 @@ fun Kapak(albumId: Long, modifier: Modifier, koseler: Dp = 6.dp) {
     }
 }
 
+private fun tonHesapla(b: Bitmap): Color {
+    val px = Bitmap.createScaledBitmap(b, 1, 1, true).getPixel(0, 0)
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(px, hsv)
+    hsv[1] = hsv[1].coerceAtMost(0.75f)
+    hsv[2] = hsv[2].coerceIn(0.28f, 0.42f)
+    return Color(android.graphics.Color.HSVToColor(hsv))
+}
+
 /** Kapağın ortalama rengini koyulaştırıp mini/tam oynatıcı zemini yapar. */
 @Composable
 fun kapakTonu(albumId: Long): Color {
     val context = LocalContext.current
-    val ton by produceState(VarsayilanTon, albumId) {
+    val ilk = remember(albumId) { KapakOnbellek.hazir(albumId)?.let { tonHesapla(it) } ?: VarsayilanTon }
+    val ton by produceState(ilk, albumId) {
         value = withContext(Dispatchers.IO) {
             val b = KapakOnbellek.al(context, albumId)
-            if (b == null) VarsayilanTon else {
-                val px = Bitmap.createScaledBitmap(b, 1, 1, true).getPixel(0, 0)
-                val hsv = FloatArray(3)
-                android.graphics.Color.colorToHSV(px, hsv)
-                hsv[1] = hsv[1].coerceAtMost(0.75f)
-                hsv[2] = hsv[2].coerceIn(0.28f, 0.42f)
-                Color(android.graphics.Color.HSVToColor(hsv))
-            }
+            if (b == null) VarsayilanTon else tonHesapla(b)
         }
     }
     return animateColorAsState(ton, label = "ton").value
@@ -388,7 +422,7 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
             ) { Text(stringResource(R.string.izin_ver), fontWeight = FontWeight.Bold) }
         }
     } else if (model.sarkilar.isEmpty()) {
-        Bos(stringResource(R.string.bos_muzik))
+        if (!model.yukleniyor) Bos(stringResource(R.string.bos_muzik))
     } else if (favori && temel.isEmpty()) {
         Bos(stringResource(R.string.bos_favori))
     } else {
@@ -789,12 +823,13 @@ fun Cubuk(
 }
 
 @Composable
-fun TamOynatici(model: Mp3Model, kapat: () -> Unit) {
+fun TamOynatici(model: Mp3Model, ekoAc: () -> Unit, kapat: () -> Unit) {
     val s = model.calan
     val bilinmeyen = stringResource(R.string.bilinmeyen)
     val ton = kapakTonu(s?.albumId ?: -1L)
     var surukle by remember { mutableStateOf<Float?>(null) }
     var uykuDialog by remember { mutableStateOf(false) }
+    var gucDialog by remember { mutableStateOf(false) }
     val enFazla = if (model.sure > 0) model.sure.toFloat() else 1f
     val simdi = (surukle ?: model.konum.toFloat()).coerceIn(0f, enFazla)
 
@@ -837,21 +872,33 @@ fun TamOynatici(model: Mp3Model, kapat: () -> Unit) {
         if (s != null) {
             Kapak(s.albumId, Modifier.fillMaxWidth().aspectRatio(1f), 12.dp)
             Spacer(Modifier.height(32.dp))
-            Text(
-                s.baslik,
-                color = Color.White,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                s.sanatci.ifBlank { bilinmeyen },
-                color = Color.White.copy(alpha = 0.7f),
-                fontSize = 16.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        s.baslik,
+                        color = Color.White,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        s.sanatci.ifBlank { bilinmeyen },
+                        color = Color.White.copy(alpha = 0.7f),
+                        fontSize = 16.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                val fav = s.id in model.favoriler
+                SimgeDugme(
+                    if (fav) Ikon.KalpDolu else Ikon.Kalp,
+                    { model.favoriDegistir(s.id) },
+                    if (fav) Vurgu else Color.White,
+                    kutu = 48.dp,
+                    boyut = 28.dp
+                )
+            }
         }
         Spacer(Modifier.height(16.dp))
         Cubuk(
@@ -900,36 +947,29 @@ fun TamOynatici(model: Mp3Model, kapat: () -> Unit) {
                 kutu = 48.dp
             )
         }
-        Spacer(Modifier.height(20.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
+        Spacer(Modifier.height(24.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            YuvarlakDugme(
+                Ikon.Hiz,
+                "${model.hiz}x",
+                model.hiz != 1f,
+                stringResource(R.string.hiz)
+            ) { model.hizDegistir() }
+            YuvarlakDugme(
+                Ikon.Ayar,
+                if (Ekolayzer.acik) "ON" else "OFF",
+                Ekolayzer.acik,
+                stringResource(R.string.ekolayzer),
+                ekoAc
+            )
+            YuvarlakDugme(
                 Ikon.Ses,
-                null,
-                tint = if (model.guclendirme > 0) Vurgu else Soluk,
-                modifier = Modifier.size(22.dp)
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    stringResource(R.string.ses_guclendir),
-                    color = Soluk,
-                    fontSize = 12.sp
-                )
-                Cubuk(
-                    deger = model.guclendirme.toFloat(),
-                    enFazla = 100f,
-                    surukleniyor = { model.guclendirmeAyarla(it.toInt()) },
-                    birak = { model.guclendirmeAyarla(it.toInt()) }
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            Text(
                 "%${model.guclendirme}",
-                color = if (model.guclendirme > 0) Vurgu else Soluk,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
-            )
+                model.guclendirme > 0,
+                stringResource(R.string.ses_guclendir)
+            ) { gucDialog = true }
         }
+        if (gucDialog) GuclendirDialog(model) { gucDialog = false }
         Spacer(Modifier.weight(1f))
     }
 }
@@ -973,4 +1013,84 @@ fun UykuDialog(kapat: () -> Unit) {
             TextButton(onClick = kapat) { Text(stringResource(R.string.iptal)) }
         }
     )
+}
+
+@Composable
+fun GuclendirDialog(model: Mp3Model, kapat: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = kapat,
+        containerColor = Yuzey,
+        titleContentColor = Color.White,
+        textContentColor = Color.White,
+        title = { Text(stringResource(R.string.ses_guclendir)) },
+        text = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    Cubuk(
+                        deger = model.guclendirme.toFloat(),
+                        enFazla = 100f,
+                        surukleniyor = { model.guclendirmeAyarla(it.toInt()) },
+                        birak = { model.guclendirmeAyarla(it.toInt()) }
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    "%${model.guclendirme}",
+                    color = if (model.guclendirme > 0) Vurgu else Soluk,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = kapat) { Text(stringResource(R.string.tamam)) }
+        }
+    )
+}
+
+// ---------- Yan menü ----------
+
+@Composable
+fun MenuPaneli(eko: () -> Unit, guc: () -> Unit, uyku: () -> Unit) {
+    ModalDrawerSheet(drawerContainerColor = Kart, drawerContentColor = Color.White) {
+        Text(
+            stringResource(R.string.app_name),
+            color = Color.White,
+            fontSize = 34.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.statusBarsPadding().padding(start = 24.dp, top = 32.dp, bottom = 32.dp)
+        )
+        MenuSatiri(Ikon.Ayar, stringResource(R.string.ekolayzer), eko)
+        MenuSatiri(Ikon.Ses, stringResource(R.string.ses_guclendir), guc)
+        MenuSatiri(Ikon.Zamanlayici, stringResource(R.string.uyku_zamanlayici), uyku)
+    }
+}
+
+@Composable
+fun MenuSatiri(simge: ImageVector, yazi: String, tikla: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = tikla).padding(horizontal = 24.dp, vertical = 18.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(simge, null, tint = Color.White, modifier = Modifier.size(26.dp))
+        Spacer(Modifier.width(24.dp))
+        Text(yazi, color = Color.White, fontSize = 18.sp)
+    }
+}
+
+@Composable
+fun YuvarlakDugme(simge: ImageVector, etiket: String, aktif: Boolean, aciklama: String, tikla: () -> Unit) {
+    val renk = if (aktif) Vurgu else Color.White
+    Column(
+        Modifier
+            .size(56.dp)
+            .clip(CircleShape)
+            .border(1.dp, if (aktif) Vurgu else Soluk.copy(alpha = 0.5f), CircleShape)
+            .clickable(onClick = tikla),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(simge, aciklama, tint = renk, modifier = Modifier.size(22.dp))
+        Text(etiket, color = renk, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
 }

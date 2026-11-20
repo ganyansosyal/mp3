@@ -61,8 +61,12 @@ fun sarkilariTara(context: Context): List<Sarki> {
 }
 
 object KapakOnbellek {
-    private val onbellek = LruCache<Long, Bitmap>(40)
+    private val onbellek = LruCache<Long, Bitmap>(120)
     private val yok = HashSet<Long>()
+
+    /** Önbellekteyse anında döner, diske gitmez (ilk karede titremeyi önler). */
+    @Synchronized
+    fun hazir(albumId: Long): Bitmap? = onbellek.get(albumId)
 
     @Synchronized
     fun al(context: Context, albumId: Long): Bitmap? {
