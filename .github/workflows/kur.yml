@@ -24,17 +24,131 @@ jobs:
       APP_ADI: ${{ inputs.uygulama_adi }}
     steps:
       - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: actions/setup-java@v4
         with:
-          channel: stable
-      - name: Flutter iskeleti
-        run: flutter create --org "$ORG" --project-name "$PROJE" --platforms android .
-      - name: Uygulama adını ayarla
-        run: sed -i "s/android:label=\"[^\"]*\"/android:label=\"$APP_ADI\"/" android/app/src/main/AndroidManifest.xml
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+      - name: Eski dosyaları temizle
+        run: find . -mindepth 1 -maxdepth 1 ! -name .git ! -name .github -exec rm -rf {} +
+      - name: Kotlin projesini yaz
+        run: |
+          PKG_DIR="app/src/main/java/$(echo "$ORG" | tr . /)/$PROJE"
+          mkdir -p "$PKG_DIR" app/src/main/res/values
+          cat > .gitignore <<EOF
+          .gradle/
+          build/
+          local.properties
+          .idea/
+          *.iml
+          EOF
+          cat > settings.gradle.kts <<EOF
+          pluginManagement {
+              repositories { google(); mavenCentral(); gradlePluginPortal() }
+          }
+          dependencyResolutionManagement {
+              repositories { google(); mavenCentral() }
+          }
+          rootProject.name = "$PROJE"
+          include(":app")
+          EOF
+          cat > build.gradle.kts <<EOF
+          plugins {
+              id("com.android.application") version "8.7.3" apply false
+              id("org.jetbrains.kotlin.android") version "2.0.21" apply false
+              id("org.jetbrains.kotlin.plugin.compose") version "2.0.21" apply false
+          }
+          EOF
+          cat > gradle.properties <<EOF
+          android.useAndroidX=true
+          org.gradle.jvmargs=-Xmx2g
+          EOF
+          cat > app/build.gradle.kts <<EOF
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+              id("org.jetbrains.kotlin.plugin.compose")
+          }
+          android {
+              namespace = "$ORG.$PROJE"
+              compileSdk = 35
+              defaultConfig {
+                  applicationId = "$ORG.$PROJE"
+                  minSdk = 24
+                  targetSdk = 35
+                  versionCode = 1
+                  versionName = "1.0"
+              }
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions { jvmTarget = "17" }
+              buildFeatures { compose = true }
+          }
+          dependencies {
+              implementation(platform("androidx.compose:compose-bom:2024.10.01"))
+              implementation("androidx.compose.ui:ui")
+              implementation("androidx.compose.material3:material3")
+              implementation("androidx.activity:activity-compose:1.9.3")
+          }
+          EOF
+          cat > app/src/main/AndroidManifest.xml <<EOF
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application
+                  android:label="@string/app_name"
+                  android:theme="@style/Theme.App">
+                  <activity android:name=".MainActivity" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+          cat > app/src/main/res/values/strings.xml <<EOF
+          <resources>
+              <string name="app_name">$APP_ADI</string>
+          </resources>
+          EOF
+          cat > app/src/main/res/values/themes.xml <<EOF
+          <resources>
+              <style name="Theme.App" parent="android:Theme.Material.NoActionBar" />
+          </resources>
+          EOF
+          cat > "$PKG_DIR/MainActivity.kt" <<EOF
+          package $ORG.$PROJE
+
+          import android.os.Bundle
+          import androidx.activity.ComponentActivity
+          import androidx.activity.compose.setContent
+          import androidx.compose.material3.MaterialTheme
+          import androidx.compose.material3.Surface
+          import androidx.compose.material3.Text
+          import androidx.compose.material3.darkColorScheme
+
+          class MainActivity : ComponentActivity() {
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  setContent {
+                      MaterialTheme(colorScheme = darkColorScheme()) {
+                          Surface { Text("Merhaba") }
+                      }
+                  }
+              }
+          }
+          EOF
+      - name: Gradle wrapper
+        run: gradle wrapper --gradle-version 8.10.2
+      - name: Derleme denemesi
+        run: ./gradlew assembleDebug --no-daemon
       - name: Commit ve push
         run: |
           git config user.name "github-actions"
           git config user.email "actions@github.com"
           git add -A
-          git commit -m "Flutter iskeleti"
+          git commit -m "Kotlin Compose iskeleti"
           git push
