@@ -769,6 +769,36 @@ fun TamOynatici(model: Mp3Model, kapat: () -> Unit) {
                 kutu = 48.dp
             )
         }
+        Spacer(Modifier.height(20.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                Ikon.Ses,
+                null,
+                tint = if (model.guclendirme > 0) Vurgu else Soluk,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.ses_guclendir),
+                    color = Soluk,
+                    fontSize = 12.sp
+                )
+                Cubuk(
+                    deger = model.guclendirme.toFloat(),
+                    enFazla = 100f,
+                    surukleniyor = { model.guclendirmeAyarla(it.toInt()) },
+                    birak = { model.guclendirmeAyarla(it.toInt()) }
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Text(
+                "%${model.guclendirme}",
+                color = if (model.guclendirme > 0) Vurgu else Soluk,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
         Spacer(Modifier.weight(1f))
     }
 }

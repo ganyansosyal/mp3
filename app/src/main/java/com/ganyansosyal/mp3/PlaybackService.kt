@@ -2,6 +2,7 @@ package com.ganyansosyal.mp3
 
 import android.content.Intent
 import androidx.media3.common.AudioAttributes
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -15,6 +16,12 @@ class PlaybackService : MediaSessionService() {
             .setAudioAttributes(AudioAttributes.DEFAULT, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
+        oynatici.addListener(object : Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                SesGuclendirici.bagla(audioSessionId)
+            }
+        })
+        SesGuclendirici.bagla(oynatici.audioSessionId)
         oturum = MediaSession.Builder(this, oynatici).build()
     }
 
@@ -33,6 +40,7 @@ class PlaybackService : MediaSessionService() {
             release()
         }
         oturum = null
+        SesGuclendirici.birak()
         super.onDestroy()
     }
 }

@@ -44,6 +44,9 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
     var tekrar by mutableIntStateOf(Player.REPEAT_MODE_OFF)
         private set
 
+    var guclendirme by mutableIntStateOf(0)
+        private set
+
     val calan: Sarki?
         get() = harita[calanId]
 
@@ -57,6 +60,8 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
     }
 
     init {
+        guclendirme = prefs.getInt("guc", 0)
+        SesGuclendirici.ayarla(guclendirme)
         listeleriYukle()
         baglan()
     }
@@ -120,6 +125,12 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
     fun oynatDuraklat() {
         val k = kontrol ?: return
         if (k.isPlaying) k.pause() else k.play()
+    }
+
+    fun guclendirmeAyarla(yuzde: Int) {
+        guclendirme = yuzde.coerceIn(0, 100)
+        SesGuclendirici.ayarla(guclendirme)
+        prefs.edit().putInt("guc", guclendirme).apply()
     }
 
     fun sonraki() { kontrol?.seekToNext() }
