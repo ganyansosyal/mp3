@@ -47,6 +47,14 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
     var guclendirme by mutableIntStateOf(0)
         private set
 
+    var favoriler by mutableStateOf<Set<Long>>(emptySet())
+        private set
+
+    var aramaAcik by mutableStateOf(false)
+        private set
+    var ara by mutableStateOf("")
+        private set
+
     val calan: Sarki?
         get() = harita[calanId]
 
@@ -67,6 +75,7 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
 
     init {
         guclendirme = prefs.getInt("guc", 0)
+        favoriler = prefs.getString("fav", "")?.split(",")?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet()
         SesGuclendirici.ayarla(guclendirme)
         listeleriYukle()
         baglan()
@@ -177,6 +186,18 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
         SesGuclendirici.ayarla(guclendirme)
         prefs.edit().putInt("guc", guclendirme).apply()
     }
+
+    fun favoriDegistir(id: Long) {
+        favoriler = if (id in favoriler) favoriler - id else favoriler + id
+        prefs.edit().putString("fav", favoriler.joinToString(",")).apply()
+    }
+
+    fun aramaDegistir() {
+        aramaAcik = !aramaAcik
+        if (!aramaAcik) ara = ""
+    }
+
+    fun aramaYaz(metin: String) { ara = metin }
 
     fun sonraki() { kontrol?.seekToNext() }
 

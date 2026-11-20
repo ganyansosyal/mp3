@@ -92,6 +92,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     var sekme by remember { mutableIntStateOf(0) }
     var acikListe by remember { mutableStateOf<String?>(null) }
     var tamEkran by remember { mutableStateOf(false) }
+    val favSayi = remember(model.sarkilar, model.favoriler) { model.sarkilar.count { it.id in model.favoriler } }
     var eklenecek by remember { mutableStateOf<Sarki?>(null) }
 
     LaunchedEffect(model.caliyor, tamEkran) {
@@ -102,8 +103,8 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
         }
     }
     BackHandler(enabled = tamEkran) { tamEkran = false }
-    BackHandler(enabled = !tamEkran && sekme == 0 && model.aramaAcik) { model.aramaDegistir() }
-    BackHandler(enabled = !tamEkran && sekme == 1 && acikListe != null) { acikListe = null }
+    BackHandler(enabled = !tamEkran && sekme <= 1 && model.aramaAcik) { model.aramaDegistir() }
+    BackHandler(enabled = !tamEkran && sekme == 2 && acikListe != null) { acikListe = null }
 
     Box(
         Modifier
@@ -114,7 +115,13 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
         Scaffold(
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            topBar = { UstBar(sekme, model.aramaAcik, { model.aramaDegistir() }) { sekme = it; acikListe = null } },
+            topBar = {
+                UstBar(sekme, favSayi, model.aramaAcik, { model.aramaDegistir() }) {
+                    if (model.aramaAcik) model.aramaDegistir()
+                    sekme = it
+                    acikListe = null
+                }
+            },
             bottomBar = { if (model.calan != null) MiniOynatici(model) { tamEkran = true } }
         ) { bosluk ->
             Box(
@@ -124,10 +131,10 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                     .fillMaxSize()
             ) {
                 Crossfade(targetState = sekme, label = "sekme") { s ->
-                    if (s == 0) {
-                        MuzikEkrani(model, izinIste) { eklenecek = it }
-                    } else {
-                        ListeEkrani(model, acikListe) { acikListe = it }
+                    when (s) {
+                        0 -> MuzikEkrani(model, false, izinIste) { eklenecek = it }
+                        1 -> MuzikEkrani(model, true, izinIste) { eklenecek = it }
+                        else -> ListeEkrani(model, acikListe) { acikListe = it }
                     }
                 }
             }
@@ -144,7 +151,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
 }
 
 @Composable
-fun UstBar(secili: Int, aramaAcik: Boolean, aramaDegistir: () -> Unit, sec: (Int) -> Unit) {
+fun UstBar(secili: Int, favSayi: Int, aramaAcik: Boolean, aramaDegistir: () -> Unit, sec: (Int) -> Unit) {
     Column(Modifier.statusBarsPadding()) {
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
@@ -157,7 +164,7 @@ fun UstBar(secili: Int, aramaAcik: Boolean, aramaDegistir: () -> Unit, sec: (Int
                 color = Color.White,
                 modifier = Modifier.weight(1f)
             )
-            if (secili == 0) {
+            if (secili <= 1) {
                 Box(Modifier.size(42.dp).clip(CircleShape).background(Yuzey)) {
                     SimgeDugme(
                         if (aramaAcik) Ikon.Kapat else Ikon.Ara,
@@ -174,7 +181,11 @@ fun UstBar(secili: Int, aramaAcik: Boolean, aramaDegistir: () -> Unit, sec: (Int
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Hap(stringResource(R.string.sekme_muzik), secili == 0) { sec(0) }
-            Hap(stringResource(R.string.sekme_liste), secili == 1) { sec(1) }
+            Hap(
+                stringResource(R.string.sekme_favori) + if (favSayi > 0) " $favSayi" else "",
+                secili == 1
+            ) { sec(1) }
+            Hap(stringResource(R.string.sekme_liste), secili == 2) { sec(2) }
         }
     }
 }
@@ -357,8 +368,11 @@ fun Bos(yazi: String) {
 // ---------- Müziklerim ----------
 
 @Composable
-fun MuzikEkrani(model: Mp3Model, izinIste: () -> Unit, ekle: (Sarki) -> Unit) {
+fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (Sarki) -> Unit) {
     val odakYonet = LocalFocusManager.current
+    val temel = remember(model.sarkilar, model.favoriler, favori) {
+        if (favori) model.sarkilar.filter { it.id in model.favoriler } else model.sarkilar
+    }
     if (!model.izinVar) {
         Column(
             Modifier.fillMaxSize().padding(24.dp),
@@ -375,11 +389,13 @@ fun MuzikEkrani(model: Mp3Model, izinIste: () -> Unit, ekle: (Sarki) -> Unit) {
         }
     } else if (model.sarkilar.isEmpty()) {
         Bos(stringResource(R.string.bos_muzik))
+    } else if (favori && temel.isEmpty()) {
+        Bos(stringResource(R.string.bos_favori))
     } else {
         val q = duzle(model.ara.trim())
-        val liste = remember(model.sarkilar, q) {
-            if (q.isEmpty()) model.sarkilar
-            else model.sarkilar.filter { duzle(it.baslik).contains(q) || duzle(it.sanatci).contains(q) }
+        val liste = remember(temel, q) {
+            if (q.isEmpty()) temel
+            else temel.filter { duzle(it.baslik).contains(q) || duzle(it.sanatci).contains(q) }
         }
         Column(Modifier.fillMaxSize()) {
             if (model.aramaAcik) AramaKutusu(model.ara) { model.aramaYaz(it) }
@@ -390,14 +406,22 @@ fun MuzikEkrani(model: Mp3Model, izinIste: () -> Unit, ekle: (Sarki) -> Unit) {
                     item { OynatSatiri(model, liste) }
                     itemsIndexed(liste, key = { _, s -> s.id }) { i, s ->
                         SarkiSatiri(s, s.id == model.calanId, {
-                            // Kuyruk her zaman tüm şarkılar olsun, arama sadece bulmak için
-                            model.cal(model.sarkilar, model.sarkilar.indexOfFirst { it.id == s.id }.coerceAtLeast(0))
+                            // Kuyruk sekmedeki tüm şarkılar olsun, arama sadece bulmak için
+                            model.cal(temel, temel.indexOfFirst { it.id == s.id }.coerceAtLeast(0))
                             if (model.aramaAcik) {
                                 odakYonet.clearFocus()
                                 model.aramaDegistir()
                             }
                         }) {
-                            SimgeDugme(Ikon.ListeEkle, { ekle(s) }, Soluk)
+                            val fav = s.id in model.favoriler
+                            SimgeDugme(
+                                if (fav) Ikon.KalpDolu else Ikon.Kalp,
+                                { model.favoriDegistir(s.id) },
+                                if (fav) Vurgu else Soluk,
+                                kutu = 40.dp,
+                                boyut = 22.dp
+                            )
+                            SimgeDugme(Ikon.ListeEkle, { ekle(s) }, Soluk, kutu = 40.dp)
                         }
                     }
                 }
