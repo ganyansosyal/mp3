@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
@@ -58,6 +59,7 @@ fun EkolayzerEkrani(kapat: () -> Unit) {
         Modifier
             .fillMaxSize()
             .background(Zemin)
+            .background(Brush.verticalGradient(listOf(UstRenk, Zemin), startY = 0f, endY = 900f))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
             .statusBarsPadding()
             .navigationBarsPadding()
@@ -154,7 +156,7 @@ private fun OnAyarHap(yazi: String, secili: Boolean, aktif: Boolean, modifier: M
     Box(
         modifier
             .height(44.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(50))
             .background(if (secili) Vurgu else Yuzey)
             .clickable(enabled = aktif, onClick = tikla),
         contentAlignment = Alignment.Center
