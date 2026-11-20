@@ -16,4 +16,9 @@
     <string name="sarki_sayisi">%1$d songs</string>
     <string name="su_an_caliyor">Now playing</string>
     <string name="ses_guclendir">Volume booster</string>
+    <string name="ara">Search songs or artists</string>
+    <string name="sonuc_yok">No results found</string>
+    <string name="uyku_zamanlayici">Sleep timer</string>
+    <string name="uyku_dk">%1$d minutes</string>
+    <string name="uyku_kapat">Turn off timer</string>
 </resources>
