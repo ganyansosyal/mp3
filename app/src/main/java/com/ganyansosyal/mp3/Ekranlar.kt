@@ -59,6 +59,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -71,6 +73,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -99,6 +102,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
         }
     }
     BackHandler(enabled = tamEkran) { tamEkran = false }
+    BackHandler(enabled = !tamEkran && sekme == 0 && model.aramaAcik) { model.aramaDegistir() }
     BackHandler(enabled = !tamEkran && sekme == 1 && acikListe != null) { acikListe = null }
 
     Box(
@@ -110,7 +114,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
         Scaffold(
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            topBar = { UstBar(sekme) { sekme = it; acikListe = null } },
+            topBar = { UstBar(sekme, model.aramaAcik, { model.aramaDegistir() }) { sekme = it; acikListe = null } },
             bottomBar = { if (model.calan != null) MiniOynatici(model) { tamEkran = true } }
         ) { bosluk ->
             Box(
@@ -140,15 +144,31 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
 }
 
 @Composable
-fun UstBar(secili: Int, sec: (Int) -> Unit) {
+fun UstBar(secili: Int, aramaAcik: Boolean, aramaDegistir: () -> Unit, sec: (Int) -> Unit) {
     Column(Modifier.statusBarsPadding()) {
-        Text(
-            text = stringResource(R.string.app_name),
-            fontSize = 30.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color.White,
-            modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 12.dp)
-        )
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(R.string.app_name),
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                modifier = Modifier.weight(1f)
+            )
+            if (secili == 0) {
+                Box(Modifier.size(42.dp).clip(CircleShape).background(Yuzey)) {
+                    SimgeDugme(
+                        if (aramaAcik) Ikon.Kapat else Ikon.Ara,
+                        aramaDegistir,
+                        if (aramaAcik) Vurgu else Color.White,
+                        kutu = 42.dp,
+                        boyut = 22.dp
+                    )
+                }
+            }
+        }
         Row(
             Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -338,6 +358,7 @@ fun Bos(yazi: String) {
 
 @Composable
 fun MuzikEkrani(model: Mp3Model, izinIste: () -> Unit, ekle: (Sarki) -> Unit) {
+    val odakYonet = LocalFocusManager.current
     if (!model.izinVar) {
         Column(
             Modifier.fillMaxSize().padding(24.dp),
@@ -355,21 +376,27 @@ fun MuzikEkrani(model: Mp3Model, izinIste: () -> Unit, ekle: (Sarki) -> Unit) {
     } else if (model.sarkilar.isEmpty()) {
         Bos(stringResource(R.string.bos_muzik))
     } else {
-        var ara by remember { mutableStateOf("") }
-        val q = duzle(ara.trim())
+        val q = duzle(model.ara.trim())
         val liste = remember(model.sarkilar, q) {
             if (q.isEmpty()) model.sarkilar
             else model.sarkilar.filter { duzle(it.baslik).contains(q) || duzle(it.sanatci).contains(q) }
         }
         Column(Modifier.fillMaxSize()) {
-            AramaKutusu(ara) { ara = it }
+            if (model.aramaAcik) AramaKutusu(model.ara) { model.aramaYaz(it) }
             if (liste.isEmpty()) {
                 Box(Modifier.weight(1f)) { Bos(stringResource(R.string.sonuc_yok)) }
             } else {
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 8.dp)) {
                     item { OynatSatiri(model, liste) }
                     itemsIndexed(liste, key = { _, s -> s.id }) { i, s ->
-                        SarkiSatiri(s, s.id == model.calanId, { model.cal(liste, i) }) {
+                        SarkiSatiri(s, s.id == model.calanId, {
+                            // Kuyruk her zaman tüm şarkılar olsun, arama sadece bulmak için
+                            model.cal(model.sarkilar, model.sarkilar.indexOfFirst { it.id == s.id }.coerceAtLeast(0))
+                            if (model.aramaAcik) {
+                                odakYonet.clearFocus()
+                                model.aramaDegistir()
+                            }
+                        }) {
                             SimgeDugme(Ikon.ListeEkle, { ekle(s) }, Soluk)
                         }
                     }
@@ -395,6 +422,8 @@ private fun duzle(s: String): String =
 
 @Composable
 fun AramaKutusu(deger: String, degisti: (String) -> Unit) {
+    val odak = remember { FocusRequester() }
+    LaunchedEffect(Unit) { odak.requestFocus() }
     Row(
         Modifier
             .fillMaxWidth()
@@ -417,7 +446,7 @@ fun AramaKutusu(deger: String, degisti: (String) -> Unit) {
                 singleLine = true,
                 textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
                 cursorBrush = SolidColor(Vurgu),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().focusRequester(odak)
             )
         }
         if (deger.isNotEmpty()) {
