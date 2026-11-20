@@ -1,0 +1,17 @@
+<resources>
+    <string name="sekme_muzik">Müziklerim</string>
+    <string name="sekme_liste">Listelerim</string>
+    <string name="bos_muzik">Müzik bulunamadı</string>
+    <string name="bos_liste">Henüz liste yok</string>
+    <string name="liste_bos">Bu liste boş</string>
+    <string name="bilinmeyen">Bilinmeyen sanatçı</string>
+    <string name="izin_metin">Şarkılarını görmek için müzik dosyalarına erişim izni ver.</string>
+    <string name="izin_ver">İzin ver</string>
+    <string name="yeni_liste">Yeni liste</string>
+    <string name="liste_adi">Liste adı</string>
+    <string name="olustur">Oluştur</string>
+    <string name="iptal">İptal</string>
+    <string name="listeye_ekle">Listeye ekle</string>
+    <string name="once_liste">Önce Listelerim sekmesinden bir liste oluştur.</string>
+    <string name="sarki_sayisi">%1$d şarkı</string>
+</resources>
