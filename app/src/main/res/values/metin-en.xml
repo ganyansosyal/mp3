@@ -21,4 +21,6 @@
     <string name="uyku_zamanlayici">Sleep timer</string>
     <string name="uyku_dk">%1$d minutes</string>
     <string name="uyku_kapat">Turn off timer</string>
+    <string name="sekme_favori">Favorites</string>
+    <string name="bos_favori">No favorites yet. Tap the heart on a song.</string>
 </resources>
