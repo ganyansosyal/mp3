@@ -15,4 +15,5 @@
     <string name="once_liste">Create a playlist first in the Playlists tab.</string>
     <string name="sarki_sayisi">%1$d songs</string>
     <string name="su_an_caliyor">Now playing</string>
+    <string name="ses_guclendir">Volume booster</string>
 </resources>
