@@ -102,6 +102,14 @@ object Ekolayzer {
         kaydet()
     }
 
+    /** Ön ayar penceresinde vazgeçilirse önceki ayara döner. */
+    fun geriYukle(id: String, eskiBantlar: List<Float>) {
+        secili = id
+        bantlar = eskiBantlar
+        efekt?.let { uygula(it) }
+        kaydet()
+    }
+
     fun bantAyarla(i: Int, oran: Float) {
         if (i !in bantlar.indices) return
         val yeni = bantlar.toMutableList()

@@ -23,6 +23,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -173,9 +175,13 @@ private fun OnAyarHap(yazi: String, secili: Boolean, aktif: Boolean, modifier: M
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OnAyarSheet(kapat: () -> Unit) {
-    var secim by remember { mutableStateOf(Ekolayzer.secili) }
+    val eskiSecili = remember { Ekolayzer.secili }
+    val eskiBantlar = remember { Ekolayzer.bantlar }
+    var sor by remember { mutableStateOf(false) }
+    val degisti = Ekolayzer.secili != eskiSecili
     ModalBottomSheet(
-        onDismissRequest = kapat,
+        // Seçim anında uygulanır (dinleyerek denenir). Uygula'ya basmadan kapatılırsa sorulur.
+        onDismissRequest = { if (degisti) sor = true else kapat() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Kart,
         contentColor = Color.White
@@ -196,18 +202,39 @@ fun OnAyarSheet(kapat: () -> Unit) {
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable {
-                            if (secim.isNotEmpty()) Ekolayzer.onAyarSec(secim)
-                            kapat()
-                        }
+                        .clickable { kapat() }
                         .padding(8.dp)
                 )
             }
             Spacer(Modifier.height(8.dp))
-            OnAyarGrubu(R.string.eko_grup_populer, Ekolayzer.populer, secim) { secim = it }
-            OnAyarGrubu(R.string.eko_grup_turler, Ekolayzer.turler, secim) { secim = it }
+            OnAyarGrubu(R.string.eko_grup_populer, Ekolayzer.populer, Ekolayzer.secili) { Ekolayzer.onAyarSec(it) }
+            OnAyarGrubu(R.string.eko_grup_turler, Ekolayzer.turler, Ekolayzer.secili) { Ekolayzer.onAyarSec(it) }
             Spacer(Modifier.height(24.dp).navigationBarsPadding())
         }
+    }
+    if (sor) {
+        val ad = Ekolayzer.hepsi.firstOrNull { it.id == Ekolayzer.secili }?.ad
+        AlertDialog(
+            onDismissRequest = { sor = false },
+            containerColor = Yuzey,
+            titleContentColor = Color.White,
+            textContentColor = Vurgu,
+            shape = RoundedCornerShape(28.dp),
+            title = { Text(stringResource(R.string.uygula) + "?") },
+            text = { if (ad != null) Text(stringResource(ad), fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+            confirmButton = {
+                TextButton(onClick = { sor = false; kapat() }) {
+                    Text(stringResource(R.string.uygula), color = Vurgu, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    Ekolayzer.geriYukle(eskiSecili, eskiBantlar)
+                    sor = false
+                    kapat()
+                }) { Text(stringResource(R.string.iptal), color = Soluk) }
+            }
+        )
     }
 }
 
