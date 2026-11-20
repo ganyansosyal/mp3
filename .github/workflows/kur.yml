@@ -1,0 +1,40 @@
+name: Kur
+on:
+  workflow_dispatch:
+    inputs:
+      org:
+        description: "Org (örn. com.ad)"
+        required: true
+      proje:
+        description: "Proje adı (küçük harf, boşluksuz)"
+        required: true
+      uygulama_adi:
+        description: "Uygulama adı"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  kur:
+    runs-on: ubuntu-latest
+    env:
+      ORG: ${{ inputs.org }}
+      PROJE: ${{ inputs.proje }}
+      APP_ADI: ${{ inputs.uygulama_adi }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Flutter iskeleti
+        run: flutter create --org "$ORG" --project-name "$PROJE" --platforms android .
+      - name: Uygulama adını ayarla
+        run: sed -i "s/android:label=\"[^\"]*\"/android:label=\"$APP_ADI\"/" android/app/src/main/AndroidManifest.xml
+      - name: Commit ve push
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add -A
+          git commit -m "Flutter iskeleti"
+          git push
