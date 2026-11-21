@@ -43,4 +43,5 @@ dependencies {
     implementation("androidx.media3:media3-database:1.4.1")
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
     implementation("com.squareup.retrofit2:converter-gson:2.11.0")
+    implementation("io.coil-kt:coil-compose:2.7.0")
 }
