@@ -64,4 +64,12 @@
     <string name="video_sigdir">Sığdır</string>
     <string name="video_doldur">Doldur</string>
     <string name="video_dondur">Döndür</string>
+    <string name="kirp_baslik">Videoyu kırp</string>
+    <string name="kirp_baslangic">Başlangıç</string>
+    <string name="kirp_bitis">Bitiş</string>
+    <string name="kirp_sure">Süre</string>
+    <string name="kirp_kaydet">Kaydet</string>
+    <string name="kirp_kaydediliyor">Kaydediliyor</string>
+    <string name="kirp_tamam">Kaydedildi</string>
+    <string name="kirp_hata">Kaydedilemedi</string>
 </resources>
