@@ -483,9 +483,9 @@ fun Bos(yazi: String) {
 
 // ---------- Müziklerim ----------
 
-/** Şarkı satırındaki üç nokta menüsü: Kırp, Listeye ekle, Paylaş, Sil. */
+/** Şarkı satırındaki üç nokta menüsü: Kırp, Listeye ekle, Paylaş, Adı değiştir, Sil. */
 @Composable
-private fun SarkiMenusu(s: Sarki, ekle: () -> Unit, kirp: () -> Unit, sil: () -> Unit) {
+private fun SarkiMenusu(s: Sarki, ekle: () -> Unit, kirp: () -> Unit, adDegistir: () -> Unit, sil: () -> Unit) {
     val ctx = LocalContext.current
     var acik by remember { mutableStateOf(false) }
     val zemin = androidx.compose.ui.graphics.lerp(SonTon.renk ?: UstRenk, Color.Black, 0.35f)
@@ -512,6 +512,7 @@ private fun SarkiMenusu(s: Sarki, ekle: () -> Unit, kirp: () -> Unit, sil: () ->
                     )
                 }
             }
+            MenuOgesi(Ikon.Kalem, stringResource(R.string.menu_ad_degistir), Color.White) { acik = false; adDegistir() }
             MenuOgesi(Ikon.Cop, stringResource(R.string.video_sil), Color(0xFFFF8A80)) { acik = false; sil() }
         }
     }
@@ -612,7 +613,6 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                             }
                         }) {
                             val fav = s.id in model.favoriler
-                            SimgeDugme(Ikon.Kalem, { adDegisecek = s }, Soluk, kutu = 36.dp, boyut = 18.dp)
                             SimgeDugme(
                                 if (fav) Ikon.KalpDolu else Ikon.Kalp,
                                 { model.favoriDegistir(s.id) },
@@ -620,7 +620,7 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                                 kutu = 40.dp,
                                 boyut = 22.dp
                             )
-                            SarkiMenusu(s, { ekle(s) }, { kirp(s) }, { silinecekSarki = s })
+                            SarkiMenusu(s, { ekle(s) }, { kirp(s) }, { adDegisecek = s }, { silinecekSarki = s })
                         }
                     }
                 }
