@@ -110,6 +110,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     var acikListe by remember { mutableStateOf<String?>(null) }
     var tamEkran by remember { mutableStateOf(false) }
     var oynatilanVideo by remember { mutableStateOf<Int?>(null) }
+    var kirpilanVideo by remember { mutableStateOf<Video?>(null) }
     val favSayi = remember(model.sarkilar, model.favoriler) { model.sarkilar.count { it.id in model.favoriler } }
     var eklenecek by remember { mutableStateOf<Sarki?>(null) }
     var menuUyku by remember { mutableStateOf(false) }
@@ -195,7 +196,13 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
         ) {
             TamOynatici(model, { ekoAcik = true }) { tamEkran = false }
         }
-        oynatilanVideo?.let { i -> VideoOynatici(model.videolar, i) { oynatilanVideo = null } }
+        oynatilanVideo?.let { i ->
+            VideoOynatici(model.videolar, i, { s ->
+                kirpilanVideo = model.videolar.getOrNull(s)
+                oynatilanVideo = null
+            }) { oynatilanVideo = null }
+        }
+        kirpilanVideo?.let { v -> KirpEkrani(v, { model.videoTara() }) { kirpilanVideo = null } }
         if (ekoAcik) EkolayzerEkrani({ ustRenk }) { ekoAcik = false }
         eklenecek?.let { s -> ListeSecDialog(model, s) { eklenecek = null } }
         if (menuUyku) UykuDialog { menuUyku = false }

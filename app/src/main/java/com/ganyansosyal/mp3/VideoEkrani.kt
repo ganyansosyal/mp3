@@ -216,7 +216,7 @@ private fun AtlaDugme(yazi: String, tikla: () -> Unit) {
 }
 
 @Composable
-fun VideoOynatici(liste: List<Video>, baslangic: Int, kapat: () -> Unit) {
+fun VideoOynatici(liste: List<Video>, baslangic: Int, kirp: (Int) -> Unit, kapat: () -> Unit) {
     val ctx = LocalContext.current
     val etkinlik = remember { ctx.etkinlik() }
     val view = LocalView.current
@@ -515,6 +515,10 @@ fun VideoOynatici(liste: List<Video>, baslangic: Int, kapat: () -> Unit) {
                         Cip(stringResource(if (doldur) R.string.video_sigdir else R.string.video_doldur)) {
                             doldur = !doldur
                             dokunma++
+                        }
+                        Cip(stringResource(R.string.video_kirp)) {
+                            oynatici.pause()
+                            kirp(oynatici.currentMediaItemIndex)
                         }
                         Cip(stringResource(R.string.video_dondur)) {
                             etkinlik?.requestedOrientation = if (yatayMi) {
