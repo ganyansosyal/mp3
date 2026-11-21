@@ -380,47 +380,59 @@ fun SimgeDugme(
 @Composable
 fun SarkiSatiri(s: Sarki, calan: Boolean, caliyor: Boolean, ayirac: Boolean, tikla: () -> Unit, ek: @Composable () -> Unit) {
     val bilinmeyen = stringResource(R.string.bilinmeyen)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .drawBehind {
-                // İnce ayırıcı: yazının hizasından başlar, kare/çerçeve yok
-                if (ayirac) drawLine(
-                    Color.White.copy(alpha = 0.14f),
-                    androidx.compose.ui.geometry.Offset(86.dp.toPx(), 0f),
-                    androidx.compose.ui.geometry.Offset(size.width - 16.dp.toPx(), 0f),
-                    0.5.dp.toPx()
-                )
-            }
-            .clickable(onClick = tikla)
-            .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (calan) PlakKapak(s.albumId, caliyor) else Kapak(s.albumId, Modifier.size(56.dp), 28.dp)
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                s.baslik,
-                color = if (calan) Vurgu else Color.White,
-                fontSize = 16.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (calan) {
-                    Icon(Ikon.Esitleyici, null, tint = Vurgu, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(4.dp))
+    // Kalın kart: dolu yuvarlak zemin + altında koyu kalınlık çizgisi (gerçek gölge yok, yük yok)
+    val sekil = RoundedCornerShape(26.dp)
+    val zemin = if (calan) VurguZemin else Color(0xFF2B2B2B)
+    val alt = if (calan) Color(0xFF0B2A1B) else Color(0xFF151515)
+    Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 3.dp, bottom = 7.dp)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .drawBehind {
+                    drawRoundRect(
+                        alt,
+                        topLeft = androidx.compose.ui.geometry.Offset(0f, 4.dp.toPx()),
+                        size = size,
+                        cornerRadius = CornerRadius(26.dp.toPx())
+                    )
                 }
+                .clip(sekil)
+                .background(zemin)
+                .clickable(onClick = tikla)
+                .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (calan) PlakKapak(s.albumId, caliyor) else Kapak(s.albumId, Modifier.size(56.dp), 28.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
                 Text(
-                    s.sanatci.ifBlank { bilinmeyen },
-                    color = Soluk,
-                    fontSize = 14.sp,
+                    s.baslik,
+                    color = if (calan) Vurgu else Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (calan) {
+                        Icon(Ikon.Esitleyici, null, tint = Vurgu, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    Text(
+                        s.sanatci.ifBlank { bilinmeyen },
+                        color = Soluk,
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
+            if (s.sure > 0) {
+                Text(sureYaz(s.sure), color = if (calan) Vurgu else Soluk, fontSize = 13.sp, maxLines = 1)
+                Spacer(Modifier.width(2.dp))
+            }
+            ek()
         }
-        ek()
     }
 }
 
