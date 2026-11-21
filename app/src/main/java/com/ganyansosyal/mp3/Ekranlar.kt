@@ -149,7 +149,10 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
         Modifier
             .fillMaxSize()
             .background(Zemin)
-            .drawBehind { drawRect(Brush.verticalGradient(listOf(ustRenk, altTon(ustRenk)))) }
+            .drawBehind {
+                drawRect(Brush.verticalGradient(listOf(ustRenk, altTon(ustRenk))))
+                yuvarlaklar(ustRenk)
+            }
     ) {
         Scaffold(
             containerColor = Color.Transparent,
@@ -804,7 +807,7 @@ fun MiniOynatici(model: Mp3Model, ac: () -> Unit) {
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(50))
                 .background(
-                    Brush.horizontalGradient(listOf(ton, altTon(ton)))
+                    Brush.horizontalGradient(listOf(ton, androidx.compose.ui.graphics.lerp(ton, Color.Black, 0.45f)))
                 )
                 .border(1.5.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
                 .clickable(onClick = ac)
