@@ -1,0 +1,204 @@
+package com.ganyansosyal.mp3
+
+import android.app.DownloadManager
+import android.content.Context
+import android.net.Uri
+import android.os.Environment
+import android.widget.Toast
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/** İndirme durumu: düğme bunu çizer. */
+sealed interface IndirmeDurumu {
+    data object Yok : IndirmeDurumu                       // indirilmemiş
+    data class Suruyor(val yuzde: Int?) : IndirmeDurumu   // null = boyut bilinmiyor
+    data object Bitti : IndirmeDurumu                     // cihazda çevrimdışı mevcut
+    data object Hata : IndirmeDurumu
+}
+
+object CevrimdisiIndir {
+
+    private const val TERCIHLER = "cevrimdisi"
+
+    /** getExternalFilesDir(DIRECTORY_MUSIC): izin gerektirmez, uygulama silinince dosyalar da silinir. */
+    fun klasor(context: Context): File? =
+        context.getExternalFilesDir(Environment.DIRECTORY_MUSIC)
+
+    /** "Sanatçı - Başlık.mp3" ; dosya sisteminde sorun çıkaran karakterleri temizler. */
+    fun dosyaAdi(baslik: String, sanatci: String): String {
+        val ham = if (sanatci.isBlank()) baslik else "$sanatci - $baslik"
+        val temiz = ham.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim().take(120)
+        return (temiz.ifBlank { "parca" }) + ".mp3"
+    }
+
+    fun dosya(context: Context, parca: AkisParca): File? =
+        klasor(context)?.let { File(it, dosyaAdi(parca.baslik, parca.sanatci)) }
+
+    fun indirildiMi(context: Context, parca: AkisParca): Boolean =
+        dosya(context, parca)?.let { it.exists() && it.length() > 0 } == true
+
+    /**
+     * İndirmeyi DownloadManager kuyruğuna ekler; sistem arka planda sürdürür (uygulama kapansa da).
+     * @param sesUrl doğrudan ses dosyası adresi (sayfa adresi DEĞİL)
+     * @return indirme id'si; başlatılamazsa null
+     */
+    fun kuyrugaAl(context: Context, sesUrl: String, baslik: String, sanatci: String): Long? {
+        if (klasor(context) == null) return null // depolama bağlı değil
+        val ad = dosyaAdi(baslik, sanatci)
+        // Yarım kalmış eski dosya varsa DownloadManager "ad (1).mp3" üretmesin diye sil
+        File(klasor(context)!!, ad).takeIf { it.exists() }?.delete()
+
+        val istek = DownloadManager.Request(Uri.parse(sesUrl))
+            .setTitle(baslik)
+            .setDescription(sanatci.ifBlank { "Çevrimdışı kayıt" })
+            .setMimeType("audio/mpeg")
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setAllowedOverMetered(true)
+            .setAllowedOverRoaming(false)
+            .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_MUSIC, ad)
+
+        val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        val id = dm.enqueue(istek)
+        context.getSharedPreferences(TERCIHLER, Context.MODE_PRIVATE).edit()
+            .putLong("id_${parca(baslik, sanatci)}", id).apply()
+        return id
+    }
+
+    /** Parçanın sayfa adresini (gerekirse) gerçek ses adresine çevirip indirmeyi başlatır. */
+    suspend fun parcaIndir(context: Context, parca: AkisParca): Long? {
+        val dogrudan = !parca.url.contains("youtube.com") && !parca.url.contains("youtu.be")
+        val sesUrl = if (dogrudan) parca.url else AkisDeposu.sesUrl(parca.url)
+        if (sesUrl.isNullOrBlank()) return null
+        return withContext(Dispatchers.IO) { kuyrugaAl(context, sesUrl, parca.baslik, parca.sanatci) }
+    }
+
+    fun iptalVeSil(context: Context, id: Long, parca: AkisParca) {
+        (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).remove(id)
+        dosya(context, parca)?.delete()
+    }
+
+    /** DownloadManager'dan tek seferlik durum okur. */
+    fun durum(context: Context, id: Long): IndirmeDurumu {
+        val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        dm.query(DownloadManager.Query().setFilterById(id))?.use { c ->
+            if (!c.moveToFirst()) return IndirmeDurumu.Yok // silinmiş / bilinmiyor
+            val durum = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+            val inen = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+            val toplam = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+            return when (durum) {
+                DownloadManager.STATUS_SUCCESSFUL -> IndirmeDurumu.Bitti
+                DownloadManager.STATUS_FAILED -> IndirmeDurumu.Hata
+                else -> IndirmeDurumu.Suruyor(if (toplam > 0) (inen * 100 / toplam).toInt() else null)
+            }
+        }
+        return IndirmeDurumu.Yok
+    }
+
+    private fun parca(baslik: String, sanatci: String) = dosyaAdi(baslik, sanatci)
+}
+
+private val IndirIkonu: ImageVector =
+    ImageVector.Builder("indir", 24.dp, 24.dp, 24f, 24f)
+        .addPath(
+            PathParser().parsePathString("M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z").toNodes(),
+            fill = SolidColor(Color.Black)
+        ).build()
+
+private val TamamIkonu: ImageVector =
+    ImageVector.Builder("tamam", 24.dp, 24.dp, 24f, 24f)
+        .addPath(
+            PathParser().parsePathString("M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z").toNodes(),
+            fill = SolidColor(Color.Black)
+        ).build()
+
+/**
+ * İndirme düğmesi:
+ *  - indirilmemiş  → indirme ikonu (dokun: başlat)
+ *  - iniyor        → yüzdeli ilerleme halkası (dokun: iptal)
+ *  - indirilmiş    → tik (dokun: cihazdan sil)
+ * Kullanım: IndirDugmesi(parca)
+ */
+@Composable
+fun IndirDugmesi(parca: AkisParca, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val kapsam = rememberCoroutineScope()
+    var indirmeId by remember(parca.id) { mutableStateOf<Long?>(null) }
+    var durum by remember(parca.id) {
+        mutableStateOf<IndirmeDurumu>(
+            if (CevrimdisiIndir.indirildiMi(context, parca)) IndirmeDurumu.Bitti else IndirmeDurumu.Yok
+        )
+    }
+
+    // İndirme sürerken yarım saniyede bir ilerlemeyi yoklar
+    LaunchedEffect(indirmeId) {
+        val id = indirmeId ?: return@LaunchedEffect
+        while (true) {
+            val d = withContext(Dispatchers.IO) { CevrimdisiIndir.durum(context, id) }
+            durum = d
+            if (d is IndirmeDurumu.Bitti || d is IndirmeDurumu.Hata || d is IndirmeDurumu.Yok) {
+                if (d is IndirmeDurumu.Hata) {
+                    Toast.makeText(context, "İndirme başarısız", Toast.LENGTH_SHORT).show()
+                }
+                break
+            }
+            delay(500)
+        }
+    }
+
+    IconButton(
+        modifier = modifier,
+        onClick = {
+            when (val d = durum) {
+                is IndirmeDurumu.Yok, is IndirmeDurumu.Hata -> {
+                    durum = IndirmeDurumu.Suruyor(null)
+                    kapsam.launch {
+                        val id = CevrimdisiIndir.parcaIndir(context, parca)
+                        if (id == null) {
+                            durum = IndirmeDurumu.Hata
+                            Toast.makeText(context, "İndirme başlatılamadı", Toast.LENGTH_SHORT).show()
+                        } else indirmeId = id
+                    }
+                }
+                is IndirmeDurumu.Suruyor -> {
+                    indirmeId?.let { CevrimdisiIndir.iptalVeSil(context, it, parca) }
+                    indirmeId = null
+                    durum = IndirmeDurumu.Yok
+                }
+                is IndirmeDurumu.Bitti -> {
+                    CevrimdisiIndir.dosya(context, parca)?.delete()
+                    indirmeId = null
+                    durum = IndirmeDurumu.Yok
+                }
+            }
+        }
+    ) {
+        when (val d = durum) {
+            is IndirmeDurumu.Suruyor ->
+                if (d.yuzde != null) CircularProgressIndicator(progress = { d.yuzde / 100f }, modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = Color(0xFF1ED760))
+                else CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = Color(0xFF1ED760))
+            is IndirmeDurumu.Bitti -> Icon(TamamIkonu, contentDescription = "İndirildi", tint = Color(0xFF1ED760))
+            else -> Icon(IndirIkonu, contentDescription = "İndir", tint = Color.White)
+        }
+    }
+}

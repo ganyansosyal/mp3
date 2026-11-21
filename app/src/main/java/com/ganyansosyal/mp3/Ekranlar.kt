@@ -777,6 +777,7 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                                                 maxLines = 1, overflow = TextOverflow.Ellipsis
                                             )
                                         }
+                                        IndirDugmesi(p)
                                     }
                                 }
                             }
