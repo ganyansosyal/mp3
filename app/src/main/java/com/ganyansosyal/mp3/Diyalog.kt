@@ -66,7 +66,7 @@ fun ModernDiyalog(
     icerik: @Composable ColumnScope.() -> Unit = {},
     dugmeler: @Composable RowScope.() -> Unit
 ) {
-    val ton = SonTon.renk ?: UstRenk
+    val ton = LocalTon.current()
     val sekil = RoundedCornerShape(32.dp)
     Dialog(onDismissRequest = kapat, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
@@ -100,11 +100,12 @@ fun ModernDiyalog(
 
 @Composable
 fun RowScope.DiyalogDugme(yazi: String, birincil: Boolean = false, tikla: () -> Unit) {
+    val ton = LocalTon.current
     Box(
         Modifier
             .weight(1f)
-            .clip(RoundedCornerShape(50))
-            .background(if (birincil) Vurgu else Color.White.copy(alpha = 0.12f))
+            .padding(bottom = 3.dp)
+            .kalinYuzey({ if (birincil) Vurgu else lerp(ton(), Color.White, 0.14f) }, 50.dp, 3.dp)
             .clickable(onClick = tikla)
             .padding(horizontal = 8.dp, vertical = 13.dp),
         contentAlignment = Alignment.Center
@@ -122,15 +123,19 @@ fun RowScope.DiyalogDugme(yazi: String, birincil: Boolean = false, tikla: () -> 
 
 @Composable
 fun DiyalogSecenek(yazi: String, modifier: Modifier = Modifier, tikla: () -> Unit) {
-    Box(
-        modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.09f))
-            .clickable(onClick = tikla)
-            .padding(horizontal = 12.dp, vertical = 13.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(yazi, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    val ton = LocalTon.current
+    // Dış kutu şerit için 3dp boşluk bırakır (kaydırılan listede şerit kesilmesin)
+    Box(modifier.padding(bottom = 3.dp)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .kalinYuzey({ lerp(ton(), Color.White, 0.10f) }, 20.dp, 3.dp)
+                .clickable(onClick = tikla)
+                .padding(horizontal = 12.dp, vertical = 13.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(yazi, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
     }
 }
 
@@ -154,7 +159,7 @@ fun AltSayfa(
     kapat: () -> Unit,
     icerik: @Composable ColumnScope.() -> Unit
 ) {
-    val ton = SonTon.renk ?: UstRenk
+    val ton = LocalTon.current()
     val zemin = lerp(ton, Color.Black, 0.35f)
     val parlak = lerp(ton, Color.White, 0.25f)
     Dialog(onDismissRequest = kapat, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -216,7 +221,7 @@ private fun SayfaIptal(kapat: () -> Unit) {
 fun YeniListeSayfasi(olustur: (String) -> Unit, kapat: () -> Unit) {
     var ad by remember { mutableStateOf("") }
     val odak = remember { FocusRequester() }
-    val parlak = lerp(SonTon.renk ?: UstRenk, Color.White, 0.25f)
+    val parlak = lerp(LocalTon.current(), Color.White, 0.25f)
     AltSayfa(stringResource(R.string.yeni_liste), Ikon.ListeEkle, kapat) {
         OutlinedTextField(
             value = ad,
@@ -239,17 +244,7 @@ fun YeniListeSayfasi(olustur: (String) -> Unit, kapat: () -> Unit) {
         )
         LaunchedEffect(Unit) { odak.requestFocus() }
         Spacer(Modifier.height(14.dp))
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(50))
-                .background(Vurgu)
-                .clickable { olustur(ad) }
-                .padding(vertical = 13.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(stringResource(R.string.olustur), color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        }
+        SarkiKirpDugme(stringResource(R.string.olustur), true, Modifier.fillMaxWidth()) { olustur(ad) }
         SayfaIptal(kapat)
     }
 }
@@ -282,7 +277,7 @@ fun ListeSecSayfasi(model: Mp3Model, s: Sarki, kapat: () -> Unit) {
 fun SarkiAdSayfasi(ilk: String, kaydet: (String) -> Unit, kapat: () -> Unit) {
     var ad by remember { mutableStateOf(ilk) }
     val odak = remember { FocusRequester() }
-    val parlak = lerp(SonTon.renk ?: UstRenk, Color.White, 0.25f)
+    val parlak = lerp(LocalTon.current(), Color.White, 0.25f)
     AltSayfa(stringResource(R.string.ad_degistir), Ikon.Kalem, kapat) {
         OutlinedTextField(
             value = ad,
@@ -305,17 +300,7 @@ fun SarkiAdSayfasi(ilk: String, kaydet: (String) -> Unit, kapat: () -> Unit) {
         )
         LaunchedEffect(Unit) { odak.requestFocus() }
         Spacer(Modifier.height(14.dp))
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(50))
-                .background(Vurgu)
-                .clickable { if (ad.isNotBlank()) kaydet(ad) }
-                .padding(vertical = 13.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(stringResource(R.string.kirp_kaydet), color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        }
+        SarkiKirpDugme(stringResource(R.string.kirp_kaydet), true, Modifier.fillMaxWidth()) { if (ad.isNotBlank()) kaydet(ad) }
         SayfaIptal(kapat)
     }
 }

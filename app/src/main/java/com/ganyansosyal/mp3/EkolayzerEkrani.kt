@@ -159,11 +159,11 @@ fun EkolayzerEkrani(ustRenk: () -> Color, kapat: () -> Unit) {
 
 @Composable
 private fun OnAyarHap(yazi: String, secili: Boolean, aktif: Boolean, modifier: Modifier, tikla: () -> Unit) {
+    val ton = LocalTon.current
     Box(
         modifier
             .height(44.dp)
-            .clip(RoundedCornerShape(50))
-            .background(if (secili) Vurgu else Yuzey)
+            .kalinYuzey({ if (secili) Vurgu else yuzeyZemin(ton()) }, 50.dp, 3.dp)
             .clickable(enabled = aktif, onClick = tikla),
         contentAlignment = Alignment.Center
     ) {
@@ -261,7 +261,7 @@ private fun OnAyarGrubu(
     )
     liste.chunked(3).forEach { satir ->
         Row(
-            Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            Modifier.fillMaxWidth().padding(bottom = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             satir.forEach { p ->

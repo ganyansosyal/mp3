@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -353,25 +354,28 @@ fun SarkiKirpSayfasi(model: Mp3Model, s: Sarki, kapat: () -> Unit) {
 
 @Composable
 fun AyarKarti(etiket: String, deger: String, eksi: () -> Unit, arti: () -> Unit, modifier: Modifier) {
-    Column(
-        modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color.Black.copy(alpha = 0.25f))
-            .padding(horizontal = 10.dp, vertical = 8.dp)
-    ) {
-        Text(etiket, color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp)
-        Spacer(Modifier.height(4.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Adim(Ikon.Eksi, eksi)
-            Text(
-                deger,
-                color = Color.White,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.weight(1f)
-            )
-            Adim(Ikon.Ekle, arti)
+    val ton = LocalTon.current
+    Box(modifier.padding(bottom = 3.dp)) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .kalinYuzey({ lerp(ton(), Color.White, 0.08f) }, 20.dp, 3.dp)
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+        ) {
+            Text(etiket, color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp)
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Adim(Ikon.Eksi, eksi)
+                Text(
+                    deger,
+                    color = Color.White,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f)
+                )
+                Adim(Ikon.Ekle, arti)
+            }
         }
     }
 }
@@ -386,14 +390,17 @@ fun Adim(simge: ImageVector, tikla: () -> Unit) {
 
 @Composable
 fun SarkiKirpDugme(yazi: String, birincil: Boolean, modifier: Modifier, tikla: () -> Unit) {
-    Box(
-        modifier
-            .clip(RoundedCornerShape(50))
-            .background(if (birincil) Vurgu else Color.White.copy(alpha = 0.14f))
-            .clickable(onClick = tikla)
-            .padding(vertical = 14.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(yazi, color = if (birincil) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    val ton = LocalTon.current
+    Box(modifier.padding(bottom = 3.dp)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .kalinYuzey({ if (birincil) Vurgu else lerp(ton(), Color.White, 0.14f) }, 50.dp, 3.dp)
+                .clickable(onClick = tikla)
+                .padding(vertical = 14.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(yazi, color = if (birincil) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        }
     }
 }

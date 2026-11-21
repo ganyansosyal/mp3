@@ -22,6 +22,7 @@ import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -116,9 +117,8 @@ import kotlin.math.roundToInt
 fun VideoEkrani(model: Mp3Model, izinIste: () -> Unit, kirp: (Int) -> Unit, ac: (Int) -> Unit) {
     val ctx = LocalContext.current
     // Çalan şarkının kapak tonu (arka planla aynı hesap); çalan yoksa son ton
-    val ton = model.calan?.let { kapakTonu(it.albumId) } ?: SonTon.renk ?: UstRenk
-    val kartRenk = remember(ton) { lerp(ton, Color.Black, 0.40f) }
-    val vurguRenk = remember(ton) { hslTon(ton, 0f, 0.38f, 1f) }
+    val hedef = model.calan?.let { hamTon(it.albumId) } ?: SonTon.renk ?: UstRenk
+    val vurguRenk by animateColorAsState(hslTon(hedef, 0f, 0.38f, 1f), tween(700), label = "videoVurgu")
 
     var silinecek by remember { mutableStateOf<Video?>(null) }
     var bekleyen by remember { mutableStateOf<Video?>(null) }
@@ -186,7 +186,6 @@ fun VideoEkrani(model: Mp3Model, izinIste: () -> Unit, kirp: (Int) -> Unit, ac: 
             itemsIndexed(model.videolar, key = { _, v -> v.id }, contentType = { _, _ -> "video" }) { i, v ->
                 VideoSatiri(
                     v = v,
-                    kartRenk = kartRenk,
                     vurgu = vurguRenk,
                     oynat = { ac(i) },
                     kirp = { kirp(i) },
@@ -222,7 +221,6 @@ fun VideoEkrani(model: Mp3Model, izinIste: () -> Unit, kirp: (Int) -> Unit, ac: 
 @Composable
 fun VideoSatiri(
     v: Video,
-    kartRenk: Color,
     vurgu: Color,
     oynat: () -> Unit,
     kirp: () -> Unit,
@@ -231,19 +229,19 @@ fun VideoSatiri(
     adDegistir: () -> Unit
 ) {
     val cizgi = Color.White.copy(alpha = 0.10f)
+    val ton = LocalTon.current
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 3.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(kartRenk)
+            .padding(start = 12.dp, end = 12.dp, top = 3.dp, bottom = 7.dp)
+            .kalinYuzey({ kartZemin(ton(), false) }, 26.dp)
     ) {
         Row(
             Modifier
                 .fillMaxWidth()
                 .height(70.dp)
                 .clickable(onClick = oynat)
-                .padding(horizontal = 8.dp),
+                .padding(start = 12.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             VideoKucuk(v, Modifier.width(96.dp))

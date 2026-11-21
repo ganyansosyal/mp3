@@ -48,6 +48,13 @@ object SonTon {
     }
 }
 
+/** Albüm başına hesaplanan ton önbelleği: aynı kapak için tonHesapla bir kez çalışır. */
+object TonOnbellek {
+    private val harita = HashMap<Long, Color>()
+    @Synchronized fun al(id: Long): Color? = harita[id]
+    @Synchronized fun koy(id: Long, c: Color) { harita[id] = c }
+}
+
 // Arka plan "Yuvarlaklar" deseni şiddeti (0..1). Demoda seçilen: %30.
 const val DesenSiddeti = 0.30f
 

@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.slideInVertically
@@ -62,6 +63,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -83,6 +85,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.graphics.asImageBitmap
@@ -123,8 +126,12 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     // Çalan şarkının kapak tonu; çalan yoksa eski mavi. Mini oynatıcıdaki aynı ton hesabı.
     val baglam = LocalContext.current
     val kayitliTon = remember { SonTon.yukle(baglam); SonTon.renk }
-    val hedefTon = model.calan?.let { kapakTonu(it.albumId) } ?: kayitliTon ?: UstRenk
-    val ustRenk by animateColorAsState(hedefTon, label = "ustRenk")
+    // TEK renk kaynağı: ham hedef ton burada bir kez alınır, tek animasyonla yumuşatılır ve
+    // LocalTon ile tüm ekranlara (arka plan, kartlar, mini/tam oynatıcı, menü, diyalog) dağıtılır.
+    val hedefTon = model.calan?.let { hamTon(it.albumId) } ?: kayitliTon ?: UstRenk
+    val tonDurum = animateColorAsState(hedefTon, tween(700, easing = FastOutSlowInEasing), label = "ustRenk")
+    val ustRenk by tonDurum
+    val tonGetir: () -> Color = remember(tonDurum) { { tonDurum.value } }
     val kapsam = rememberCoroutineScope()
 
     LaunchedEffect(model.caliyor, tamEkran) {
@@ -140,6 +147,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     BackHandler(enabled = !tamEkran && sekme == 2 && acikListe != null) { acikListe = null }
     BackHandler(enabled = ekoAcik) { ekoAcik = false }
 
+    CompositionLocalProvider(LocalTon provides tonGetir) {
     ModalNavigationDrawer(
         drawerState = cekmece,
         gesturesEnabled = !tamEkran && !ekoAcik,
@@ -213,10 +221,12 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
         if (menuGuc) GuclendirDialog(model) { menuGuc = false }
     }
     }
+    }
 }
 
 @Composable
 fun UstBar(secili: Int, favSayi: Int, aramaAcik: Boolean, menuAc: () -> Unit, aramaDegistir: () -> Unit, sec: (Int) -> Unit) {
+    val ton = LocalTon.current
     Column(Modifier.statusBarsPadding()) {
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
@@ -232,7 +242,7 @@ fun UstBar(secili: Int, favSayi: Int, aramaAcik: Boolean, menuAc: () -> Unit, ar
                 modifier = Modifier.weight(1f)
             )
             if (secili <= 1) {
-                Box(Modifier.size(36.dp).clip(CircleShape).background(Yuzey).border(1.5.dp, Cerceve, CircleShape)) {
+                Box(Modifier.size(36.dp).kalinYuzey({ yuzeyZemin(ton()) }, 18.dp, 3.dp)) {
                     SimgeDugme(
                         if (aramaAcik) Ikon.Kapat else Ikon.Ara,
                         aramaDegistir,
@@ -244,7 +254,7 @@ fun UstBar(secili: Int, favSayi: Int, aramaAcik: Boolean, menuAc: () -> Unit, ar
             }
         }
         Row(
-            Modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
+            Modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Hap(stringResource(R.string.sekme_muzik), secili == 0) { sec(0) }
@@ -260,11 +270,10 @@ fun UstBar(secili: Int, favSayi: Int, aramaAcik: Boolean, menuAc: () -> Unit, ar
 
 @Composable
 fun Hap(yazi: String, secili: Boolean, tikla: () -> Unit) {
+    val ton = LocalTon.current
     Box(
         Modifier
-            .clip(CircleShape)
-            .background(if (secili) Vurgu else Yuzey)
-            .border(1.5.dp, if (secili) Vurgu else Cerceve, CircleShape)
+            .kalinYuzey({ if (secili) Vurgu else yuzeyZemin(ton()) }, 50.dp, 3.dp)
             .clickable(onClick = tikla)
             .padding(horizontal = 14.dp, vertical = 5.dp)
     ) {
@@ -345,20 +354,33 @@ private fun tonHesapla(b: Bitmap): Color {
     return Color(android.graphics.Color.HSVToColor(hsv))
 }
 
-/** Kapağın ortalama rengini koyulaştırıp mini/tam oynatıcı zemini yapar. */
+/**
+ * Kapağın HAM (animasyonsuz) tonu. Albüm başına bir kez hesaplanır ve önbelleğe alınır.
+ * Animasyon yalnızca Ana'da, tek yerde yapılır (LocalTon). Önbellekteyse ilk karede doğru renk gelir.
+ */
 @Composable
-fun kapakTonu(albumId: Long): Color {
+fun hamTon(albumId: Long): Color {
     val context = LocalContext.current
-    // Kapak hazır değilse varsayılan renge değil, son görülen tona başla: renk yanıp sönmez.
-    val ilk = remember(albumId) { KapakOnbellek.hazir(albumId)?.let { tonHesapla(it) } ?: SonTon.renk ?: VarsayilanTon }
-    val ton by produceState(ilk, albumId) {
-        value = withContext(Dispatchers.IO) {
-            val b = KapakOnbellek.al(context, albumId)
-            if (b == null) VarsayilanTon else tonHesapla(b)
-        }
-        SonTon.kaydet(context, value)
+    val ilk = remember(albumId) {
+        TonOnbellek.al(albumId) ?: KapakOnbellek.hazir(albumId)?.let { tonHesapla(it) } ?: SonTon.renk ?: VarsayilanTon
     }
-    return animateColorAsState(ton, label = "ton").value
+    val ton by produceState(ilk, albumId) {
+        TonOnbellek.al(albumId)?.let { value = it; SonTon.kaydet(context, it); return@produceState }
+        // Kapak başka iş parçacığında çözülüyorsa al() null döner; kısa süre bekleyip tekrar dene.
+        var b = withContext(Dispatchers.IO) { KapakOnbellek.al(context, albumId) }
+        var deneme = 0
+        while (b == null && !KapakOnbellek.yokMu(albumId) && deneme < 20) {
+            delay(50)
+            b = withContext(Dispatchers.IO) { KapakOnbellek.al(context, albumId) }
+            deneme++
+        }
+        val bm = b
+        val t = if (bm != null) withContext(Dispatchers.IO) { tonHesapla(bm) } else VarsayilanTon
+        if (bm != null || KapakOnbellek.yokMu(albumId)) TonOnbellek.koy(albumId, t)
+        value = t
+        SonTon.kaydet(context, t)
+    }
+    return TonOnbellek.al(albumId) ?: ton
 }
 
 @Composable
@@ -380,25 +402,12 @@ fun SimgeDugme(
 @Composable
 fun SarkiSatiri(s: Sarki, calan: Boolean, caliyor: Boolean, ayirac: Boolean, tikla: () -> Unit, ek: @Composable () -> Unit) {
     val bilinmeyen = stringResource(R.string.bilinmeyen)
-    // Kalın kart: dolu yuvarlak zemin + altında koyu kalınlık çizgisi (gerçek gölge yok, yük yok)
-    val sekil = RoundedCornerShape(26.dp)
-    val zemin = if (calan) VurguZemin else Color(0xFF2B2B2B)
-    val alt = if (calan) Color(0xFF0B2A1B) else Color(0xFF151515)
-    Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 3.dp, bottom = 7.dp)) {
+    // Kalın kart: dolu yuvarlak zemin + altında koyu kalınlık şeridi (gerçek gölge yok, yük yok).
+    // Zemin kapak tonuna boyalı; şarkı değişince tüm kartlar birlikte yumuşakça renk değiştirir.
+    KalinKart(secili = calan, tikla = tikla) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .drawBehind {
-                    drawRoundRect(
-                        alt,
-                        topLeft = androidx.compose.ui.geometry.Offset(0f, 4.dp.toPx()),
-                        size = size,
-                        cornerRadius = CornerRadius(26.dp.toPx())
-                    )
-                }
-                .clip(sekil)
-                .background(zemin)
-                .clickable(onClick = tikla)
                 .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -461,8 +470,7 @@ fun OynatSatiri(model: Mp3Model, liste: List<Sarki>) {
         Box(
             Modifier
                 .size(44.dp)
-                .clip(CircleShape)
-                .background(Vurgu)
+                .kalinYuzey({ Vurgu }, 22.dp, 3.dp)
                 .clickable {
                     if (liste.isEmpty()) return@clickable
                     if (buListedeCaliyor) model.oynatDuraklat()
@@ -500,7 +508,7 @@ fun Bos(yazi: String) {
 private fun SarkiMenusu(s: Sarki, ekle: () -> Unit, kirp: () -> Unit, adDegistir: () -> Unit, sil: () -> Unit) {
     val ctx = LocalContext.current
     var acik by remember { mutableStateOf(false) }
-    val zemin = androidx.compose.ui.graphics.lerp(SonTon.renk ?: UstRenk, Color.Black, 0.35f)
+    val zemin = lerp(LocalTon.current(), Color.Black, 0.35f)
     Box {
         SimgeDugme(Ikon.Nokta3, { acik = true }, Soluk, kutu = 40.dp)
         androidx.compose.material3.DropdownMenu(
@@ -676,14 +684,14 @@ private fun duzle(s: String): String =
 @Composable
 fun AramaKutusu(deger: String, degisti: (String) -> Unit) {
     val odak = remember { FocusRequester() }
+    val ton = LocalTon.current
     LaunchedEffect(Unit) { odak.requestFocus() }
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
             .height(44.dp)
-            .clip(CircleShape)
-            .background(Yuzey)
+            .kalinYuzey({ yuzeyZemin(ton()) }, 22.dp, 3.dp)
             .padding(start = 14.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -726,13 +734,13 @@ private fun ListeKapaklari(model: Mp3Model, ad: String) {
         kapaklar.isEmpty() -> Box(
             Modifier
                 .size(56.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(CircleShape)
                 .background(ListeRenkleri[(ad.hashCode() and 0x7fffffff) % ListeRenkleri.size]),
             contentAlignment = Alignment.Center
         ) {
             Icon(Ikon.Kutuphane, null, tint = Color.White, modifier = Modifier.size(26.dp))
         }
-        kapaklar.size == 1 -> Kapak(kapaklar[0], Modifier.size(56.dp))
+        kapaklar.size == 1 -> Kapak(kapaklar[0], Modifier.size(56.dp), 28.dp)
         else -> Box(Modifier.size(56.dp)) {
             // Sondan başa çiz: ilk şarkının kapağı en önde kalır
             for (i in kapaklar.indices.reversed()) {
@@ -755,26 +763,25 @@ fun ListeEkrani(model: Mp3Model, acik: String?, ac: (String?) -> Unit) {
     if (acik == null) {
         LazyColumn(contentPadding = PaddingValues(bottom = 8.dp)) {
             item {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { yeniDialog = true }
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        Modifier.size(56.dp).clip(RoundedCornerShape(6.dp)).background(Yuzey),
-                        contentAlignment = Alignment.Center
+                KalinKart(tikla = { yeniDialog = true }) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Ikon.Ekle, null, tint = Color.White, modifier = Modifier.size(28.dp))
+                        Box(
+                            Modifier.size(56.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.10f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Ikon.Ekle, null, tint = Color.White, modifier = Modifier.size(28.dp))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            stringResource(R.string.yeni_liste),
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
-                    Spacer(Modifier.width(14.dp))
-                    Text(
-                        stringResource(R.string.yeni_liste),
-                        color = Color.White,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium
-                    )
                 }
             }
             if (model.listeler.isEmpty()) {
@@ -787,30 +794,30 @@ fun ListeEkrani(model: Mp3Model, acik: String?, ac: (String?) -> Unit) {
                 }
             }
             items(model.listeler.keys.toList(), key = { it }) { ad ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { ac(ad) }
-                        .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ListeKapaklari(model, ad)
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            ad,
-                            color = Color.White,
-                            fontSize = 16.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            stringResource(R.string.sarki_sayisi, model.listeler[ad]?.size ?: 0),
-                            color = Soluk,
-                            fontSize = 14.sp
-                        )
+                KalinKart(tikla = { ac(ad) }) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ListeKapaklari(model, ad)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                ad,
+                                color = Color.White,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                stringResource(R.string.sarki_sayisi, model.listeler[ad]?.size ?: 0),
+                                color = Soluk,
+                                fontSize = 14.sp
+                            )
+                        }
+                        SimgeDugme(Ikon.Kapat, { model.listeSil(ad) }, Soluk, boyut = 20.dp)
                     }
-                    SimgeDugme(Ikon.Kapat, { model.listeSil(ad) }, Soluk, boyut = 20.dp)
                 }
             }
         }
@@ -902,16 +909,26 @@ fun PlakKapak(albumId: Long, caliyor: Boolean) {
 fun MiniOynatici(model: Mp3Model, ac: () -> Unit) {
     val s = model.calan ?: return
     val bilinmeyen = stringResource(R.string.bilinmeyen)
-    val ton = kapakTonu(s.albumId)
+    val ton = LocalTon.current
 
-    Box(Modifier.navigationBarsPadding().padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) {
+    Box(Modifier.navigationBarsPadding().padding(start = 8.dp, end = 8.dp, bottom = 10.dp)) {
         Row(
             Modifier
                 .fillMaxWidth()
+                // Kalınlık şeridi: zeminin koyusu, 3dp aşağıda (gölge yok)
+                .drawBehind {
+                    drawRoundRect(
+                        kenarRenk(ton()),
+                        topLeft = Offset(0f, 3.dp.toPx()),
+                        size = size,
+                        cornerRadius = CornerRadius(size.height / 2f)
+                    )
+                }
                 .clip(RoundedCornerShape(50))
-                .background(
-                    Brush.horizontalGradient(listOf(ton, androidx.compose.ui.graphics.lerp(ton, Color.Black, 0.45f)))
-                )
+                .drawBehind {
+                    val t = ton()
+                    drawRect(Brush.horizontalGradient(listOf(t, lerp(t, Color.Black, 0.45f))))
+                }
                 .border(1.5.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
                 .clickable(onClick = ac)
                 .padding(start = 4.dp, top = 4.dp, end = 10.dp, bottom = 4.dp),
@@ -1017,7 +1034,7 @@ fun Cubuk(
 fun TamOynatici(model: Mp3Model, ekoAc: () -> Unit, kapat: () -> Unit) {
     val s = model.calan
     val bilinmeyen = stringResource(R.string.bilinmeyen)
-    val ton = kapakTonu(s?.albumId ?: -1L)
+    val ton = LocalTon.current
     var surukle by remember { mutableStateOf<Float?>(null) }
     var uykuDialog by remember { mutableStateOf(false) }
     var gucDialog by remember { mutableStateOf(false) }
@@ -1027,7 +1044,10 @@ fun TamOynatici(model: Mp3Model, ekoAc: () -> Unit, kapat: () -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(ton, altTon(ton))))
+            .drawBehind {
+                val t = ton()
+                drawRect(Brush.verticalGradient(listOf(t, altTon(t))))
+            }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
             .statusBarsPadding()
             .navigationBarsPadding()
@@ -1119,7 +1139,7 @@ fun TamOynatici(model: Mp3Model, ekoAc: () -> Unit, kapat: () -> Unit) {
             )
             SimgeDugme(Ikon.Onceki, { model.onceki() }, kutu = 56.dp, boyut = 38.dp)
             Box(
-                Modifier.size(72.dp).clip(CircleShape).background(Color.White)
+                Modifier.size(72.dp).kalinYuzey({ Color.White }, 36.dp, 4.dp)
                     .clickable { model.oynatDuraklat() },
                 contentAlignment = Alignment.Center
             ) {
@@ -1142,9 +1162,8 @@ fun TamOynatici(model: Mp3Model, ekoAc: () -> Unit, kapat: () -> Unit) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp)
-                .clip(RoundedCornerShape(50))
-                .background(androidx.compose.ui.graphics.lerp(ton, Color.Black, 0.25f)), // kapak tonuna göre değişir
+                .padding(start = 8.dp, end = 8.dp, bottom = 4.dp)
+                .kalinYuzey({ lerp(ton(), Color.Black, 0.25f) }, 50.dp, 4.dp), // kapak tonuna göre değişir
             verticalAlignment = Alignment.CenterVertically
         ) {
             SeritParca(
@@ -1182,19 +1201,9 @@ fun UykuDialog(kapat: () -> Unit) {
             Spacer(Modifier.height(10.dp))
         }
         if (UykuSayaci.kalanSn > 0) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(50))
-                    .background(Vurgu)
-                    .clickable {
-                        UykuSayaci.kur(0)
-                        kapat()
-                    }
-                    .padding(vertical = 13.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(stringResource(R.string.uyku_kapat), color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            SarkiKirpDugme(stringResource(R.string.uyku_kapat), true, Modifier.fillMaxWidth()) {
+                UykuSayaci.kur(0)
+                kapat()
             }
         }
         Text(
@@ -1232,17 +1241,7 @@ fun GuclendirDialog(model: Mp3Model, kapat: () -> Unit) {
             birak = { model.guclendirmeAyarla(it.toInt()) }
         )
         Spacer(Modifier.height(18.dp))
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(50))
-                .background(Vurgu)
-                .clickable(onClick = kapat)
-                .padding(vertical = 13.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(stringResource(R.string.tamam), color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        }
+        SarkiKirpDugme(stringResource(R.string.tamam), true, Modifier.fillMaxWidth()) { kapat() }
     }
 }
 
@@ -1290,13 +1289,12 @@ fun MenuPaneli(ustRenk: () -> Color, gucYuzde: Int, eko: () -> Unit, guc: () -> 
 
 @Composable
 fun MenuSatiri(simge: ImageVector, yazi: String, alt: String?, aktif: Boolean, tikla: () -> Unit) {
+    val ton = LocalTon.current
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 5.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(if (aktif) VurguZemin else KartZemin)
-            .border(1.5.dp, if (aktif) Vurgu else Cerceve, RoundedCornerShape(20.dp))
+            .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp)
+            .kalinYuzey({ kartZemin(ton(), aktif) }, 24.dp, 4.dp)
             .clickable(onClick = tikla)
             .padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
