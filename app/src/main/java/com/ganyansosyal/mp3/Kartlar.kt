@@ -25,14 +25,12 @@ import androidx.compose.ui.unit.dp
  */
 val LocalTon = staticCompositionLocalOf<() -> Color> { { UstRenk } }
 
-private val KartGri = Color(0xFF2B2B2B)
-
-/** Kart zemini: kapak tonuna hafifçe boyalı gri. Çalan şarkı: yeşil + kapak tonu karışımı. */
+/** Kart zemini: gri YOK, doğrudan kapak renginin koyusu. Çalan şarkı: kapak rengi + hafif yeşil. */
 fun kartZemin(ton: Color, secili: Boolean): Color =
-    if (secili) lerp(VurguZemin, ton, 0.35f) else lerp(KartGri, ton, 0.22f)
+    if (secili) lerp(VurguZemin, ton, 0.65f) else lerp(ton, Color.Black, 0.30f)
 
-/** Çip, arama kutusu, ikincil düğmeler için zemin. */
-fun yuzeyZemin(ton: Color): Color = lerp(Yuzey, ton, 0.22f)
+/** Çip, arama kutusu, ikincil düğmeler için zemin (kartla aynı renk ailesi). */
+fun yuzeyZemin(ton: Color): Color = lerp(ton, Color.Black, 0.30f)
 
 /** Kalınlık şeridinin rengi: zeminin koyusu. */
 fun kenarRenk(z: Color): Color = lerp(z, Color.Black, 0.55f)
