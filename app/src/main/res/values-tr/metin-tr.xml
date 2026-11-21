@@ -72,4 +72,5 @@
     <string name="kirp_kaydediliyor">Kaydediliyor</string>
     <string name="kirp_tamam">Kaydedildi</string>
     <string name="kirp_hata">Kaydedilemedi</string>
+    <string name="video_kirp">Kırp</string>
 </resources>
