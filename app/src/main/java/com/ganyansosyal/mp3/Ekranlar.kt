@@ -39,6 +39,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -120,6 +122,10 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     val hedefTon = model.calan?.let { kapakTonu(it.albumId) } ?: kayitliTon ?: UstRenk
     val ustRenk by animateColorAsState(hedefTon, label = "ustRenk")
     val kapsam = rememberCoroutineScope()
+    val sayfalar = rememberPagerState(pageCount = { 3 })
+    // Kaydırınca üst sekme başlığı değişir; başlığa dokununca sayfa anında geçer
+    LaunchedEffect(sayfalar.currentPage) { if (sekme != sayfalar.currentPage) sekme = sayfalar.currentPage }
+    LaunchedEffect(sekme) { if (sayfalar.currentPage != sekme) sayfalar.scrollToPage(sekme) }
 
     LaunchedEffect(model.caliyor, tamEkran) {
         model.konumuYenile()
@@ -174,11 +180,14 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                     .then(if (model.calan == null) Modifier.navigationBarsPadding() else Modifier)
                     .fillMaxSize()
             ) {
-                // Sekme değişimi animasyonsuz: anında geçer
-                when (sekme) {
-                    0 -> MuzikEkrani(model, false, izinIste) { eklenecek = it }
-                    1 -> MuzikEkrani(model, true, izinIste) { eklenecek = it }
-                    else -> ListeEkrani(model, acikListe) { acikListe = it }
+                // Sağa sola kaydırarak sekme değişir; sayfa parmağı takip eder, bırakınca durur (sürekli animasyon yok)
+                // Yan sayfa boşta önceden hazırlanır: ilk kaydırmada takılma olmaz
+                HorizontalPager(state = sayfalar, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1) { sayfa ->
+                    when (sayfa) {
+                        0 -> MuzikEkrani(model, false, izinIste) { eklenecek = it }
+                        1 -> MuzikEkrani(model, true, izinIste) { eklenecek = it }
+                        else -> ListeEkrani(model, acikListe) { acikListe = it }
+                    }
                 }
             }
         }
