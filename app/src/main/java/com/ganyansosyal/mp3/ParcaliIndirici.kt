@@ -33,6 +33,7 @@ object ParcaliIndirici {
     }
 
     private val isler = ConcurrentHashMap<Long, Is>()
+    @Volatile var sonHata: String = ""
     private val sayac = AtomicLong(System.currentTimeMillis())
     private val aktif = AtomicInteger(0)
 
@@ -58,12 +59,13 @@ object ParcaliIndirici {
     fun aktifSayisi(): Int = aktif.get()
 
     /** İndirmeyi arka planda başlatır; bitince [bitti] dosya yoluyla çağrılır. Dönen sayı indirme numarasıdır. */
-    fun baslat(context: Context, url: String, hedef: File, bitti: (String) -> Unit): Long {
+    fun baslat(context: Context, url: String, hedef: File, yedek: (Long) -> Boolean, bitti: (String) -> Unit): Long {
         val uyg = context.applicationContext
         val i = Is(sayac.incrementAndGet())
         isler[i.id] = i
         if (aktif.getAndIncrement() == 0) {
-            ContextCompat.startForegroundService(uyg, Intent(uyg, IndirmeServisi::class.java))
+            // Servis başlatılamazsa (sistem kısıtı) indirme yine de sürer; uygulama çökmesin
+            try { ContextCompat.startForegroundService(uyg, Intent(uyg, IndirmeServisi::class.java)) } catch (e: Throwable) { }
         }
         Thread {
             val gecici = File(hedef.parentFile, hedef.name + ".part")
@@ -73,12 +75,17 @@ object ParcaliIndirici {
                 hedef.delete()
                 if (!gecici.renameTo(hedef)) throw IOException("yeniden adlandırılamadı")
                 i.durum = 1
-                bitti(hedef.absolutePath)
-            } catch (e: Exception) {
+                try { bitti(hedef.absolutePath) } catch (x: Throwable) { }
+            } catch (e: Throwable) {
                 gecici.delete()
-                if (!i.iptal) i.durum = 2
+                if (!i.iptal) {
+                    sonHata = (e.message ?: e.javaClass.simpleName).take(80)
+                    // Parçalı indirme olmadıysa eski yönteme (DownloadManager) dön
+                    val yedekte = try { yedek(i.id) } catch (x: Throwable) { false }
+                    if (!yedekte) i.durum = 2
+                }
             } finally {
-                if (aktif.decrementAndGet() == 0) uyg.stopService(Intent(uyg, IndirmeServisi::class.java))
+                aktif.decrementAndGet() // servis, sayaç 0 olunca kendi kendini kapatır
                 // İptal edilenleri listeden hemen kaldır (arayüz Yok görür)
                 if (i.iptal) isler.remove(i.id)
             }
