@@ -83,4 +83,5 @@
     <string name="sarki_sil_aciklama">Şarkı telefondan kalıcı olarak silinir.</string>
     <string name="ad_degistir">Şarkı adını değiştir</string>
     <string name="sarki_adi">Şarkı adı</string>
+    <string name="menu_ad_degistir">Adı değiştir</string>
 </resources>
