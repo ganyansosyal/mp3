@@ -42,8 +42,11 @@ object CevrimdisiIndir {
     private const val TERCIHLER = "cevrimdisi"
 
     /** getExternalFilesDir(DIRECTORY_MUSIC): izin gerektirmez, uygulama silinince dosyalar da silinir. */
-    fun klasor(context: Context): File? =
-        context.getExternalFilesDir(Environment.DIRECTORY_MUSIC)
+    fun klasor(context: Context): File? {
+        val k = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "Mp3")
+        k.mkdirs()
+        return k
+    }
 
     /** "Sanatçı - Başlık.mp3" ; dosya sisteminde sorun çıkaran karakterleri temizler. */
     fun dosyaAdi(baslik: String, sanatci: String): String {
@@ -76,7 +79,7 @@ object CevrimdisiIndir {
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setAllowedOverMetered(true)
             .setAllowedOverRoaming(false)
-            .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_MUSIC, ad)
+            .setDestinationInExternalPublicDir(Environment.DIRECTORY_MUSIC, "Mp3/$ad")
 
         val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         val id = dm.enqueue(istek)
@@ -91,6 +94,16 @@ object CevrimdisiIndir {
         val sesUrl = if (dogrudan) parca.url else AkisDeposu.sesUrl(parca.url)
         if (sesUrl.isNullOrBlank()) return null
         return withContext(Dispatchers.IO) { kuyrugaAl(context, sesUrl, parca.baslik, parca.sanatci) }
+    }
+
+    /** Dosyayı müzik kütüphanesine işler (ekler/siler); bitince ana iş parçacığında haber verir. */
+    fun tarat(context: Context, parca: AkisParca, bitince: () -> Unit) {
+        val d = dosya(context, parca) ?: return
+        android.media.MediaScannerConnection.scanFile(
+            context, arrayOf(d.absolutePath), arrayOf("audio/mpeg")
+        ) { _, _ ->
+            android.os.Handler(android.os.Looper.getMainLooper()).post(bitince)
+        }
     }
 
     fun iptalVeSil(context: Context, id: Long, parca: AkisParca) {
@@ -140,7 +153,7 @@ private val TamamIkonu: ImageVector =
  * Kullanım: IndirDugmesi(parca)
  */
 @Composable
-fun IndirDugmesi(parca: AkisParca, modifier: Modifier = Modifier) {
+fun IndirDugmesi(parca: AkisParca, modifier: Modifier = Modifier, indirildi: () -> Unit = {}) {
     val context = LocalContext.current
     val kapsam = rememberCoroutineScope()
     var indirmeId by remember(parca.id) { mutableStateOf<Long?>(null) }
@@ -156,6 +169,7 @@ fun IndirDugmesi(parca: AkisParca, modifier: Modifier = Modifier) {
         while (true) {
             val d = withContext(Dispatchers.IO) { CevrimdisiIndir.durum(context, id) }
             durum = d
+            if (d is IndirmeDurumu.Bitti) CevrimdisiIndir.tarat(context, parca, indirildi)
             if (d is IndirmeDurumu.Bitti || d is IndirmeDurumu.Hata || d is IndirmeDurumu.Yok) {
                 if (d is IndirmeDurumu.Hata) {
                     Toast.makeText(context, "İndirme başarısız", Toast.LENGTH_SHORT).show()
@@ -187,6 +201,7 @@ fun IndirDugmesi(parca: AkisParca, modifier: Modifier = Modifier) {
                 }
                 is IndirmeDurumu.Bitti -> {
                     CevrimdisiIndir.dosya(context, parca)?.delete()
+                    CevrimdisiIndir.tarat(context, parca, indirildi)
                     indirmeId = null
                     durum = IndirmeDurumu.Yok
                 }
