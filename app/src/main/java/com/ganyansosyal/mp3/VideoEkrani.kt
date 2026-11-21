@@ -11,6 +11,7 @@ import android.view.SurfaceView
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
@@ -20,6 +21,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +29,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.matchParentSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,6 +58,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,10 +70,12 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -88,13 +95,15 @@ import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 // ---------- Video listesi ----------
 
 @Composable
-fun VideoEkrani(model: Mp3Model, izinIste: () -> Unit, ac: (Int) -> Unit) {
+fun VideoEkrani(model: Mp3Model, izinIste: () -> Unit, kirp: (Int) -> Unit, ac: (Int) -> Unit) {
+    var acikId by remember { mutableStateOf<Long?>(null) }
     if (!model.videoIzin) {
         Column(
             Modifier.fillMaxSize().padding(24.dp),
@@ -114,15 +123,41 @@ fun VideoEkrani(model: Mp3Model, izinIste: () -> Unit, ac: (Int) -> Unit) {
     } else {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 8.dp)) {
             itemsIndexed(model.videolar, key = { _, v -> v.id }, contentType = { _, _ -> "video" }) { i, v ->
-                VideoSatiri(v, i > 0) { ac(i) }
+                VideoSatiri(
+                    v = v,
+                    ayirac = i > 0,
+                    acik = acikId == v.id,
+                    acikDegis = { a -> acikId = if (a) v.id else if (acikId == v.id) null else acikId },
+                    kirp = { kirp(i) },
+                    tikla = { ac(i) }
+                )
             }
         }
     }
 }
 
 @Composable
-fun VideoSatiri(v: Video, ayirac: Boolean, tikla: () -> Unit) {
-    Row(
+fun VideoSatiri(
+    v: Video,
+    ayirac: Boolean,
+    acik: Boolean,
+    acikDegis: (Boolean) -> Unit,
+    kirp: () -> Unit,
+    tikla: () -> Unit
+) {
+    val yog = LocalDensity.current
+    val genislik = with(yog) { 88.dp.toPx() }
+    val kapsam = rememberCoroutineScope()
+    val kayma = remember { Animatable(0f) }
+    val degis by rememberUpdatedState(acikDegis)
+    val acikMi by rememberUpdatedState(acik)
+    val sekil = RoundedCornerShape(16.dp)
+
+    // Başka satır açılınca ya da dışarıdan kapatılınca kendiliğinden geri döner
+    LaunchedEffect(acik) { kayma.animateTo(if (acik) -genislik else 0f) }
+
+    val gorunen = -kayma.value > 1f
+    Box(
         Modifier
             .fillMaxWidth()
             .drawBehind {
@@ -133,21 +168,65 @@ fun VideoSatiri(v: Video, ayirac: Boolean, tikla: () -> Unit) {
                     0.5.dp.toPx()
                 )
             }
-            .clickable(onClick = tikla)
-            .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp)
     ) {
-        VideoKucuk(v, Modifier.width(112.dp))
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(v.baslik, color = Color.White, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(3.dp))
-            Text(
-                listOf(v.cozunurluk, v.boyutYazi).filter { it.isNotEmpty() }.joinToString(" · "),
-                color = Soluk,
-                fontSize = 13.sp,
-                maxLines = 1
-            )
+        // Arkadaki eylem: kart sola daralınca görünür
+        Box(
+            Modifier
+                .matchParentSize()
+                .graphicsLayer { alpha = if (gorunen) 1f else 0f }
+                .clip(sekil)
+                .background(Vurgu)
+                .clickable(enabled = gorunen) {
+                    degis(false)
+                    kirp()
+                },
+            contentAlignment = Alignment.CenterEnd
+        ) {
+            Column(Modifier.width(88.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Ikon.Makas, null, tint = Color.Black, modifier = Modifier.size(26.dp))
+                Spacer(Modifier.height(2.dp))
+                Text(stringResource(R.string.video_kirp), color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        // Ön kart: yana kayarken genişliği daralır, yazı taşmaz
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(end = with(yog) { (-kayma.value).toDp() })
+                .clip(sekil)
+                .background(if (gorunen) Color(0xFF10304A) else Color.Transparent)
+                .clickable { if (acikMi) degis(false) else tikla() }
+                .pointerInput(genislik) {
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            val a = kayma.value < -genislik / 2f
+                            degis(a)
+                            kapsam.launch { kayma.animateTo(if (a) -genislik else 0f) }
+                        },
+                        onDragCancel = {
+                            kapsam.launch { kayma.animateTo(if (acikMi) -genislik else 0f) }
+                        }
+                    ) { degisim, dx ->
+                        degisim.consume()
+                        kapsam.launch { kayma.snapTo((kayma.value + dx).coerceIn(-genislik, 0f)) }
+                    }
+                }
+                .padding(end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            VideoKucuk(v, Modifier.width(104.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(v.baslik, color = Color.White, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    listOf(v.cozunurluk, v.boyutYazi).filter { it.isNotEmpty() }.joinToString(" · "),
+                    color = Soluk,
+                    fontSize = 13.sp,
+                    maxLines = 1
+                )
+            }
         }
     }
 }

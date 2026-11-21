@@ -182,7 +182,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                     0 -> MuzikEkrani(model, false, izinIste) { eklenecek = it }
                     1 -> MuzikEkrani(model, true, izinIste) { eklenecek = it }
                     2 -> ListeEkrani(model, acikListe) { acikListe = it }
-                    else -> VideoEkrani(model, izinIste) { i ->
+                    else -> VideoEkrani(model, izinIste, { i -> kirpilanVideo = model.videolar.getOrNull(i) }) { i ->
                         model.duraklat()
                         oynatilanVideo = i
                     }
