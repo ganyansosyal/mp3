@@ -27,6 +27,7 @@ class PlaybackService : MediaSessionService() {
         SesGuclendirici.bagla(oynatici.audioSessionId)
         Ekolayzer.bagla(oynatici.audioSessionId)
         UykuSayaci.bagla(oynatici)
+        Gecis.bagla(oynatici)
         val ac = PendingIntent.getActivity(
             this,
             0,
@@ -56,6 +57,7 @@ class PlaybackService : MediaSessionService() {
         SesGuclendirici.birak()
         Ekolayzer.birak()
         UykuSayaci.birak()
+        Gecis.birak()
         super.onDestroy()
     }
 }
