@@ -199,7 +199,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
             TamOynatici(model, { ekoAcik = true }) { tamEkran = false }
         }
         if (ekoAcik) EkolayzerEkrani({ ustRenk }) { ekoAcik = false }
-        eklenecek?.let { s -> ListeSecDialog(model, s, { eklenecek = null; sekme = 2 }) { eklenecek = null } }
+        eklenecek?.let { s -> ListeSecDialog(model, s) { eklenecek = null } }
         if (menuUyku) UykuDialog { menuUyku = false }
         if (menuGuc) GuclendirDialog(model) { menuGuc = false }
     }
@@ -701,64 +701,71 @@ fun ListeEkrani(model: Mp3Model, acik: String?, ac: (String?) -> Unit) {
 
     if (yeniDialog) {
         var ad by remember { mutableStateOf("") }
-        ModernDiyalog(
-            baslik = stringResource(R.string.yeni_liste),
-            simge = Ikon.ListeEkle,
-            kapat = { yeniDialog = false },
-            icerik = {
+        AlertDialog(
+            onDismissRequest = { yeniDialog = false },
+            containerColor = Yuzey,
+            titleContentColor = Color.White,
+            textContentColor = Color.White,
+            title = { Text(stringResource(R.string.yeni_liste)) },
+            text = {
                 OutlinedTextField(
                     value = ad,
                     onValueChange = { ad = it },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.liste_adi)) },
-                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        focusedBorderColor = Vurgu,
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.35f),
-                        cursorColor = Vurgu,
-                        focusedLabelColor = Vurgu,
-                        unfocusedLabelColor = Color.White.copy(alpha = 0.6f)
-                    )
+                    label = { Text(stringResource(R.string.liste_adi)) }
                 )
-                Spacer(Modifier.height(14.dp))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    model.listeOlustur(ad)
+                    yeniDialog = false
+                }) { Text(stringResource(R.string.olustur)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { yeniDialog = false }) { Text(stringResource(R.string.iptal)) }
             }
-        ) {
-            DiyalogDugme(stringResource(R.string.iptal)) { yeniDialog = false }
-            DiyalogDugme(stringResource(R.string.olustur), birincil = true) {
-                model.listeOlustur(ad)
-                yeniDialog = false
-            }
-        }
+        )
     }
 }
 
 @Composable
-fun ListeSecDialog(model: Mp3Model, s: Sarki, listeOlustur: () -> Unit, kapat: () -> Unit) {
-    val bos = model.listeler.isEmpty()
-    ModernDiyalog(
-        baslik = stringResource(R.string.listeye_ekle),
-        simge = Ikon.ListeEkle,
-        kapat = kapat,
-        aciklama = if (bos) stringResource(R.string.once_liste) else null,
-        icerik = {
-            if (!bos) {
-                DiyalogListesi {
+fun ListeSecDialog(model: Mp3Model, s: Sarki, kapat: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = kapat,
+        containerColor = Yuzey,
+        titleContentColor = Color.White,
+        textContentColor = Color.White,
+        title = { Text(stringResource(R.string.listeye_ekle)) },
+        text = {
+            if (model.listeler.isEmpty()) {
+                Text(stringResource(R.string.once_liste))
+            } else {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     model.listeler.keys.forEach { ad ->
-                        DiyalogSecenek(ad, Modifier.fillMaxWidth()) {
-                            model.listeyeEkle(ad, s.id)
-                            kapat()
-                        }
+                        Text(
+                            ad,
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    model.listeyeEkle(ad, s.id)
+                                    kapat()
+                                }
+                                .padding(horizontal = 8.dp, vertical = 12.dp)
+                        )
                     }
                 }
-                Spacer(Modifier.height(14.dp))
             }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = kapat) { Text(stringResource(R.string.iptal)) }
         }
-    ) {
-        DiyalogDugme(stringResource(R.string.iptal), tikla = kapat)
-        if (bos) DiyalogDugme(stringResource(R.string.yeni_liste), birincil = true, tikla = listeOlustur)
-    }
+    )
 }
 
 // ---------- Mini oynatıcı ----------
@@ -1065,64 +1072,102 @@ fun TamOynatici(model: Mp3Model, ekoAc: () -> Unit, kapat: () -> Unit) {
 
 @Composable
 fun UykuDialog(kapat: () -> Unit) {
-    ModernDiyalog(
-        baslik = stringResource(R.string.uyku_zamanlayici),
-        simge = Ikon.Zamanlayici,
-        kapat = kapat,
-        icerik = {
-            listOf(listOf(15, 30), listOf(45, 60)).forEach { satir ->
-                Row(
-                    Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    satir.forEach { dk ->
-                        DiyalogSecenek(stringResource(R.string.uyku_dk, dk), Modifier.weight(1f)) {
-                            UykuSayaci.kur(dk)
-                            kapat()
-                        }
-                    }
+    AlertDialog(
+        onDismissRequest = kapat,
+        containerColor = Yuzey,
+        titleContentColor = Color.White,
+        textContentColor = Color.White,
+        title = { Text(stringResource(R.string.uyku_zamanlayici)) },
+        text = {
+            Column {
+                listOf(15, 30, 45, 60).forEach { dk ->
+                    Text(
+                        stringResource(R.string.uyku_dk, dk),
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                UykuSayaci.kur(dk)
+                                kapat()
+                            }
+                            .padding(horizontal = 8.dp, vertical = 12.dp)
+                    )
                 }
             }
-            Spacer(Modifier.height(6.dp))
-        }
-    ) {
-        DiyalogDugme(stringResource(R.string.iptal), tikla = kapat)
-        if (UykuSayaci.kalanSn > 0) {
-            DiyalogDugme(stringResource(R.string.uyku_kapat), birincil = true) {
-                UykuSayaci.kur(0)
-                kapat()
+        },
+        confirmButton = {
+            if (UykuSayaci.kalanSn > 0) {
+                TextButton(onClick = {
+                    UykuSayaci.kur(0)
+                    kapat()
+                }) { Text(stringResource(R.string.uyku_kapat)) }
             }
+        },
+        dismissButton = {
+            TextButton(onClick = kapat) { Text(stringResource(R.string.iptal)) }
         }
-    }
+    )
 }
 
 @Composable
 fun GuclendirDialog(model: Mp3Model, kapat: () -> Unit) {
-    ModernDiyalog(
-        baslik = stringResource(R.string.ses_guclendir),
-        simge = Ikon.Ses,
-        kapat = kapat,
-        icerik = {
-            Text("%${model.guclendirme}", color = Vurgu, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold)
-            Spacer(Modifier.height(8.dp))
-            Cubuk(
-                deger = model.guclendirme.toFloat(),
-                enFazla = 100f,
-                surukleniyor = { model.guclendirmeAyarla(it.toInt()) },
-                birak = { model.guclendirmeAyarla(it.toInt()) }
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "Max +" + String.format(java.util.Locale.US, "%.1f", model.guclendirme * 5 / 100f).removeSuffix(".0") + " dB",
-                color = Color.White.copy(alpha = 0.65f),
-                fontSize = 14.sp
-            )
-            Spacer(Modifier.height(10.dp))
+    AlertDialog(
+        onDismissRequest = kapat,
+        containerColor = Yuzey,
+        titleContentColor = Color.White,
+        textContentColor = Color.White,
+        shape = RoundedCornerShape(28.dp),
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.ses_guclendir),
+                    fontSize = 22.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    "%${model.guclendirme}",
+                    color = Vurgu,
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        text = {
+            Column {
+                Cubuk(
+                    deger = model.guclendirme.toFloat(),
+                    enFazla = 100f,
+                    surukleniyor = { model.guclendirmeAyarla(it.toInt()) },
+                    birak = { model.guclendirmeAyarla(it.toInt()) }
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Max +" + String.format(java.util.Locale.US, "%.1f", model.guclendirme * 5 / 100f).removeSuffix(".0") + " dB",
+                    color = Soluk,
+                    fontSize = 14.sp
+                )
+            }
+        },
+        confirmButton = {
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Vurgu)
+                    .clickable(onClick = kapat)
+                    .padding(horizontal = 28.dp, vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    stringResource(R.string.tamam),
+                    color = Color.Black,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
         }
-    ) {
-        DiyalogDugme(stringResource(R.string.sifirla)) { model.guclendirmeAyarla(0) }
-        DiyalogDugme(stringResource(R.string.tamam), birincil = true, tikla = kapat)
-    }
+    )
 }
 
 // ---------- Yan menü ----------

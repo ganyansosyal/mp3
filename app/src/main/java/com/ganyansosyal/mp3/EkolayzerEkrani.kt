@@ -221,27 +221,27 @@ fun OnAyarSheet(ton: Color, kapat: () -> Unit) {
     }
     if (sor) {
         val ad = Ekolayzer.hepsi.firstOrNull { it.id == Ekolayzer.secili }?.ad
-        ModernDiyalog(
-            baslik = stringResource(R.string.uygula) + "?",
-            simge = Ikon.Ayar,
-            kapat = { sor = false },
-            icerik = {
-                if (ad != null) {
-                    Text(stringResource(ad), color = Vurgu, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(14.dp))
+        AlertDialog(
+            onDismissRequest = { sor = false },
+            containerColor = Yuzey,
+            titleContentColor = Color.White,
+            textContentColor = Vurgu,
+            shape = RoundedCornerShape(28.dp),
+            title = { Text(stringResource(R.string.uygula) + "?") },
+            text = { if (ad != null) Text(stringResource(ad), fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+            confirmButton = {
+                TextButton(onClick = { sor = false; kapat() }) {
+                    Text(stringResource(R.string.uygula), color = Vurgu, fontWeight = FontWeight.Bold)
                 }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    Ekolayzer.geriYukle(eskiSecili, eskiBantlar)
+                    sor = false
+                    kapat()
+                }) { Text(stringResource(R.string.iptal), color = Soluk) }
             }
-        ) {
-            DiyalogDugme(stringResource(R.string.iptal)) {
-                Ekolayzer.geriYukle(eskiSecili, eskiBantlar)
-                sor = false
-                kapat()
-            }
-            DiyalogDugme(stringResource(R.string.uygula), birincil = true) {
-                sor = false
-                kapat()
-            }
-        }
+        )
     }
 }
 
