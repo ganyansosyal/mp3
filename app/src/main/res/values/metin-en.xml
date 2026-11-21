@@ -64,4 +64,12 @@
     <string name="video_sigdir">Fit</string>
     <string name="video_doldur">Fill</string>
     <string name="video_dondur">Rotate</string>
+    <string name="kirp_baslik">Trim video</string>
+    <string name="kirp_baslangic">Start</string>
+    <string name="kirp_bitis">End</string>
+    <string name="kirp_sure">Length</string>
+    <string name="kirp_kaydet">Save</string>
+    <string name="kirp_kaydediliyor">Saving</string>
+    <string name="kirp_tamam">Saved</string>
+    <string name="kirp_hata">Could not save</string>
 </resources>
