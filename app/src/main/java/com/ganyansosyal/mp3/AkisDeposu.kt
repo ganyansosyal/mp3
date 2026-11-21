@@ -4,29 +4,60 @@ import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.GET
+import retrofit2.http.Path
 import retrofit2.http.Query
 import java.util.concurrent.TimeUnit
 
+// Model tanımları diğer dosyalarla birebir uyumlu hale getirildi
+data class AkisParca(
+    val id: String,
+    val baslik: String,
+    val sanatci: String,
+    val sureSn: Long,
+    val kapak: String?,
+    val url: String
+)
+
+data class PipedAramaYanit(
+    val items: List<PipedItem>?
+)
+
+data class PipedItem(
+    val url: String,
+    val title: String,
+    val uploaderName: String,
+    val duration: Long?,
+    val thumbnail: String?
+)
+
+data class PipedStreamYanit(
+    val audioStreams: List<PipedAudioStream>?
+)
+
+data class PipedAudioStream(
+    val url: String,
+    val quality: String?
+)
+
 object AkisAyar {
-    // developer.jamendo.com adresinden ücretsiz "client_id" alıp buraya yapıştırın.
-    const val JAMENDO_ID = "BURAYA_CLIENT_ID"
-    const val TABAN = "https://api.jamendo.com/v3.0/"
+    const val TABAN = "https://pipedapi.kavin.rocks/"
 }
 
-interface JamendoApi {
-    @GET("tracks/")
+interface PipedApi {
+    @GET("search")
     suspend fun ara(
-        @Query("client_id") id: String,
-        @Query("format") format: String,
-        @Query("limit") limit: Int,
-        @Query("search") arama: String,
-        @Query("audioformat") sesFormat: String
-    ): JamendoYanit
+        @Query("q") sorgu: String,
+        @Query("filter") filtre: String = "music_songs"
+    ): PipedAramaYanit
+
+    @GET("streams/{videoId}")
+    suspend fun detay(
+        @Path("videoId") videoId: String
+    ): PipedStreamYanit
 }
 
-/** Arama servisi: Retrofit ile Jamendo'dan (lisanslı müzik) parça meta verisi + akış adresi getirir. */
 object AkisDeposu {
-    private val api: JamendoApi by lazy {
+    private val api: PipedApi by lazy {
         val ok = OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
@@ -36,22 +67,42 @@ object AkisDeposu {
             .client(ok)
             .addConverterFactory(GsonConverterFactory.create())
             .build()
-            .create(JamendoApi::class.java)
+            .create(PipedApi::class.java)
     }
 
     suspend fun ara(sorgu: String): List<AkisParca> {
-        check(AkisAyar.JAMENDO_ID != "BURAYA_CLIENT_ID") { "Jamendo client_id girilmemiş" }
-        return api.ara(AkisAyar.JAMENDO_ID, "json", 30, sorgu, "mp32").sonuclar
-            .filter { !it.akisUrl.isNullOrBlank() }
-            .map {
-                AkisParca(
-                    id = it.id,
-                    baslik = it.ad,
-                    sanatci = it.sanatci,
-                    sureSn = it.sure,
-                    kapak = it.kapak,
-                    url = it.akisUrl!!
-                )
+        return try {
+            val aramaSonucu = api.ara(sorgu)
+            val items = aramaSonucu.items ?: emptyList()
+            
+            val liste = mutableListOf<AkisParca>()
+            for (item in items.take(15)) {
+                try {
+                    val videoId = item.url.substringAfter("v=")
+                    if (videoId.isBlank()) continue
+                    
+                    val streamVerisi = api.detay(videoId)
+                    val sesUrl = streamVerisi.audioStreams?.firstOrNull()?.url
+                    
+                    if (!sesUrl.isNullOrBlank()) {
+                        liste.add(
+                            AkisParca(
+                                id = videoId,
+                                baslik = item.title,
+                                sanatci = item.uploaderName,
+                                sureSn = item.duration ?: 0L,
+                                kapak = item.thumbnail,
+                                url = sesUrl
+                            )
+                        )
+                    }
+                } catch (e: Exception) {
+                    // Tekil video çözümleme hataları listeyi patlatmaz
+                }
             }
+            liste
+        } catch (e: Exception) {
+            emptyList()
+        }
     }
 }
