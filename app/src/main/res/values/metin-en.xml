@@ -74,4 +74,9 @@
     <string name="kirp_hata">Could not save</string>
     <string name="video_kirp">Trim</string>
     <string name="video_ipucu">Swipe a video left to trim it</string>
+    <string name="video_paylas">Share</string>
+    <string name="video_sil">Delete</string>
+    <string name="video_sil_baslik">Delete video?</string>
+    <string name="video_sil_aciklama">This video will be permanently deleted from your phone.</string>
+    <string name="kirp_sarki_baslik">Trim song</string>
 </resources>
