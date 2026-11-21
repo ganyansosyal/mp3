@@ -3,12 +3,14 @@
 package com.ganyansosyal.mp3
 
 import android.content.ContentValues
+import android.content.ContentUris
 import android.content.Context
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +49,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.MediaItem
@@ -71,11 +74,11 @@ import java.io.File
 private fun muzigeYaz(ctx: Context, dosya: File, s: Sarki): Boolean {
     return try {
         val temiz = s.baslik.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().ifEmpty { "sarki" }
-        val ad = temiz + "_kirpildi"
+        val ad = temiz
         val deger = ContentValues().apply {
             put(MediaStore.Audio.Media.DISPLAY_NAME, "$ad.m4a")
             put(MediaStore.Audio.Media.MIME_TYPE, "audio/mp4")
-            put(MediaStore.Audio.Media.TITLE, s.baslik + " (kırpıldı)")
+            put(MediaStore.Audio.Media.TITLE, s.baslik)
             if (s.sanatci.isNotEmpty()) put(MediaStore.Audio.Media.ARTIST, s.sanatci)
             put(MediaStore.Audio.Media.IS_MUSIC, 1)
             if (Build.VERSION.SDK_INT >= 29) {
@@ -93,6 +96,19 @@ private fun muzigeYaz(ctx: Context, dosya: File, s: Sarki): Boolean {
         if (Build.VERSION.SDK_INT >= 29) {
             val bitti = ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }
             cozucu.update(uri, bitti, null, null)
+        }
+        // Dosyanın içinde etiket yok; MediaStore taramada adı/sanatçıyı boşaltabilir. Uygulama içinde
+        // orijinalin adı, sanatçısı ve kapağı bu kayıttan okunur (Sarki.kt).
+        val yeniId = ContentUris.parseId(uri)
+        ctx.getSharedPreferences("kirpilan", Context.MODE_PRIVATE).edit()
+            .putString("s$yeniId", s.baslik + "\u0001" + s.sanatci + "\u0001" + s.albumId)
+            .apply()
+        runCatching {
+            val etiket = ContentValues().apply {
+                put(MediaStore.Audio.Media.TITLE, s.baslik)
+                if (s.sanatci.isNotEmpty()) put(MediaStore.Audio.Media.ARTIST, s.sanatci)
+            }
+            cozucu.update(uri, etiket, null, null)
         }
         true
     } catch (e: Exception) {
@@ -234,6 +250,13 @@ fun SarkiKirpSayfasi(model: Mp3Model, s: Sarki, kapat: () -> Unit) {
             )
         }
         Spacer(Modifier.height(8.dp))
+        val sliderRenk = SliderDefaults.colors(
+            thumbColor = Color.White,
+            activeTrackColor = Vurgu,
+            inactiveTrackColor = Color.White.copy(alpha = 0.2f)
+        )
+        val kaynakBas = remember { MutableInteractionSource() }
+        val kaynakBit = remember { MutableInteractionSource() }
         RangeSlider(
             value = bas..bit,
             onValueChange = { r ->
@@ -251,12 +274,12 @@ fun SarkiKirpSayfasi(model: Mp3Model, s: Sarki, kapat: () -> Unit) {
                 if (basDegisti) oynatici.seekTo(b.toLong()) else oynatici.seekTo((e - 2000f).coerceAtLeast(b).toLong())
             },
             valueRange = 0f..toplam,
-            colors = SliderDefaults.colors(
-                thumbColor = Vurgu,
-                activeTrackColor = Vurgu,
-                inactiveTrackColor = Color.White.copy(alpha = 0.2f)
-            ),
-            modifier = Modifier.fillMaxWidth()
+            colors = sliderRenk,
+            startInteractionSource = kaynakBas,
+            endInteractionSource = kaynakBit,
+            startThumb = { SliderDefaults.Thumb(interactionSource = kaynakBas, colors = sliderRenk, thumbSize = DpSize(30.dp, 30.dp)) },
+            endThumb = { SliderDefaults.Thumb(interactionSource = kaynakBit, colors = sliderRenk, thumbSize = DpSize(30.dp, 30.dp)) },
+            modifier = Modifier.fillMaxWidth().height(44.dp)
         )
         Text(
             stringResource(R.string.kirp_sure) + " " + videoSure((bit - bas).toLong()),

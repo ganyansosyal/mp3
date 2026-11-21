@@ -44,17 +44,32 @@ fun sarkilariTara(context: Context): List<Sarki> {
         val iSanatci = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
         val iSure = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
         val iAlbum = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
+        // Kırpılan şarkılar: orijinalin adı, sanatçısı ve kapağı (SarkiKirp.kt kaydeder)
+        val ozel = context.getSharedPreferences("kirpilan", Context.MODE_PRIVATE)
         while (c.moveToNext()) {
-            val sanatci = c.getString(iSanatci) ?: ""
-            liste.add(
-                Sarki(
-                    id = c.getLong(iId),
-                    baslik = c.getString(iBaslik) ?: "",
-                    sanatci = if (sanatci == "<unknown>") "" else sanatci,
-                    sure = c.getLong(iSure),
-                    albumId = c.getLong(iAlbum)
-                )
-            )
+            val id = c.getLong(iId)
+            var baslik = c.getString(iBaslik) ?: ""
+            var sanatci = c.getString(iSanatci) ?: ""
+            if (sanatci == "<unknown>") sanatci = ""
+            var album = c.getLong(iAlbum)
+            ozel.getString("s$id", null)?.split('\u0001')?.let { k ->
+                if (k.size == 3) {
+                    baslik = k[0]
+                    sanatci = k[1]
+                    album = k[2].toLongOrNull() ?: album
+                }
+            }
+            liste.add(Sarki(id = id, baslik = baslik, sanatci = sanatci, sure = c.getLong(iSure), albumId = album))
+        }
+    }
+    // Eski sürümde "_kirpildi" ekiyle kaydedilenleri düzelt: ek silinir, orijinal bulunursa sanatçı ve kapak da alınır
+    for (i in liste.indices) {
+        val k = liste[i]
+        if (k.baslik.endsWith("_kirpildi")) {
+            val ad = k.baslik.removeSuffix("_kirpildi")
+            val orijinal = liste.firstOrNull { it.baslik == ad }
+            liste[i] = if (orijinal != null) k.copy(baslik = ad, sanatci = orijinal.sanatci, albumId = orijinal.albumId)
+            else k.copy(baslik = ad)
         }
     }
     return liste
