@@ -26,10 +26,15 @@ import kotlin.math.sqrt
  */
 object SesDalgasi {
     const val CUBUK = 16
+
+    /** Çalma sorunu olursa false yapıp APK'yı yeniden derle: ses hattı eski haline döner. */
+    const val ACIK = true
+
     @JvmField val seviye = FloatArray(CUBUK)
     private val islemci = Analiz()
 
-    fun fabrika(context: Context) = object : DefaultRenderersFactory(context) {
+    fun fabrika(context: Context): DefaultRenderersFactory =
+        if (!ACIK) DefaultRenderersFactory(context) else object : DefaultRenderersFactory(context) {
         override fun buildAudioSink(
             context: Context,
             enableFloatOutput: Boolean,
@@ -65,12 +70,15 @@ object SesDalgasi {
         override fun queueInput(girdi: ByteBuffer) {
             val kopya = girdi.duplicate().order(ByteOrder.LITTLE_ENDIAN)
             val kanal = max(1, inputAudioFormat.channelCount)
-            while (kopya.remaining() >= 2 * kanal) {
-                var t = 0
-                for (c in 0 until kanal) t += kopya.getShort().toInt()
-                halka[yaz] = t / (kanal * 32768f)
-                yaz = (yaz + 1) % n
-                if (++yeni >= adim) { yeni = 0; hesapla() }
+            try { // analiz ne olursa olsun ses akışını bozmasın
+                while (kopya.remaining() >= 2 * kanal) {
+                    var t = 0
+                    for (c in 0 until kanal) t += kopya.getShort().toInt()
+                    halka[yaz] = t / (kanal * 32768f)
+                    yaz = (yaz + 1) % n
+                    if (++yeni >= adim) { yeni = 0; hesapla() }
+                }
+            } catch (_: Exception) {
             }
             val cikis = replaceOutputBuffer(girdi.remaining())
             cikis.put(girdi)
