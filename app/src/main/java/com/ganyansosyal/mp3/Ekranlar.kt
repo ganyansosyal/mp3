@@ -151,7 +151,6 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
             .background(Zemin)
             .drawBehind { drawRect(Brush.verticalGradient(listOf(ustRenk, altTon(ustRenk)))) }
     ) {
-        SesCubuklari(model.caliyor, Modifier.fillMaxSize())
         Scaffold(
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
