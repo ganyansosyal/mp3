@@ -1,5 +1,6 @@
 package com.ganyansosyal.mp3
 
+import android.content.Context
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -7,6 +8,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -28,6 +30,23 @@ val VurguZemin = Color(0xFF12402A)
 
 // Gradyanın alt ucu: siyaha değil, aynı rengin çok hafif koyusu (0f = hiç koyulaşma, 1f = siyah)
 fun altTon(c: Color): Color = lerp(c, Color.Black, 0.65f)
+
+/** Son görülen kapak tonu: uygulama açılırken ve şarkı değişirken yanlış renk yanıp sönmesin diye saklanır. */
+object SonTon {
+    @Volatile var renk: Color? = null
+
+    fun yukle(c: Context) {
+        if (renk != null) return
+        val v = c.getSharedPreferences("ton", Context.MODE_PRIVATE).getInt("son", 0)
+        if (v != 0) renk = Color(v)
+    }
+
+    fun kaydet(c: Context, r: Color) {
+        if (renk == r) return
+        renk = r
+        c.getSharedPreferences("ton", Context.MODE_PRIVATE).edit().putInt("son", r.toArgb()).apply()
+    }
+}
 
 // Arka plan "Yuvarlaklar" deseni şiddeti (0..1). Demoda seçilen: %30.
 const val DesenSiddeti = 0.30f

@@ -115,7 +115,9 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     var ekoAcik by remember { mutableStateOf(false) }
     val cekmece = rememberDrawerState(DrawerValue.Closed)
     // Çalan şarkının kapak tonu; çalan yoksa eski mavi. Mini oynatıcıdaki aynı ton hesabı.
-    val hedefTon = model.calan?.let { kapakTonu(it.albumId) } ?: UstRenk
+    val baglam = LocalContext.current
+    val kayitliTon = remember { SonTon.yukle(baglam); SonTon.renk }
+    val hedefTon = model.calan?.let { kapakTonu(it.albumId) } ?: kayitliTon ?: UstRenk
     val ustRenk by animateColorAsState(hedefTon, label = "ustRenk")
     val kapsam = rememberCoroutineScope()
 
@@ -328,12 +330,14 @@ private fun tonHesapla(b: Bitmap): Color {
 @Composable
 fun kapakTonu(albumId: Long): Color {
     val context = LocalContext.current
-    val ilk = remember(albumId) { KapakOnbellek.hazir(albumId)?.let { tonHesapla(it) } ?: VarsayilanTon }
+    // Kapak hazır değilse varsayılan renge değil, son görülen tona başla: renk yanıp sönmez.
+    val ilk = remember(albumId) { KapakOnbellek.hazir(albumId)?.let { tonHesapla(it) } ?: SonTon.renk ?: VarsayilanTon }
     val ton by produceState(ilk, albumId) {
         value = withContext(Dispatchers.IO) {
             val b = KapakOnbellek.al(context, albumId)
             if (b == null) VarsayilanTon else tonHesapla(b)
         }
+        SonTon.kaydet(context, value)
     }
     return animateColorAsState(ton, label = "ton").value
 }
