@@ -149,7 +149,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
         Modifier
             .fillMaxSize()
             .background(Zemin)
-            .drawBehind { drawRect(Brush.verticalGradient(listOf(ustRenk, Color.Black))) }
+            .drawBehind { drawRect(Brush.verticalGradient(listOf(ustRenk, altTon(ustRenk)))) }
     ) {
         Scaffold(
             containerColor = Color.Transparent,
@@ -779,7 +779,7 @@ fun MiniOynatici(model: Mp3Model, ac: () -> Unit) {
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(50))
                 .background(
-                    Brush.horizontalGradient(listOf(ton, androidx.compose.ui.graphics.lerp(ton, Color.Black, 0.45f)))
+                    Brush.horizontalGradient(listOf(ton, altTon(ton)))
                 )
                 .border(1.5.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
                 .clickable(onClick = ac)
@@ -896,7 +896,7 @@ fun TamOynatici(model: Mp3Model, ekoAc: () -> Unit, kapat: () -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(ton, Zemin)))
+            .background(Brush.verticalGradient(listOf(ton, altTon(ton))))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
             .statusBarsPadding()
             .navigationBarsPadding()
@@ -1152,7 +1152,7 @@ fun MenuPaneli(ustRenk: () -> Color, gucYuzde: Int, eko: () -> Unit, guc: () -> 
         Column(
             Modifier
                 .fillMaxSize()
-                .drawBehind { drawRect(Brush.verticalGradient(listOf(ustRenk(), Color.Black))) }
+                .drawBehind { drawRect(Brush.verticalGradient(listOf(ustRenk(), altTon(ustRenk())))) }
         ) {
             Text(
                 stringResource(R.string.app_name),

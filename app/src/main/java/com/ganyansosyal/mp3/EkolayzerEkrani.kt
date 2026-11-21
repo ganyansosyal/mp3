@@ -62,7 +62,7 @@ fun EkolayzerEkrani(ustRenk: () -> Color, kapat: () -> Unit) {
         Modifier
             .fillMaxSize()
             .background(Zemin)
-            .drawBehind { drawRect(Brush.verticalGradient(listOf(ustRenk(), Color.Black))) }
+            .drawBehind { drawRect(Brush.verticalGradient(listOf(ustRenk(), altTon(ustRenk())))) }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
             .statusBarsPadding()
             .navigationBarsPadding()
