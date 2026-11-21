@@ -92,6 +92,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -1031,102 +1032,81 @@ fun TamOynatici(model: Mp3Model, ekoAc: () -> Unit, kapat: () -> Unit) {
 
 @Composable
 fun UykuDialog(kapat: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = kapat,
-        containerColor = Yuzey,
-        titleContentColor = Color.White,
-        textContentColor = Color.White,
-        title = { Text(stringResource(R.string.uyku_zamanlayici)) },
-        text = {
-            Column {
-                listOf(15, 30, 45, 60).forEach { dk ->
-                    Text(
-                        stringResource(R.string.uyku_dk, dk),
-                        color = Color.White,
-                        fontSize = 16.sp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable {
-                                UykuSayaci.kur(dk)
-                                kapat()
-                            }
-                            .padding(horizontal = 8.dp, vertical = 12.dp)
-                    )
+    AltSayfa(stringResource(R.string.uyku_zamanlayici), Ikon.Zamanlayici, kapat) {
+        listOf(listOf(15, 30), listOf(45, 60)).forEach { satir ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                satir.forEach { dk ->
+                    DiyalogSecenek(stringResource(R.string.uyku_dk, dk), Modifier.weight(1f)) {
+                        UykuSayaci.kur(dk)
+                        kapat()
+                    }
                 }
             }
-        },
-        confirmButton = {
-            if (UykuSayaci.kalanSn > 0) {
-                TextButton(onClick = {
-                    UykuSayaci.kur(0)
-                    kapat()
-                }) { Text(stringResource(R.string.uyku_kapat)) }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = kapat) { Text(stringResource(R.string.iptal)) }
+            Spacer(Modifier.height(10.dp))
         }
-    )
+        if (UykuSayaci.kalanSn > 0) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(50))
+                    .background(Vurgu)
+                    .clickable {
+                        UykuSayaci.kur(0)
+                        kapat()
+                    }
+                    .padding(vertical = 13.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(stringResource(R.string.uyku_kapat), color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Text(
+            stringResource(R.string.iptal),
+            color = Color.White.copy(alpha = 0.65f),
+            fontSize = 14.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(50))
+                .clickable(onClick = kapat)
+                .padding(top = 12.dp, bottom = 4.dp)
+        )
+    }
 }
 
 @Composable
 fun GuclendirDialog(model: Mp3Model, kapat: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = kapat,
-        containerColor = Yuzey,
-        titleContentColor = Color.White,
-        textContentColor = Color.White,
-        shape = RoundedCornerShape(28.dp),
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(R.string.ses_guclendir),
-                    fontSize = 22.sp,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    "%${model.guclendirme}",
-                    color = Vurgu,
-                    fontSize = 32.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        },
-        text = {
-            Column {
-                Cubuk(
-                    deger = model.guclendirme.toFloat(),
-                    enFazla = 100f,
-                    surukleniyor = { model.guclendirmeAyarla(it.toInt()) },
-                    birak = { model.guclendirmeAyarla(it.toInt()) }
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "Max +" + String.format(java.util.Locale.US, "%.1f", model.guclendirme * 5 / 100f).removeSuffix(".0") + " dB",
-                    color = Soluk,
-                    fontSize = 14.sp
-                )
-            }
-        },
-        confirmButton = {
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(Vurgu)
-                    .clickable(onClick = kapat)
-                    .padding(horizontal = 28.dp, vertical = 12.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    stringResource(R.string.tamam),
-                    color = Color.Black,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
+    AltSayfa(stringResource(R.string.ses_guclendir), Ikon.Ses, kapat) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+            Text("%${model.guclendirme}", color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            Text(
+                "Max +" + String.format(java.util.Locale.US, "%.1f", model.guclendirme * 5 / 100f).removeSuffix(".0") + " dB",
+                color = Color.White.copy(alpha = 0.73f),
+                fontSize = 14.sp,
+                modifier = Modifier.padding(bottom = 10.dp)
+            )
         }
-    )
+        Spacer(Modifier.height(6.dp))
+        Cubuk(
+            deger = model.guclendirme.toFloat(),
+            enFazla = 100f,
+            surukleniyor = { model.guclendirmeAyarla(it.toInt()) },
+            birak = { model.guclendirmeAyarla(it.toInt()) }
+        )
+        Spacer(Modifier.height(18.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(50))
+                .background(Vurgu)
+                .clickable(onClick = kapat)
+                .padding(vertical = 13.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(stringResource(R.string.tamam), color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        }
+    }
 }
 
 // ---------- Yan menü ----------
