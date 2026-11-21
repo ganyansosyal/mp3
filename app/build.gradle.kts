@@ -42,9 +42,5 @@ dependencies {
     implementation("com.android.billingclient:billing-ktx:8.0.0")
     implementation("androidx.media3:media3-datasource:1.4.1")
     implementation("androidx.media3:media3-database:1.4.1")
-    implementation("com.squareup.retrofit2:retrofit:2.11.0")
-    implementation("com.squareup.retrofit2:converter-gson:2.11.0")
-    implementation("io.coil-kt:coil-compose:2.7.0")
-    implementation("com.github.teamnewpipe:NewPipeExtractor:v0.26.3")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.3")
 }
