@@ -56,4 +56,12 @@
     <string name="eko_yumusak">Soft</string>
     <string name="eko_podcast">Podcast</string>
     <string name="hiz">Playback speed</string>
+    <string name="sekme_video">Videos</string>
+    <string name="bos_video">No videos found</string>
+    <string name="izin_video">Allow access to your video files to see your videos.</string>
+    <string name="video_kilit">Lock</string>
+    <string name="video_kilit_ac">Unlock</string>
+    <string name="video_sigdir">Fit</string>
+    <string name="video_doldur">Fill</string>
+    <string name="video_dondur">Rotate</string>
 </resources>
