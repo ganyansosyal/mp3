@@ -41,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -53,7 +54,7 @@ import java.util.Locale
 import kotlin.math.abs
 
 @Composable
-fun EkolayzerEkrani(kapat: () -> Unit) {
+fun EkolayzerEkrani(ustRenk: () -> Color, kapat: () -> Unit) {
     var sheet by remember { mutableStateOf(false) }
     val aktif = Ekolayzer.acik
 
@@ -61,7 +62,7 @@ fun EkolayzerEkrani(kapat: () -> Unit) {
         Modifier
             .fillMaxSize()
             .background(Zemin)
-            .background(Brush.verticalGradient(listOf(UstRenk, Zemin)))
+            .drawBehind { drawRect(Brush.verticalGradient(listOf(ustRenk(), Color.Black))) }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
             .statusBarsPadding()
             .navigationBarsPadding()
@@ -150,7 +151,7 @@ fun EkolayzerEkrani(kapat: () -> Unit) {
             }
         }
     }
-    if (sheet) OnAyarSheet { sheet = false }
+    if (sheet) OnAyarSheet(ustRenk()) { sheet = false }
 }
 
 @Composable
@@ -174,7 +175,7 @@ private fun OnAyarHap(yazi: String, secili: Boolean, aktif: Boolean, modifier: M
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun OnAyarSheet(kapat: () -> Unit) {
+fun OnAyarSheet(ton: Color, kapat: () -> Unit) {
     val eskiSecili = remember { Ekolayzer.secili }
     val eskiBantlar = remember { Ekolayzer.bantlar }
     var sor by remember { mutableStateOf(false) }
@@ -183,7 +184,7 @@ fun OnAyarSheet(kapat: () -> Unit) {
         // Seçim anında uygulanır (dinleyerek denenir). Uygula'ya basmadan kapatılırsa sorulur.
         onDismissRequest = { if (degisti) sor = true else kapat() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Kart,
+        containerColor = androidx.compose.ui.graphics.lerp(Kart, ton, 0.22f),
         contentColor = Color.White
     ) {
         Column(Modifier.padding(horizontal = 16.dp).verticalScroll(rememberScrollState())) {
@@ -207,8 +208,11 @@ fun OnAyarSheet(kapat: () -> Unit) {
                 )
             }
             Spacer(Modifier.height(8.dp))
+            val sonListe = Ekolayzer.son.mapNotNull { id -> Ekolayzer.hepsi.firstOrNull { it.id == id } }
+            if (sonListe.isNotEmpty()) OnAyarGrubu(R.string.eko_grup_son, sonListe, Ekolayzer.secili) { Ekolayzer.onAyarSec(it) }
             OnAyarGrubu(R.string.eko_grup_populer, Ekolayzer.populer, Ekolayzer.secili) { Ekolayzer.onAyarSec(it) }
             OnAyarGrubu(R.string.eko_grup_turler, Ekolayzer.turler, Ekolayzer.secili) { Ekolayzer.onAyarSec(it) }
+            OnAyarGrubu(R.string.eko_grup_ton, Ekolayzer.ton, Ekolayzer.secili) { Ekolayzer.onAyarSec(it) }
             Spacer(Modifier.height(24.dp).navigationBarsPadding())
         }
     }

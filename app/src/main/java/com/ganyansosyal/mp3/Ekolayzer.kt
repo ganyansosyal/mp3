@@ -19,7 +19,8 @@ object Ekolayzer {
         OnAyar("vokal", R.string.eko_vokal, listOf(-0.3f, 0f, 0.4f, 0.3f, 0f)),
         OnAyar("bas_tiz", R.string.eko_bas_tiz, listOf(0.6f, 0.3f, -0.2f, 0.3f, 0.6f)),
         OnAyar("parlak", R.string.eko_parlak, listOf(-0.3f, -0.1f, 0.1f, 0.4f, 0.6f)),
-        OnAyar("bas", R.string.eko_bas, listOf(0.7f, 0.5f, 0f, 0f, 0f))
+        OnAyar("bas", R.string.eko_bas, listOf(0.7f, 0.5f, 0f, 0f, 0f)),
+        OnAyar("gelenek", R.string.eko_gelenek, listOf(0.3f, 0.2f, 0.1f, 0.2f, 0.3f))
     )
     val turler = listOf(
         OnAyar("pop", R.string.eko_pop, listOf(-0.2f, 0.2f, 0.4f, 0.2f, -0.2f)),
@@ -30,9 +31,21 @@ object Ekolayzer {
         OnAyar("elektronik", R.string.eko_elektronik, listOf(0.5f, 0.3f, -0.1f, 0.3f, 0.5f)),
         OnAyar("agirmetal", R.string.eko_agirmetal, listOf(0.4f, 0.1f, 0.3f, 0.2f, -0.1f)),
         OnAyar("halk", R.string.eko_halk, listOf(0.2f, 0f, 0.2f, 0.3f, 0.1f)),
-        OnAyar("klasik", R.string.eko_klasik, listOf(0.4f, 0.2f, -0.1f, 0.3f, 0.4f))
+        OnAyar("klasik", R.string.eko_klasik, listOf(0.4f, 0.2f, -0.1f, 0.3f, 0.4f)),
+        OnAyar("gospel", R.string.eko_gospel, listOf(0.2f, 0.1f, 0.4f, 0.4f, 0.2f)),
+        OnAyar("latin", R.string.eko_latin, listOf(0.3f, 0.1f, 0.2f, 0.4f, 0.3f)),
+        OnAyar("maviler", R.string.eko_maviler, listOf(0.2f, 0.3f, 0.1f, 0.2f, 0.1f))
     )
-    val hepsi = populer + turler
+    val ton = listOf(
+        OnAyar("canli", R.string.eko_canli, listOf(-0.2f, 0.1f, 0.3f, 0.4f, 0.3f)),
+        OnAyar("yumusak", R.string.eko_yumusak, listOf(0.2f, 0.1f, 0f, -0.2f, -0.4f)),
+        OnAyar("podcast", R.string.eko_podcast, listOf(-0.4f, -0.1f, 0.4f, 0.3f, -0.2f))
+    )
+    val hepsi = populer + turler + ton
+
+    // Son kullanılan ön ayarlar (en yeni başta, en çok 5)
+    var son by mutableStateOf(listOf<String>())
+        private set
 
     var acik by mutableStateOf(false)
         private set
@@ -55,6 +68,7 @@ object Ekolayzer {
         prefs = p
         acik = p.getBoolean("acik", false)
         secili = p.getString("secili", "duz") ?: "duz"
+        son = p.getString("son", "")?.split(",")?.filter { id -> id.isNotEmpty() && hepsi.any { it.id == id } } ?: emptyList()
         val kayitli = p.getString("bantlar", "")?.split(",")?.mapNotNull { it.toFloatOrNull() } ?: emptyList()
         bantlar = if (kayitli.isNotEmpty()) kayitli else uydur(hepsi.first { it.id == "duz" }.deger, 5)
     }
@@ -97,6 +111,7 @@ object Ekolayzer {
     fun onAyarSec(id: String) {
         val p = hepsi.firstOrNull { it.id == id } ?: return
         secili = id
+        son = (listOf(id) + son).distinct().take(5)
         bantlar = uydur(p.deger, bantlar.size)
         efekt?.let { uygula(it) }
         kaydet()
@@ -123,6 +138,7 @@ object Ekolayzer {
         prefs?.edit()
             ?.putBoolean("acik", acik)
             ?.putString("secili", secili)
+            ?.putString("son", son.joinToString(","))
             ?.putString("bantlar", bantlar.joinToString(","))
             ?.apply()
     }
