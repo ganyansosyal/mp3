@@ -12,6 +12,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
@@ -53,6 +54,18 @@ fun Modifier.kalinYuzey(zemin: () -> Color, koseler: Dp = 26.dp, kalinlik: Dp = 
         .clip(RoundedCornerShape(koseler))
         .drawBehind { drawRect(zemin()) }
 
+
+/**
+ * Daire motifi: kartın sağ alt köşesinden taşan büyük daire + üstte küçük daire.
+ * Renk kartın zemininden türer (kapak tonu + biraz açık), şarkı değişince zeminle birlikte değişir.
+ * Kart şekline kırpıldığı için köşelerde yarım daire gibi görünür.
+ */
+fun DrawScope.daireMotifi(zemin: Color, secili: Boolean) {
+    val renk = lerp(zemin, Color.White, if (secili) 0.16f else 0.10f)
+    drawCircle(renk, 36.dp.toPx(), Offset(size.width - 20.dp.toPx(), size.height - 8.dp.toPx()))
+    drawCircle(renk.copy(alpha = 0.7f), 17.dp.toPx(), Offset(size.width - 82.dp.toPx(), 4.dp.toPx()))
+}
+
 /** Liste/ekran kartı: dış boşluk + kalın yüzey. Dokunma verilirse tüm kart tıklanır. */
 @Composable
 fun KalinKart(
@@ -68,6 +81,7 @@ fun KalinKart(
             Modifier
                 .fillMaxWidth()
                 .kalinYuzey({ kartZemin(ton(), secili) }, koseler)
+                .drawBehind { daireMotifi(kartZemin(ton(), secili), secili) }
                 .then(if (tikla != null) Modifier.clickable(onClick = tikla) else Modifier)
         ) { icerik() }
     }
