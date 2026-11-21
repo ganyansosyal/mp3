@@ -174,12 +174,11 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                     .then(if (model.calan == null) Modifier.navigationBarsPadding() else Modifier)
                     .fillMaxSize()
             ) {
-                Crossfade(targetState = sekme, label = "sekme") { s ->
-                    when (s) {
-                        0 -> MuzikEkrani(model, false, izinIste) { eklenecek = it }
-                        1 -> MuzikEkrani(model, true, izinIste) { eklenecek = it }
-                        else -> ListeEkrani(model, acikListe) { acikListe = it }
-                    }
+                // Sekme değişimi animasyonsuz: anında geçer
+                when (sekme) {
+                    0 -> MuzikEkrani(model, false, izinIste) { eklenecek = it }
+                    1 -> MuzikEkrani(model, true, izinIste) { eklenecek = it }
+                    else -> ListeEkrani(model, acikListe) { acikListe = it }
                 }
             }
         }
@@ -269,12 +268,6 @@ fun Kapak(albumId: Long, modifier: Modifier, koseler: Dp = 6.dp) {
         value = KapakOnbellek.hazir(albumId) ?: withContext(Dispatchers.IO) { KapakOnbellek.al(context, albumId) }
     }
     val gorsel = remember(bitmap) { bitmap?.asImageBitmap() }
-    // Önbellekteyse anında görünür; diskten geliyorsa sertçe belirmez, yumuşakça açılır
-    val alfa = animateFloatAsState(
-        if (gorsel != null) 1f else 0f,
-        if (ilk != null) snap() else tween(150),
-        label = "kapak"
-    )
     Box(
         modifier.clip(RoundedCornerShape(koseler)).background(Yuzey),
         contentAlignment = Alignment.Center
@@ -284,7 +277,7 @@ fun Kapak(albumId: Long, modifier: Modifier, koseler: Dp = 6.dp) {
                 bitmap = gorsel,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = alfa.value }
+                modifier = Modifier.fillMaxSize()
             )
         } else {
             Icon(Ikon.Nota, null, tint = Soluk, modifier = Modifier.fillMaxSize(0.4f))
@@ -1045,7 +1038,7 @@ fun TamOynatici(model: Mp3Model, ekoAc: () -> Unit, kapat: () -> Unit) {
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp)
                 .clip(RoundedCornerShape(50))
-                .background(Color(0xFF2A2A2A)),
+                .background(androidx.compose.ui.graphics.lerp(ton, Color.Black, 0.25f)), // kapak tonuna göre değişir
             verticalAlignment = Alignment.CenterVertically
         ) {
             SeritParca(
@@ -1256,5 +1249,5 @@ fun SeritParca(
 
 @Composable
 fun SeritAyirac() {
-    Box(Modifier.width(1.dp).height(20.dp).background(Color(0xFF3A3A3A)))
+    Box(Modifier.width(1.dp).height(20.dp).background(Color.White.copy(alpha = 0.14f)))
 }
