@@ -69,6 +69,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
@@ -111,7 +112,9 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     var menuGuc by remember { mutableStateOf(false) }
     var ekoAcik by remember { mutableStateOf(false) }
     val cekmece = rememberDrawerState(DrawerValue.Closed)
-    val arkaFirca = remember { Brush.verticalGradient(listOf(UstRenk, Zemin)) }
+    // Çalan şarkının kapak tonu; çalan yoksa eski mavi. Mini oynatıcıdaki aynı ton hesabı.
+    val hedefTon = model.calan?.let { kapakTonu(it.albumId) } ?: UstRenk
+    val ustRenk by animateColorAsState(hedefTon, label = "ustRenk")
     val kapsam = rememberCoroutineScope()
 
     LaunchedEffect(model.caliyor, tamEkran) {
@@ -132,6 +135,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
         gesturesEnabled = !tamEkran && !ekoAcik,
         drawerContent = {
             MenuPaneli(
+                ustRenk = { ustRenk },
                 gucYuzde = model.guclendirme,
                 eko = { kapsam.launch { cekmece.close() }; ekoAcik = true },
                 guc = { kapsam.launch { cekmece.close() }; menuGuc = true },
@@ -143,7 +147,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
         Modifier
             .fillMaxSize()
             .background(Zemin)
-            .background(arkaFirca)
+            .drawBehind { drawRect(Brush.verticalGradient(listOf(ustRenk, Color.Black))) }
     ) {
         Scaffold(
             containerColor = Color.Transparent,
@@ -204,7 +208,7 @@ fun UstBar(secili: Int, favSayi: Int, aramaAcik: Boolean, menuAc: () -> Unit, ar
                 modifier = Modifier.weight(1f)
             )
             if (secili <= 1) {
-                Box(Modifier.size(42.dp).clip(CircleShape).background(Yuzey)) {
+                Box(Modifier.size(42.dp).clip(CircleShape).background(Yuzey).border(1.5.dp, Cerceve, CircleShape)) {
                     SimgeDugme(
                         if (aramaAcik) Ikon.Kapat else Ikon.Ara,
                         aramaDegistir,
@@ -235,6 +239,7 @@ fun Hap(yazi: String, secili: Boolean, tikla: () -> Unit) {
         Modifier
             .clip(CircleShape)
             .background(if (secili) Vurgu else Yuzey)
+            .border(1.5.dp, if (secili) Vurgu else Cerceve, CircleShape)
             .clickable(onClick = tikla)
             .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
@@ -325,8 +330,12 @@ fun SarkiSatiri(s: Sarki, calan: Boolean, tikla: () -> Unit, ek: @Composable () 
     Row(
         Modifier
             .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (calan) VurguZemin else KartZemin)
+            .border(1.5.dp, if (calan) Vurgu else Cerceve, RoundedCornerShape(20.dp))
             .clickable(onClick = tikla)
-            .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            .padding(start = 8.dp, end = 0.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Kapak(s.albumId, Modifier.size(56.dp))
@@ -734,6 +743,7 @@ fun MiniOynatici(model: Mp3Model, ac: () -> Unit) {
                 .background(
                     Brush.horizontalGradient(listOf(ton, androidx.compose.ui.graphics.lerp(ton, Color.Black, 0.45f)))
                 )
+                .border(1.5.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
                 .clickable(onClick = ac)
                 .padding(start = 4.dp, top = 4.dp, end = 10.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -1091,12 +1101,11 @@ fun GuclendirDialog(model: Mp3Model, kapat: () -> Unit) {
 // ---------- Yan menü ----------
 
 @Composable
-fun MenuPaneli(gucYuzde: Int, eko: () -> Unit, guc: () -> Unit, uyku: () -> Unit) {
+fun MenuPaneli(ustRenk: () -> Color, gucYuzde: Int, eko: () -> Unit, guc: () -> Unit, uyku: () -> Unit) {
     val onAyar = Ekolayzer.hepsi.firstOrNull { it.id == Ekolayzer.secili }
     val ekoYazi = if (Ekolayzer.acik) {
         if (onAyar != null) "ON · " + stringResource(onAyar.ad) else "ON"
     } else "OFF"
-    val menuFirca = remember { Brush.verticalGradient(listOf(UstRenk, Color(0xFF121C26))) }
     ModalDrawerSheet(
         modifier = Modifier.width(240.dp),
         drawerContainerColor = Kart,
@@ -1105,7 +1114,7 @@ fun MenuPaneli(gucYuzde: Int, eko: () -> Unit, guc: () -> Unit, uyku: () -> Unit
         Column(
             Modifier
                 .fillMaxSize()
-                .background(menuFirca)
+                .drawBehind { drawRect(Brush.verticalGradient(listOf(ustRenk(), Color.Black))) }
         ) {
             Text(
                 stringResource(R.string.app_name),
@@ -1130,11 +1139,18 @@ fun MenuPaneli(gucYuzde: Int, eko: () -> Unit, guc: () -> Unit, uyku: () -> Unit
 @Composable
 fun MenuSatiri(simge: ImageVector, yazi: String, alt: String?, aktif: Boolean, tikla: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = tikla).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 5.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (aktif) VurguZemin else KartZemin)
+            .border(1.5.dp, if (aktif) Vurgu else Cerceve, RoundedCornerShape(20.dp))
+            .clickable(onClick = tikla)
+            .padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.size(40.dp).clip(CircleShape).background(if (aktif) Color(0xFF14402A) else Yuzey),
+            Modifier.size(40.dp).clip(CircleShape).background(if (aktif) Color(0xFF1B5A38) else Yuzey),
             contentAlignment = Alignment.Center
         ) {
             Icon(simge, null, tint = if (aktif) Vurgu else Color.White, modifier = Modifier.size(20.dp))

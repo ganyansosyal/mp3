@@ -15,6 +15,11 @@ val VarsayilanTon = Color(0xFF2B3A4A) // kapağı olmayan şarkıda mini/tam oyn
 // Tek yerden değişir: Spotify yeşili. Mavi isterseniz 0xFF2196F3 yapın.
 val Vurgu = Color(0xFF1ED760)
 
+// Kart kenarları (boyut değiştirmez, sadece çizgi ve zemin)
+val Cerceve = Color(0x33FFFFFF)
+val KartZemin = Color(0x0FFFFFFF)
+val VurguZemin = Color(0xFF12402A)
+
 @Composable
 fun Mp3Tema(content: @Composable () -> Unit) {
     MaterialTheme(
