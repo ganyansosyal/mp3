@@ -646,6 +646,8 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
         Column(Modifier.fillMaxSize()) {
             if (model.aramaAcik) AramaKutusu(model.ara) { model.aramaYaz(it) }
             val akis: AkisAramaModel = androidx.lifecycle.viewmodel.compose.viewModel()
+            val akisKapsam = androidx.compose.runtime.rememberCoroutineScope()
+            var akisSecilen by remember { mutableStateOf<String?>(null) }
             val internetAra = !favori && model.aramaAcik && q.length >= 2
             LaunchedEffect(q, internetAra) { akis.yaz(if (internetAra) model.ara else "") }
             if (liste.isEmpty() && !internetAra) {
@@ -690,17 +692,28 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                         } else if (akis.sonuclar.isEmpty()) {
                             item(key = "internet_bos") {
                                 Text(
-                                    akis.hata ?: "İnternette sonuç bulunamadı (sunucular yanıt vermiyor olabilir)",
+                                    akis.hata ?: "İnternette sonuç bulunamadı",
                                     color = Soluk, fontSize = 14.sp,
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                                 )
                             }
                         } else {
                             itemsIndexed(akis.sonuclar, key = { _, p -> "akis_" + p.id }) { i, p ->
-                                KalinKart(secili = false, tikla = {
-                                    model.akisCal(akis.sonuclar, i)
-                                    odakYonet.clearFocus()
-                                    model.aramaDegistir()
+                                KalinKart(secili = akisSecilen == p.id, tikla = {
+                                    if (akisSecilen == null) {
+                                        akisSecilen = p.id
+                                        akisKapsam.launch {
+                                            val ses = AkisDeposu.sesUrl(p.url)
+                                            akisSecilen = null
+                                            if (ses != null) {
+                                                model.akisCal(listOf(p.copy(url = ses)), 0)
+                                                odakYonet.clearFocus()
+                                                model.aramaDegistir()
+                                            } else {
+                                                android.widget.Toast.makeText(ctxS, "Bu şarkı çalınamadı", android.widget.Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    }
                                 }) {
                                     Row(
                                         Modifier.fillMaxWidth().padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),

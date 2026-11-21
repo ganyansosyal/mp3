@@ -2,18 +2,24 @@ package com.ganyansosyal.mp3
 
 import androidx.annotation.Keep
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
-import retrofit2.Retrofit
-import retrofit2.converter.gson.GsonConverterFactory
-import retrofit2.http.GET
-import retrofit2.http.Path
-import retrofit2.http.Query
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.schabi.newpipe.extractor.NewPipe
+import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.downloader.Downloader
+import org.schabi.newpipe.extractor.downloader.Request
+import org.schabi.newpipe.extractor.downloader.Response
+import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
+import org.schabi.newpipe.extractor.localization.Localization
+import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
+import org.schabi.newpipe.extractor.stream.AudioStream
+import org.schabi.newpipe.extractor.stream.StreamInfo
+import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import java.util.concurrent.TimeUnit
 
+/** url: arama sonucunda videonun sayfa adresi; çalmadan önce AkisDeposu.sesUrl ile gerçek ses adresine çevrilir. */
 @Keep
 data class AkisParca(
     val id: String,
@@ -24,132 +30,78 @@ data class AkisParca(
     val url: String
 )
 
-@Keep
-data class PipedAramaYanit(
-    val items: List<PipedItem>?
-)
+/** NewPipeExtractor için OkHttp ile indirici (sunucu gerekmez, YouTube'a telefon doğrudan bağlanır). */
+private class OkIndirici(private val istemci: OkHttpClient) : Downloader() {
+    override fun execute(request: Request): Response {
+        val yontem = request.httpMethod()
+        val veri = request.dataToSend()
+        val govde = when {
+            veri != null -> veri.toRequestBody()
+            yontem == "POST" || yontem == "PUT" -> ByteArray(0).toRequestBody()
+            else -> null
+        }
+        val b = okhttp3.Request.Builder().method(yontem, govde).url(request.url())
+        b.header("User-Agent", UA)
+        for ((ad, degerler) in request.headers()) {
+            b.removeHeader(ad)
+            for (d in degerler) b.addHeader(ad, d)
+        }
+        istemci.newCall(b.build()).execute().use { r ->
+            if (r.code == 429) throw ReCaptchaException("reCaptcha", request.url())
+            return Response(r.code, r.message, r.headers.toMultimap(), r.body?.string(), r.request.url.toString())
+        }
+    }
 
-@Keep
-data class PipedItem(
-    val url: String?,
-    val title: String?,
-    val uploaderName: String?,
-    val duration: Long?,
-    val thumbnail: String?
-)
-
-@Keep
-data class PipedStreamYanit(
-    val audioStreams: List<PipedAudioStream>?
-)
-
-@Keep
-data class PipedAudioStream(
-    val url: String?,
-    val quality: String?,
-    val mimeType: String?,
-    val bitrate: Int?
-)
-
-object AkisAyar {
-    // Biri kapalıysa sıradaki denenir.
-    val SUNUCULAR = listOf(
-        "https://pipedapi.kavin.rocks/",
-        "https://pipedapi.leptons.xyz/",
-        "https://pipedapi.nosebs.ru/",
-        "https://pipedapi-libre.kavin.rocks/",
-        "https://piped-api.privacy.com.de/",
-        "https://pipedapi.adminforge.de/",
-        "https://api.piped.yt/"
-    )
-}
-
-@Keep
-interface PipedApi {
-    @GET("search")
-    suspend fun ara(
-        @Query("q") sorgu: String,
-        @Query("filter") filtre: String = "music_songs"
-    ): PipedAramaYanit
-
-    @GET("streams/{videoId}")
-    suspend fun detay(
-        @Path("videoId") videoId: String
-    ): PipedStreamYanit
+    companion object {
+        const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0"
+    }
 }
 
 object AkisDeposu {
-    private val istemci: OkHttpClient by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(6, TimeUnit.SECONDS)
-            .readTimeout(10, TimeUnit.SECONDS)
+    private val hazir: Boolean by lazy {
+        val ok = OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
             .build()
+        NewPipe.init(OkIndirici(ok), Localization("tr", "TR"))
+        true
     }
 
-    private val apiler = HashMap<String, PipedApi>()
-
-    private fun api(taban: String): PipedApi = synchronized(apiler) {
-        apiler.getOrPut(taban) {
-            Retrofit.Builder()
-                .baseUrl(taban)
-                .client(istemci)
-                .addConverterFactory(GsonConverterFactory.create())
-                .build()
-                .create(PipedApi::class.java)
-        }
-    }
-
-    /** Son çalışan sunucu başa alınır, sonraki aramalar hızlı olur. */
-    @Volatile private var sonCalisan: String? = null
-
-    private fun sira(): List<String> {
-        val s = sonCalisan
-        return if (s == null) AkisAyar.SUNUCULAR else listOf(s) + AkisAyar.SUNUCULAR.filter { it != s }
-    }
-
+    /** Hata olursa fırlatır (arayüz mesajı gösterir). */
     suspend fun ara(sorgu: String): List<AkisParca> = withContext(Dispatchers.IO) {
-        for (taban in sira()) {
-            val a = api(taban)
-            val items = try {
-                var yanit = a.ara(sorgu).items.orEmpty()
-                if (yanit.isEmpty()) yanit = a.ara(sorgu, "videos").items.orEmpty()
-                yanit
-            } catch (e: Exception) {
-                continue
+        check(hazir)
+        val kaynak = ServiceList.YouTube.getSearchExtractor(
+            sorgu, listOf(YoutubeSearchQueryHandlerFactory.VIDEOS), ""
+        )
+        kaynak.fetchPage()
+        kaynak.initialPage.items
+            .filterIsInstance<StreamInfoItem>()
+            .take(25)
+            .map { o ->
+                AkisParca(
+                    id = o.url,
+                    baslik = o.name ?: "Bilinmeyen",
+                    sanatci = (o.uploaderName ?: "").removeSuffix(" - Topic"),
+                    sureSn = o.duration,
+                    kapak = o.thumbnails.firstOrNull()?.url,
+                    url = o.url
+                )
             }
-            if (items.isEmpty()) continue
+    }
 
-            val liste = coroutineScope {
-                items.take(10).map { item ->
-                    async {
-                        try {
-                            val videoId = item.url?.substringAfter("v=", "").orEmpty()
-                            if (videoId.isBlank()) return@async null
-                            val detay = a.detay(videoId)
-                            val ses = detay.audioStreams.orEmpty()
-                                .filter { !it.url.isNullOrBlank() }
-                                // ExoPlayer m4a (AAC) sesini sorunsuz çalar; önce onu seç
-                                .sortedByDescending { if (it.mimeType?.contains("mp4") == true) 1 else 0 }
-                                .firstOrNull() ?: return@async null
-                            AkisParca(
-                                id = videoId,
-                                baslik = item.title ?: "Bilinmeyen",
-                                sanatci = (item.uploaderName ?: "").removeSuffix(" - Topic"),
-                                sureSn = item.duration ?: 0L,
-                                kapak = item.thumbnail,
-                                url = ses.url!!
-                            )
-                        } catch (e: Exception) {
-                            null
-                        }
-                    }
-                }.awaitAll().filterNotNull()
-            }
-            if (liste.isNotEmpty()) {
-                sonCalisan = taban
-                return@withContext liste
-            }
+    /** Video adresinden doğrudan çalınabilir ses adresini bulur; bulunamazsa null. */
+    suspend fun sesUrl(videoUrl: String): String? = withContext(Dispatchers.IO) {
+        try {
+            check(hazir)
+            val bilgi = StreamInfo.getInfo(ServiceList.YouTube, videoUrl)
+            val sesler: List<AudioStream> = bilgi.audioStreams
+                .filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && !it.content.isNullOrBlank() }
+            // m4a (AAC) ExoPlayer'da sorunsuz çalar; içlerinden en yüksek kaliteli olanı seç
+            val sec = sesler.filter { it.format?.suffix == "m4a" }.maxByOrNull { it.averageBitrate }
+                ?: sesler.maxByOrNull { it.averageBitrate }
+            sec?.content
+        } catch (e: Exception) {
+            null
         }
-        emptyList()
     }
 }
