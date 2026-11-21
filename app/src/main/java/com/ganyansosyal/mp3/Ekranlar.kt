@@ -1174,13 +1174,17 @@ fun MenuPaneli(ustRenk: () -> Color, gucYuzde: Int, eko: () -> Unit, guc: () -> 
     } else "OFF"
     ModalDrawerSheet(
         modifier = Modifier.width(240.dp),
+        windowInsets = WindowInsets(0, 0, 0, 0), // gradyan durum ve gezinme çubuğunun arkasına da uzansın
         drawerContainerColor = Kart,
         drawerContentColor = Color.White
     ) {
         Column(
             Modifier
                 .fillMaxSize()
-                .drawBehind { drawRect(Brush.verticalGradient(listOf(ustRenk(), altTon(ustRenk())))) }
+                .drawBehind {
+                    drawRect(Brush.verticalGradient(listOf(ustRenk(), altTon(ustRenk()))))
+                    yuvarlaklar(ustRenk())
+                }
         ) {
             Text(
                 stringResource(R.string.app_name),
