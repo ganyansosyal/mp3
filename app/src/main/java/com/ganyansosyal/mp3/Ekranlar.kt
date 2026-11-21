@@ -105,6 +105,7 @@ import androidx.media3.common.Player
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import coil.imageLoader
 import kotlinx.coroutines.withContext
 
 // ---------- Ana iskelet ----------
@@ -128,7 +129,10 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     val kayitliTon = remember { SonTon.yukle(baglam); SonTon.renk }
     // TEK renk kaynağı: ham hedef ton burada bir kez alınır, tek animasyonla yumuşatılır ve
     // LocalTon ile tüm ekranlara (arka plan, kartlar, mini/tam oynatıcı, menü, diyalog) dağıtılır.
-    val hedefTon = model.calan?.let { hamTon(it.albumId) } ?: kayitliTon ?: UstRenk
+    val akisKapakUrl = if (model.akisMi) model.akisParca?.kapak else null
+    val akisTonu = akisTon(akisKapakUrl)
+    val hedefTon = if (akisKapakUrl != null) (akisTonu ?: kayitliTon ?: UstRenk)
+        else model.calan?.let { hamTon(it.albumId) } ?: kayitliTon ?: UstRenk
     val tonDurum = animateColorAsState(hedefTon, tween(700, easing = FastOutSlowInEasing), label = "ustRenk")
     val ustRenk by tonDurum
     val tonGetir: () -> Color = remember(tonDurum) { { tonDurum.value } }
@@ -288,6 +292,22 @@ fun Hap(yazi: String, secili: Boolean, tikla: () -> Unit) {
 
 // ---------- Ortak parçalar ----------
 
+/** Telefondaki şarkıda albüm kapağı, internetten çalan parçada YouTube kapağı. */
+@Composable
+fun CalanKapak(model: Mp3Model, s: Sarki, modifier: Modifier, koseler: Dp = 6.dp) {
+    val url = if (s.id == -2L) model.akisParca?.kapak else null
+    if (url != null) {
+        coil.compose.AsyncImage(
+            model = url,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.clip(RoundedCornerShape(koseler)).background(Yuzey)
+        )
+    } else {
+        Kapak(s.albumId, modifier, koseler)
+    }
+}
+
 @Composable
 fun Kapak(albumId: Long, modifier: Modifier, koseler: Dp = 6.dp) {
     val context = LocalContext.current
@@ -365,6 +385,25 @@ private fun tonHesapla(b: Bitmap): Color {
     hsv[1] = (s / toplam * 1.1f).coerceIn(0.35f, 0.95f)
     hsv[2] = (v / toplam * 0.85f).coerceIn(0.22f, 0.52f)
     return Color(android.graphics.Color.HSVToColor(hsv))
+}
+
+/** İnternetten çalan parçanın kapağından ton çıkarır (kapak inene kadar null). */
+@Composable
+fun akisTon(url: String?): Color? {
+    val context = LocalContext.current
+    val ton by produceState<Color?>(null, url) {
+        value = null
+        if (url == null) return@produceState
+        val istek = coil.request.ImageRequest.Builder(context).data(url).allowHardware(false).build()
+        val sonuc = context.imageLoader.execute(istek)
+        val bm = ((sonuc as? coil.request.SuccessResult)?.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+        if (bm != null) {
+            val t = withContext(Dispatchers.IO) { tonHesapla(bm) }
+            value = t
+            SonTon.kaydet(context, t)
+        }
+    }
+    return ton
 }
 
 /**
@@ -1035,7 +1074,7 @@ fun MiniOynatici(model: Mp3Model, ac: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
-                Kapak(s.albumId, Modifier.size(36.dp), 50.dp)
+                CalanKapak(model, s, Modifier.size(36.dp), 50.dp)
                 Canvas(Modifier.fillMaxSize()) {
                     val oran = if (model.sure > 0) (model.konum.toFloat() / model.sure).coerceIn(0f, 1f) else 0f
                     val kalin = 2.dp.toPx()
@@ -1181,7 +1220,7 @@ fun TamOynatici(model: Mp3Model, ekoAc: () -> Unit, kapat: () -> Unit) {
         if (uykuDialog) UykuDialog { uykuDialog = false }
         Spacer(Modifier.weight(1f))
         if (s != null) {
-            Kapak(s.albumId, Modifier.fillMaxWidth().aspectRatio(1f), 12.dp)
+            CalanKapak(model, s, Modifier.fillMaxWidth().aspectRatio(1f), 12.dp)
             Spacer(Modifier.height(32.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

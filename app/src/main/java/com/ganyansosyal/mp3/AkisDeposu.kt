@@ -83,7 +83,7 @@ object AkisDeposu {
                     baslik = o.name ?: "Bilinmeyen",
                     sanatci = (o.uploaderName ?: "").removeSuffix(" - Topic"),
                     sureSn = o.duration,
-                    kapak = o.thumbnails.firstOrNull()?.url,
+                    kapak = (o.thumbnails.maxByOrNull { it.width } ?: o.thumbnails.firstOrNull())?.url,
                     url = o.url
                 )
             }
