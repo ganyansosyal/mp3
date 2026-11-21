@@ -79,4 +79,8 @@
     <string name="video_sil_baslik">Delete video?</string>
     <string name="video_sil_aciklama">This video will be permanently deleted from your phone.</string>
     <string name="kirp_sarki_baslik">Trim song</string>
+    <string name="sarki_sil_baslik">Delete song?</string>
+    <string name="sarki_sil_aciklama">This song will be permanently deleted from your phone.</string>
+    <string name="ad_degistir">Rename song</string>
+    <string name="sarki_adi">Song name</string>
 </resources>
