@@ -1,6 +1,16 @@
 package com.ganyansosyal.mp3
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.Intent
+import android.app.RecoverableSecurityException
+import android.os.Build
+import android.provider.MediaStore
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.graphics.lerp
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
@@ -104,6 +114,56 @@ import kotlin.math.roundToInt
 
 @Composable
 fun VideoEkrani(model: Mp3Model, izinIste: () -> Unit, kirp: (Int) -> Unit, ac: (Int) -> Unit) {
+    val ctx = LocalContext.current
+    // Çalan şarkının kapak tonu (arka planla aynı hesap); çalan yoksa son ton
+    val ton = model.calan?.let { kapakTonu(it.albumId) } ?: SonTon.renk ?: UstRenk
+    val kartRenk = remember(ton) { lerp(ton, Color.Black, 0.40f) }
+    val vurguRenk = remember(ton) { hslTon(ton, 0f, 0.38f, 1f) }
+
+    var silinecek by remember { mutableStateOf<Video?>(null) }
+    var bekleyen by remember { mutableStateOf<Video?>(null) }
+    val silSonuc = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
+        if (r.resultCode == Activity.RESULT_OK) {
+            if (Build.VERSION.SDK_INT < 30) {
+                bekleyen?.let { runCatching { ctx.contentResolver.delete(it.uri, null, null) } }
+            }
+            model.videoTara()
+        }
+        bekleyen = null
+    }
+
+    fun paylas(v: Video) {
+        runCatching {
+            val i = Intent(Intent.ACTION_SEND).apply {
+                type = "video/*"
+                putExtra(Intent.EXTRA_STREAM, v.uri)
+                clipData = ClipData.newRawUri("", v.uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            ctx.startActivity(Intent.createChooser(i, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
+    fun sil(v: Video) {
+        bekleyen = v
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                val ps = MediaStore.createDeleteRequest(ctx.contentResolver, listOf(v.uri))
+                silSonuc.launch(IntentSenderRequest.Builder(ps.intentSender).build())
+            } else {
+                ctx.contentResolver.delete(v.uri, null, null)
+                bekleyen = null
+                model.videoTara()
+            }
+        } catch (e: SecurityException) {
+            if (Build.VERSION.SDK_INT >= 29 && e is RecoverableSecurityException) {
+                silSonuc.launch(IntentSenderRequest.Builder(e.userAction.actionIntent.intentSender).build())
+            }
+        } catch (e: Exception) {
+            bekleyen = null
+        }
+    }
+
     if (!model.videoIzin) {
         Column(
             Modifier.fillMaxSize().padding(24.dp),
@@ -123,28 +183,59 @@ fun VideoEkrani(model: Mp3Model, izinIste: () -> Unit, kirp: (Int) -> Unit, ac: 
     } else {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 8.dp)) {
             itemsIndexed(model.videolar, key = { _, v -> v.id }, contentType = { _, _ -> "video" }) { i, v ->
-                VideoSatiri(v, kirp = { kirp(i) }, tikla = { ac(i) })
+                VideoSatiri(
+                    v = v,
+                    kartRenk = kartRenk,
+                    vurgu = vurguRenk,
+                    oynat = { ac(i) },
+                    kirp = { kirp(i) },
+                    paylas = { paylas(v) },
+                    sil = { silinecek = v }
+                )
+            }
+        }
+    }
+
+    silinecek?.let { v ->
+        ModernDiyalog(
+            baslik = stringResource(R.string.video_sil_baslik),
+            simge = Ikon.Cop,
+            kapat = { silinecek = null },
+            aciklama = v.baslik + "\n" + stringResource(R.string.video_sil_aciklama)
+        ) {
+            DiyalogDugme(stringResource(R.string.iptal)) { silinecek = null }
+            DiyalogDugme(stringResource(R.string.video_sil), birincil = true) {
+                silinecek = null
+                sil(v)
             }
         }
     }
 }
 
-/** Kart: solda video (dokununca oynar), sağda hep açık yeşil Kırp bölümü. Tek yuvarlak köşeli şekil. */
+/** Kart: üstte video (dokununca oynar), altta her zaman görünen etiketli Kırp / Paylaş / Sil şeridi. Renkler çalan şarkıdan gelir. */
 @Composable
-fun VideoSatiri(v: Video, kirp: () -> Unit, tikla: () -> Unit) {
-    Row(
+fun VideoSatiri(
+    v: Video,
+    kartRenk: Color,
+    vurgu: Color,
+    oynat: () -> Unit,
+    kirp: () -> Unit,
+    paylas: () -> Unit,
+    sil: () -> Unit
+) {
+    val cizgi = Color.White.copy(alpha = 0.10f)
+    Column(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 3.dp)
-            .height(70.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF10304A))
+            .background(kartRenk)
     ) {
         Row(
             Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .clickable(onClick = tikla)
+                .fillMaxWidth()
+                .height(70.dp)
+                .clickable(onClick = oynat)
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -161,18 +252,27 @@ fun VideoSatiri(v: Video, kirp: () -> Unit, tikla: () -> Unit) {
                 )
             }
         }
-        Column(
-            Modifier
-                .width(72.dp)
-                .fillMaxHeight()
-                .background(Vurgu)
-                .clickable(onClick = kirp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Icon(Ikon.Makas, null, tint = Color.Black, modifier = Modifier.size(24.dp))
-            Text(stringResource(R.string.video_kirp), color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Box(Modifier.fillMaxWidth().height(1.dp).background(cizgi))
+        Row(Modifier.fillMaxWidth().height(40.dp)) {
+            SeritDugme(stringResource(R.string.video_kirp), Ikon.Makas, vurgu, Modifier.weight(1f), kirp)
+            Box(Modifier.width(1.dp).fillMaxHeight().background(cizgi))
+            SeritDugme(stringResource(R.string.video_paylas), Ikon.Paylas, Color.White.copy(alpha = 0.8f), Modifier.weight(1f), paylas)
+            Box(Modifier.width(1.dp).fillMaxHeight().background(cizgi))
+            SeritDugme(stringResource(R.string.video_sil), Ikon.Cop, Color(0xFFFF8A80), Modifier.weight(1f), sil)
         }
+    }
+}
+
+@Composable
+private fun SeritDugme(yazi: String, simge: androidx.compose.ui.graphics.vector.ImageVector, renk: Color, modifier: Modifier, tikla: () -> Unit) {
+    Row(
+        modifier.fillMaxHeight().clickable(onClick = tikla),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(simge, null, tint = renk, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(yazi, color = renk, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 
