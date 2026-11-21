@@ -508,13 +508,16 @@ fun Bos(yazi: String) {
 private fun SarkiMenusu(s: Sarki, ekle: () -> Unit, kirp: () -> Unit, adDegistir: () -> Unit, sil: () -> Unit) {
     val ctx = LocalContext.current
     var acik by remember { mutableStateOf(false) }
-    val zemin = lerp(LocalTon.current(), Color.Black, 0.35f)
+    val zemin = lerp(LocalTon.current(), Color.Black, 0.55f)
     Box {
         SimgeDugme(Ikon.Nokta3, { acik = true }, Soluk, kutu = 40.dp)
         androidx.compose.material3.DropdownMenu(
             expanded = acik,
             onDismissRequest = { acik = false },
-            containerColor = zemin
+            shape = RoundedCornerShape(30.dp),
+            containerColor = zemin,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp
         ) {
             MenuOgesi(Ikon.Makas, stringResource(R.string.video_kirp), Vurgu) { acik = false; kirp() }
             MenuOgesi(Ikon.ListeEkle, stringResource(R.string.listeye_ekle), Color.White) { acik = false; ekle() }
@@ -540,11 +543,22 @@ private fun SarkiMenusu(s: Sarki, ekle: () -> Unit, kirp: () -> Unit, adDegistir
 
 @Composable
 private fun MenuOgesi(simge: androidx.compose.ui.graphics.vector.ImageVector, yazi: String, renk: Color, tikla: () -> Unit) {
-    androidx.compose.material3.DropdownMenuItem(
-        text = { Text(yazi, color = renk, fontSize = 15.sp) },
-        leadingIcon = { Icon(simge, null, tint = renk, modifier = Modifier.size(20.dp)) },
-        onClick = tikla
-    )
+    val ton = LocalTon.current
+    // Menü öğesi de kalın kart: kapak renginde zemin + altında koyu şerit
+    Box(Modifier.padding(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 7.dp)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .kalinYuzey({ kartZemin(ton(), false) }, 22.dp, 3.dp)
+                .clickable(onClick = tikla)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(simge, null, tint = renk, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(12.dp))
+            Text(yazi, color = renk, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        }
+    }
 }
 
 @Composable
@@ -911,7 +925,7 @@ fun MiniOynatici(model: Mp3Model, ac: () -> Unit) {
     val bilinmeyen = stringResource(R.string.bilinmeyen)
     val ton = LocalTon.current
 
-    Box(Modifier.navigationBarsPadding().padding(start = 8.dp, end = 8.dp, bottom = 10.dp)) {
+    Box(Modifier.navigationBarsPadding().padding(start = 8.dp, end = 8.dp, bottom = 12.dp)) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -919,7 +933,7 @@ fun MiniOynatici(model: Mp3Model, ac: () -> Unit) {
                 .drawBehind {
                     drawRoundRect(
                         kenarRenk(ton()),
-                        topLeft = Offset(0f, 3.dp.toPx()),
+                        topLeft = Offset(0f, 4.dp.toPx()),
                         size = size,
                         cornerRadius = CornerRadius(size.height / 2f)
                     )
@@ -934,8 +948,8 @@ fun MiniOynatici(model: Mp3Model, ac: () -> Unit) {
                 .padding(start = 4.dp, top = 4.dp, end = 10.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
-                Kapak(s.albumId, Modifier.size(32.dp), 50.dp)
+            Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+                Kapak(s.albumId, Modifier.size(36.dp), 50.dp)
                 Canvas(Modifier.fillMaxSize()) {
                     val oran = if (model.sure > 0) (model.konum.toFloat() / model.sure).coerceIn(0f, 1f) else 0f
                     val kalin = 2.dp.toPx()
@@ -963,14 +977,14 @@ fun MiniOynatici(model: Mp3Model, ac: () -> Unit) {
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            SimgeDugme(Ikon.Onceki, { model.onceki() }, kutu = 30.dp, boyut = 17.dp)
+            SimgeDugme(Ikon.Onceki, { model.onceki() }, kutu = 34.dp, boyut = 19.dp)
             SimgeDugme(
                 if (model.caliyor) Ikon.Duraklat else Ikon.Oynat,
                 { model.oynatDuraklat() },
-                kutu = 30.dp,
-                boyut = 20.dp
+                kutu = 34.dp,
+                boyut = 22.dp
             )
-            SimgeDugme(Ikon.Sonraki, { model.sonraki() }, kutu = 30.dp, boyut = 17.dp)
+            SimgeDugme(Ikon.Sonraki, { model.sonraki() }, kutu = 34.dp, boyut = 19.dp)
         }
     }
 }
