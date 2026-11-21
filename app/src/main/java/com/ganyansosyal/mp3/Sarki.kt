@@ -24,12 +24,15 @@ fun albumUri(albumId: Long): Uri =
 
 fun sarkilariTara(context: Context): List<Sarki> {
     val liste = mutableListOf<Sarki>()
+    val eklenme = HashMap<Long, Long>() // uygulamadan indirilenler: id -> eklenme zamanı
     val sutunlar = arrayOf(
         MediaStore.Audio.Media._ID,
         MediaStore.Audio.Media.TITLE,
         MediaStore.Audio.Media.ARTIST,
         MediaStore.Audio.Media.DURATION,
-        MediaStore.Audio.Media.ALBUM_ID
+        MediaStore.Audio.Media.ALBUM_ID,
+        MediaStore.Audio.Media.DISPLAY_NAME,
+        MediaStore.Audio.Media.DATE_ADDED
     )
     val secim = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} > 30000"
     context.contentResolver.query(
@@ -44,14 +47,28 @@ fun sarkilariTara(context: Context): List<Sarki> {
         val iSanatci = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
         val iSure = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
         val iAlbum = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
+        val iAd = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
+        val iEklenme = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
         // Kırpılan şarkılar: orijinalin adı, sanatçısı ve kapağı (SarkiKirp.kt kaydeder)
         val ozel = context.getSharedPreferences("kirpilan", Context.MODE_PRIVATE)
+        // Uygulamadan indirilen şarkılar: ad, sanatçı ve kapak (CevrimdisiIndir kaydeder)
+        val indirilen = context.getSharedPreferences("indmeta", Context.MODE_PRIVATE)
         while (c.moveToNext()) {
             val id = c.getLong(iId)
             var baslik = c.getString(iBaslik) ?: ""
             var sanatci = c.getString(iSanatci) ?: ""
             if (sanatci == "<unknown>") sanatci = ""
             var album = c.getLong(iAlbum)
+            val dosyaAdi = c.getString(iAd) ?: ""
+            indirilen.getString(dosyaAdi, null)?.split('\u0001')?.let { k ->
+                if (k.size == 3) {
+                    if (k[0].isNotBlank()) baslik = k[0]
+                    if (k[1].isNotBlank()) sanatci = k[1]
+                    val no = CevrimdisiIndir.kapakNo(dosyaAdi)
+                    if (CevrimdisiIndir.kapakDosyasi(context, no).exists()) album = no
+                    eklenme[id] = c.getLong(iEklenme)
+                }
+            }
             ozel.getString("s$id", null)?.split('\u0001')?.let { k ->
                 if (k.size == 3) {
                     baslik = k[0]
@@ -77,7 +94,10 @@ fun sarkilariTara(context: Context): List<Sarki> {
     for (i in liste.indices) {
         adlar.getString("a${liste[i].id}", null)?.let { liste[i] = liste[i].copy(baslik = it) }
     }
-    return liste
+    // İndirilenler en üstte, en yeni en başta; diğerleri alfabetik kalır
+    return liste.sortedWith(
+        compareByDescending<Sarki> { eklenme.containsKey(it.id) }.thenByDescending { eklenme[it.id] ?: 0L }
+    )
 }
 
 /** Şarkı adını uygulamada saklar (dosyaya dokunmaz). Boş ad, özel adı kaldırır. */
@@ -111,6 +131,23 @@ object KapakOnbellek {
         }
         var bitmap: Bitmap? = null
         try {
+            if (albumId <= -1000L) {
+                // Uygulamadan indirilen şarkının kapağı: uygulama klasöründeki dosya
+                val f = CevrimdisiIndir.kapakDosyasi(context, albumId)
+                if (f.exists()) {
+                    val s1 = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeFile(f.absolutePath, s1)
+                    var o = 1
+                    val e = maxOf(s1.outWidth, s1.outHeight)
+                    while (e / (o * 2) >= 400) o *= 2
+                    bitmap = BitmapFactory.decodeFile(f.absolutePath, BitmapFactory.Options().apply { inSampleSize = o })
+                }
+                synchronized(kilit) {
+                    cozulen.remove(albumId)
+                    if (bitmap != null) onbellek.put(albumId, bitmap) else yok.add(albumId)
+                }
+                return bitmap
+            }
             val uri = albumUri(albumId)
             val sinir = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, sinir) }

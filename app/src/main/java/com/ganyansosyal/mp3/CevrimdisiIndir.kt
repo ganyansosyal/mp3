@@ -40,6 +40,21 @@ sealed interface IndirmeDurumu {
 object CevrimdisiIndir {
 
     private const val TERCIHLER = "cevrimdisi"
+    private const val META = "indmeta" // dosya adı -> başlık \u0001 sanatçı \u0001 kapak adresi
+
+    /** Mp3Model atar: indirme bitince/silinince şarkı listesini yeniler. */
+    @Volatile
+    var yenile: (() -> Unit)? = null
+
+    private fun anaIsParcasi(i: () -> Unit) {
+        android.os.Handler(android.os.Looper.getMainLooper()).post(i)
+    }
+
+    /** İndirilen şarkının kapağı için uydurma albüm numarası (her zaman -1000'den küçük). */
+    fun kapakNo(dosyaAdi: String): Long = -(Math.abs(dosyaAdi.hashCode().toLong()) + 1000L)
+
+    fun kapakDosyasi(context: Context, no: Long): File =
+        File(File(context.filesDir, "kapak"), "${-no}.jpg")
 
     /** getExternalFilesDir(DIRECTORY_MUSIC): izin gerektirmez, uygulama silinince dosyalar da silinir. */
     fun klasor(context: Context): File? {
@@ -66,7 +81,7 @@ object CevrimdisiIndir {
      * @param sesUrl doğrudan ses dosyası adresi (sayfa adresi DEĞİL)
      * @return indirme id'si; başlatılamazsa null
      */
-    fun kuyrugaAl(context: Context, sesUrl: String, baslik: String, sanatci: String): Long? {
+    fun kuyrugaAl(context: Context, sesUrl: String, baslik: String, sanatci: String, kapak: String? = null): Long? {
         if (klasor(context) == null) return null // depolama bağlı değil
         val ad = dosyaAdi(baslik, sanatci)
         // Yarım kalmış eski dosya varsa DownloadManager "ad (1).mp3" üretmesin diye sil
@@ -85,6 +100,9 @@ object CevrimdisiIndir {
         val id = dm.enqueue(istek)
         context.getSharedPreferences(TERCIHLER, Context.MODE_PRIVATE).edit()
             .putLong("id_${parca(baslik, sanatci)}", id).apply()
+        // Ad, sanatçı ve kapak adresini sakla: liste bunları kullanır
+        context.getSharedPreferences(META, Context.MODE_PRIVATE).edit()
+            .putString(ad, "$baslik\u0001$sanatci\u0001${kapak ?: ""}").apply()
         return id
     }
 
@@ -93,22 +111,80 @@ object CevrimdisiIndir {
         val dogrudan = !parca.url.contains("youtube.com") && !parca.url.contains("youtu.be")
         val sesUrl = if (dogrudan) parca.url else AkisDeposu.sesUrl(parca.url)
         if (sesUrl.isNullOrBlank()) return null
-        return withContext(Dispatchers.IO) { kuyrugaAl(context, sesUrl, parca.baslik, parca.sanatci) }
+        return withContext(Dispatchers.IO) { kuyrugaAl(context, sesUrl, parca.baslik, parca.sanatci, parca.kapak) }
     }
 
-    /** Dosyayı müzik kütüphanesine işler (ekler/siler); bitince ana iş parçacığında haber verir. */
-    fun tarat(context: Context, parca: AkisParca, bitince: () -> Unit) {
-        val d = dosya(context, parca) ?: return
-        android.media.MediaScannerConnection.scanFile(
-            context, arrayOf(d.absolutePath), arrayOf("audio/mpeg")
-        ) { _, _ ->
-            android.os.Handler(android.os.Looper.getMainLooper()).post(bitince)
+    /** Kapak dosyası eksik olan indirilmiş şarkıların kapağını internetten indirir (arka planda çağır). */
+    fun kapaklariIndir(context: Context) {
+        val meta = context.getSharedPreferences(META, Context.MODE_PRIVATE).all
+        val kl = klasor(context) ?: return
+        for ((ad, deger) in meta) {
+            val url = (deger as? String)?.split('\u0001')?.getOrNull(2).orEmpty()
+            if (url.isBlank() || !File(kl, ad).exists()) continue
+            val hedef = kapakDosyasi(context, kapakNo(ad))
+            if (hedef.exists() && hedef.length() > 0) continue
+            try {
+                hedef.parentFile?.mkdirs()
+                val b = java.net.URL(url).openConnection().apply {
+                    connectTimeout = 10000
+                    readTimeout = 15000
+                }
+                b.getInputStream().use { gir -> hedef.outputStream().use { gir.copyTo(it) } }
+            } catch (e: Exception) {
+                hedef.delete()
+            }
         }
+    }
+
+    /** İndirme bitince: kapağı indirir, dosyayı müzik kütüphanesine işler, listeyi yeniler. */
+    fun tamamla(context: Context, indirmeId: Long) {
+        val uyg = context.applicationContext
+        Thread {
+            val yol: String? = try {
+                val dm = uyg.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                dm.query(DownloadManager.Query().setFilterById(indirmeId))?.use { c ->
+                    if (c.moveToFirst() &&
+                        c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) == DownloadManager.STATUS_SUCCESSFUL
+                    ) Uri.parse(c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI))).path
+                    else null
+                }
+            } catch (e: Exception) {
+                null
+            }
+            if (yol == null) return@Thread
+            try { kapaklariIndir(uyg) } catch (e: Exception) { }
+            android.media.MediaScannerConnection.scanFile(uyg, arrayOf(yol), null) { _, _ ->
+                anaIsParcasi { yenile?.invoke() }
+            }
+        }.start()
+    }
+
+    /** İndirilmiş şarkıyı cihazdan siler ve listeden kaldırır. */
+    fun sil(context: Context, parca: AkisParca) {
+        val uyg = context.applicationContext
+        val ad = dosyaAdi(parca.baslik, parca.sanatci)
+        val tercih = uyg.getSharedPreferences(TERCIHLER, Context.MODE_PRIVATE)
+        val id = tercih.getLong("id_$ad", -1L)
+        if (id != -1L) {
+            try { (uyg.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).remove(id) } catch (e: Exception) { }
+        }
+        val d = dosya(uyg, parca)
+        d?.delete()
+        tercih.edit().remove("id_$ad").apply()
+        uyg.getSharedPreferences(META, Context.MODE_PRIVATE).edit().remove(ad).apply()
+        kapakDosyasi(uyg, kapakNo(ad)).delete()
+        if (d != null) {
+            android.media.MediaScannerConnection.scanFile(uyg, arrayOf(d.absolutePath), null) { _, _ ->
+                anaIsParcasi { yenile?.invoke() }
+            }
+        } else yenile?.invoke()
     }
 
     fun iptalVeSil(context: Context, id: Long, parca: AkisParca) {
         (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).remove(id)
         dosya(context, parca)?.delete()
+        val ad = dosyaAdi(parca.baslik, parca.sanatci)
+        context.getSharedPreferences(META, Context.MODE_PRIVATE).edit().remove(ad).apply()
     }
 
     /** DownloadManager'dan tek seferlik durum okur. */
@@ -153,7 +229,7 @@ private val TamamIkonu: ImageVector =
  * Kullanım: IndirDugmesi(parca)
  */
 @Composable
-fun IndirDugmesi(parca: AkisParca, modifier: Modifier = Modifier, indirildi: () -> Unit = {}) {
+fun IndirDugmesi(parca: AkisParca, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val kapsam = rememberCoroutineScope()
     var indirmeId by remember(parca.id) { mutableStateOf<Long?>(null) }
@@ -169,7 +245,6 @@ fun IndirDugmesi(parca: AkisParca, modifier: Modifier = Modifier, indirildi: () 
         while (true) {
             val d = withContext(Dispatchers.IO) { CevrimdisiIndir.durum(context, id) }
             durum = d
-            if (d is IndirmeDurumu.Bitti) CevrimdisiIndir.tarat(context, parca, indirildi)
             if (d is IndirmeDurumu.Bitti || d is IndirmeDurumu.Hata || d is IndirmeDurumu.Yok) {
                 if (d is IndirmeDurumu.Hata) {
                     Toast.makeText(context, "İndirme başarısız", Toast.LENGTH_SHORT).show()
@@ -200,8 +275,7 @@ fun IndirDugmesi(parca: AkisParca, modifier: Modifier = Modifier, indirildi: () 
                     durum = IndirmeDurumu.Yok
                 }
                 is IndirmeDurumu.Bitti -> {
-                    CevrimdisiIndir.dosya(context, parca)?.delete()
-                    CevrimdisiIndir.tarat(context, parca, indirildi)
+                    CevrimdisiIndir.sil(context, parca)
                     indirmeId = null
                     durum = IndirmeDurumu.Yok
                 }

@@ -92,7 +92,21 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // İndirme bitince (ekran açık olmasa da, uygulama çalışırken) listeyi yeniler
+    private val indirmeAlici = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: android.content.Intent) {
+            val id = intent.getLongExtra(android.app.DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
+            if (id != -1L) CevrimdisiIndir.tamamla(context, id)
+        }
+    }
+
     init {
+        CevrimdisiIndir.yenile = { tara() }
+        ContextCompat.registerReceiver(
+            app, indirmeAlici,
+            android.content.IntentFilter(android.app.DownloadManager.ACTION_DOWNLOAD_COMPLETE),
+            ContextCompat.RECEIVER_EXPORTED
+        )
         guclendirme = prefs.getInt("guc", 0)
         favoriler = prefs.getString("fav", "")?.split(",")?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet()
         SesGuclendirici.ayarla(guclendirme)
@@ -379,6 +393,8 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        CevrimdisiIndir.yenile = null
+        try { getApplication<Application>().unregisterReceiver(indirmeAlici) } catch (e: Exception) { }
         durumKaydet()
         kontrol?.removeListener(dinleyici)
         kontrol?.release()
