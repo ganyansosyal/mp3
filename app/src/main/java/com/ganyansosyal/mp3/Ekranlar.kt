@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -112,6 +113,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     var tamEkran by remember { mutableStateOf(false) }
     var oynatilanVideo by remember { mutableStateOf<Int?>(null) }
     var kirpilanVideo by remember { mutableStateOf<Video?>(null) }
+    var kirpilanSarki by remember { mutableStateOf<Sarki?>(null) }
     val favSayi = remember(model.sarkilar, model.favoriler) { model.sarkilar.count { it.id in model.favoriler } }
     var eklenecek by remember { mutableStateOf<Sarki?>(null) }
     var menuUyku by remember { mutableStateOf(false) }
@@ -180,8 +182,8 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
             ) {
                 // Sekme değişimi animasyonsuz: anında geçer
                 when (sekme) {
-                    0 -> MuzikEkrani(model, false, izinIste) { eklenecek = it }
-                    1 -> MuzikEkrani(model, true, izinIste) { eklenecek = it }
+                    0 -> MuzikEkrani(model, false, izinIste, { eklenecek = it }) { kirpilanSarki = it }
+                    1 -> MuzikEkrani(model, true, izinIste, { eklenecek = it }) { kirpilanSarki = it }
                     2 -> ListeEkrani(model, acikListe) { acikListe = it }
                     else -> VideoEkrani(model, izinIste, { i -> kirpilanVideo = model.videolar.getOrNull(i) }) { i ->
                         model.duraklat()
@@ -204,6 +206,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
             }) { oynatilanVideo = null }
         }
         kirpilanVideo?.let { v -> KirpEkrani(v, { model.videoTara() }) { kirpilanVideo = null } }
+        kirpilanSarki?.let { s -> SarkiKirpSayfasi(model, s) { kirpilanSarki = null } }
         if (ekoAcik) EkolayzerEkrani({ ustRenk }) { ekoAcik = false }
         eklenecek?.let { s -> ListeSecDialog(model, s) { eklenecek = null } }
         if (menuUyku) UykuDialog { menuUyku = false }
@@ -480,8 +483,50 @@ fun Bos(yazi: String) {
 
 // ---------- Müziklerim ----------
 
+/** Şarkı satırındaki üç nokta menüsü: Kırp, Listeye ekle, Paylaş. */
 @Composable
-fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (Sarki) -> Unit) {
+private fun SarkiMenusu(s: Sarki, ekle: () -> Unit, kirp: () -> Unit) {
+    val ctx = LocalContext.current
+    var acik by remember { mutableStateOf(false) }
+    val zemin = androidx.compose.ui.graphics.lerp(SonTon.renk ?: UstRenk, Color.Black, 0.35f)
+    Box {
+        SimgeDugme(Ikon.Nokta3, { acik = true }, Soluk, kutu = 40.dp)
+        androidx.compose.material3.DropdownMenu(
+            expanded = acik,
+            onDismissRequest = { acik = false },
+            containerColor = zemin
+        ) {
+            MenuOgesi(Ikon.Makas, stringResource(R.string.video_kirp), Vurgu) { acik = false; kirp() }
+            MenuOgesi(Ikon.ListeEkle, stringResource(R.string.listeye_ekle), Color.White) { acik = false; ekle() }
+            MenuOgesi(Ikon.Paylas, stringResource(R.string.video_paylas), Color.White) {
+                acik = false
+                runCatching {
+                    val i = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                        type = "audio/*"
+                        putExtra(android.content.Intent.EXTRA_STREAM, s.uri)
+                        clipData = android.content.ClipData.newRawUri("", s.uri)
+                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    ctx.startActivity(
+                        android.content.Intent.createChooser(i, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MenuOgesi(simge: androidx.compose.ui.graphics.vector.ImageVector, yazi: String, renk: Color, tikla: () -> Unit) {
+    androidx.compose.material3.DropdownMenuItem(
+        text = { Text(yazi, color = renk, fontSize = 15.sp) },
+        leadingIcon = { Icon(simge, null, tint = renk, modifier = Modifier.size(20.dp)) },
+        onClick = tikla
+    )
+}
+
+@Composable
+fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (Sarki) -> Unit, kirp: (Sarki) -> Unit) {
     val odakYonet = LocalFocusManager.current
     val temel = remember(model.sarkilar, model.favoriler, favori) {
         if (favori) model.sarkilar.filter { it.id in model.favoriler } else model.sarkilar
@@ -538,7 +583,7 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                                 kutu = 40.dp,
                                 boyut = 22.dp
                             )
-                            SimgeDugme(Ikon.ListeEkle, { ekle(s) }, Soluk, kutu = 40.dp)
+                            SarkiMenusu(s, { ekle(s) }, { kirp(s) })
                         }
                     }
                 }
@@ -603,6 +648,39 @@ private val ListeRenkleri = listOf(
     Color(0xFF7A4B1E), Color(0xFF5A2D82), Color(0xFF2D5A6B)
 )
 
+/** Liste görseli: ilk şarkıların kapakları üst üste biner. Tek kapak varsa düz kare, şarkı yoksa eski renkli simge. */
+@Composable
+private fun ListeKapaklari(model: Mp3Model, ad: String) {
+    val kapaklar = (model.listeler[ad] ?: emptyList())
+        .mapNotNull { model.harita[it]?.albumId }
+        .distinct()
+        .take(3)
+    when {
+        kapaklar.isEmpty() -> Box(
+            Modifier
+                .size(56.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(ListeRenkleri[(ad.hashCode() and 0x7fffffff) % ListeRenkleri.size]),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Ikon.Kutuphane, null, tint = Color.White, modifier = Modifier.size(26.dp))
+        }
+        kapaklar.size == 1 -> Kapak(kapaklar[0], Modifier.size(56.dp))
+        else -> Box(Modifier.size(56.dp)) {
+            // Sondan başa çiz: ilk şarkının kapağı en önde kalır
+            for (i in kapaklar.indices.reversed()) {
+                Box(
+                    Modifier
+                        .offset(x = (i * 9).dp, y = 9.dp)
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .border(1.5.dp, Color.Black.copy(alpha = 0.35f), RoundedCornerShape(7.dp))
+                ) { Kapak(kapaklar[i], Modifier.fillMaxSize(), 7.dp) }
+            }
+        }
+    }
+}
+
 @Composable
 fun ListeEkrani(model: Mp3Model, acik: String?, ac: (String?) -> Unit) {
     var yeniDialog by remember { mutableStateOf(false) }
@@ -649,15 +727,7 @@ fun ListeEkrani(model: Mp3Model, acik: String?, ac: (String?) -> Unit) {
                         .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        Modifier
-                            .size(56.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(ListeRenkleri[(ad.hashCode() and 0x7fffffff) % ListeRenkleri.size]),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Ikon.Kutuphane, null, tint = Color.White, modifier = Modifier.size(26.dp))
-                    }
+                    ListeKapaklari(model, ad)
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
