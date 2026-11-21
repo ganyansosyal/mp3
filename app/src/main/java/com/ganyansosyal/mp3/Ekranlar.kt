@@ -19,6 +19,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -108,6 +109,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     var sekme by remember { mutableIntStateOf(0) }
     var acikListe by remember { mutableStateOf<String?>(null) }
     var tamEkran by remember { mutableStateOf(false) }
+    var oynatilanVideo by remember { mutableStateOf<Int?>(null) }
     val favSayi = remember(model.sarkilar, model.favoriler) { model.sarkilar.count { it.id in model.favoriler } }
     var eklenecek by remember { mutableStateOf<Sarki?>(null) }
     var menuUyku by remember { mutableStateOf(false) }
@@ -178,7 +180,11 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                 when (sekme) {
                     0 -> MuzikEkrani(model, false, izinIste) { eklenecek = it }
                     1 -> MuzikEkrani(model, true, izinIste) { eklenecek = it }
-                    else -> ListeEkrani(model, acikListe) { acikListe = it }
+                    2 -> ListeEkrani(model, acikListe) { acikListe = it }
+                    else -> VideoEkrani(model, izinIste) { i ->
+                        model.duraklat()
+                        oynatilanVideo = i
+                    }
                 }
             }
         }
@@ -189,6 +195,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
         ) {
             TamOynatici(model, { ekoAcik = true }) { tamEkran = false }
         }
+        oynatilanVideo?.let { i -> VideoOynatici(model.videolar, i) { oynatilanVideo = null } }
         if (ekoAcik) EkolayzerEkrani({ ustRenk }) { ekoAcik = false }
         eklenecek?.let { s -> ListeSecDialog(model, s) { eklenecek = null } }
         if (menuUyku) UykuDialog { menuUyku = false }
@@ -226,7 +233,7 @@ fun UstBar(secili: Int, favSayi: Int, aramaAcik: Boolean, menuAc: () -> Unit, ar
             }
         }
         Row(
-            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
+            Modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Hap(stringResource(R.string.sekme_muzik), secili == 0) { sec(0) }
@@ -235,6 +242,7 @@ fun UstBar(secili: Int, favSayi: Int, aramaAcik: Boolean, menuAc: () -> Unit, ar
                 secili == 1
             ) { sec(1) }
             Hap(stringResource(R.string.sekme_liste), secili == 2) { sec(2) }
+            Hap(stringResource(R.string.sekme_video), secili == 3) { sec(3) }
         }
     }
 }

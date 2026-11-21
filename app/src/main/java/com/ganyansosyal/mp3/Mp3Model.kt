@@ -60,6 +60,12 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
     var ara by mutableStateOf("")
         private set
 
+    var videolar by mutableStateOf<List<Video>>(emptyList())
+        private set
+    var videoYukleniyor by mutableStateOf(true)
+        private set
+    var videoIzin by mutableStateOf(true)
+
     val calan: Sarki?
         get() = harita[calanId]
 
@@ -225,6 +231,15 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
         k.setMediaItems(liste.map { ogeYap(it) }, yeniSira, prefs.getLong("son_konum", 0L))
         k.prepare()
     }
+
+    fun videoTara() {
+        viewModelScope.launch {
+            videolar = withContext(Dispatchers.IO) { videolariTara(getApplication()) }
+            videoYukleniyor = false
+        }
+    }
+
+    fun duraklat() { kontrol?.pause() }
 
     fun oynatDuraklat() {
         val k = kontrol ?: return

@@ -31,8 +31,13 @@ class MainActivity : ComponentActivity() {
                 } else {
                     Manifest.permission.READ_EXTERNAL_STORAGE
                 }
+                val video = if (Build.VERSION.SDK_INT >= 33) {
+                    Manifest.permission.READ_MEDIA_VIDEO
+                } else {
+                    Manifest.permission.READ_EXTERNAL_STORAGE
+                }
                 val istek = if (Build.VERSION.SDK_INT >= 33) {
-                    arrayOf(ses, Manifest.permission.POST_NOTIFICATIONS)
+                    arrayOf(ses, video, Manifest.permission.POST_NOTIFICATIONS)
                 } else {
                     arrayOf(ses)
                 }
@@ -42,11 +47,18 @@ class MainActivity : ComponentActivity() {
                     val ok = sonuc[ses] == true
                     model.izinVar = ok
                     if (ok) model.tara()
+                    val vok = if (Build.VERSION.SDK_INT >= 33) sonuc[video] == true else ok
+                    model.videoIzin = vok
+                    if (vok) model.videoTara()
                 }
                 LaunchedEffect(Unit) {
                     val verildi = ContextCompat.checkSelfPermission(ctx, ses) ==
                         PackageManager.PERMISSION_GRANTED
                     model.izinVar = verildi
+                    val videoVerildi = ContextCompat.checkSelfPermission(ctx, video) ==
+                        PackageManager.PERMISSION_GRANTED
+                    model.videoIzin = videoVerildi
+                    if (videoVerildi) model.videoTara()
                     if (verildi) model.tara() else baslat.launch(istek)
                 }
                 Ana(model) { baslat.launch(istek) }
