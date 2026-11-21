@@ -74,4 +74,9 @@
     <string name="kirp_hata">Kaydedilemedi</string>
     <string name="video_kirp">Kırp</string>
     <string name="video_ipucu">Kırpmak için videoyu sola kaydır</string>
+    <string name="video_paylas">Paylaş</string>
+    <string name="video_sil">Sil</string>
+    <string name="video_sil_baslik">Video silinsin mi?</string>
+    <string name="video_sil_aciklama">Video telefondan kalıcı olarak silinir.</string>
+    <string name="kirp_sarki_baslik">Şarkıyı kırp</string>
 </resources>
