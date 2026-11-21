@@ -6,6 +6,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.animateFloatAsState
@@ -195,32 +197,32 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
 fun UstBar(secili: Int, favSayi: Int, aramaAcik: Boolean, menuAc: () -> Unit, aramaDegistir: () -> Unit, sec: (Int) -> Unit) {
     Column(Modifier.statusBarsPadding()) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            SimgeDugme(Ikon.Menu, menuAc, boyut = 26.dp)
+            SimgeDugme(Ikon.Menu, menuAc, kutu = 40.dp, boyut = 24.dp)
             Spacer(Modifier.width(4.dp))
             Text(
                 text = stringResource(R.string.app_name),
-                fontSize = 30.sp,
+                fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
                 modifier = Modifier.weight(1f)
             )
             if (secili <= 1) {
-                Box(Modifier.size(42.dp).clip(CircleShape).background(Yuzey).border(1.5.dp, Cerceve, CircleShape)) {
+                Box(Modifier.size(36.dp).clip(CircleShape).background(Yuzey).border(1.5.dp, Cerceve, CircleShape)) {
                     SimgeDugme(
                         if (aramaAcik) Ikon.Kapat else Ikon.Ara,
                         aramaDegistir,
                         if (aramaAcik) Vurgu else Color.White,
-                        kutu = 42.dp,
-                        boyut = 22.dp
+                        kutu = 36.dp,
+                        boyut = 20.dp
                     )
                 }
             }
         }
         Row(
-            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Hap(stringResource(R.string.sekme_muzik), secili == 0) { sec(0) }
@@ -241,12 +243,12 @@ fun Hap(yazi: String, secili: Boolean, tikla: () -> Unit) {
             .background(if (secili) Vurgu else Yuzey)
             .border(1.5.dp, if (secili) Vurgu else Cerceve, CircleShape)
             .clickable(onClick = tikla)
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 14.dp, vertical = 5.dp)
     ) {
         Text(
             yazi,
             color = if (secili) Color.Black else Color.White,
-            fontSize = 14.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Medium
         )
     }
@@ -325,20 +327,25 @@ fun SimgeDugme(
 }
 
 @Composable
-fun SarkiSatiri(s: Sarki, calan: Boolean, tikla: () -> Unit, ek: @Composable () -> Unit) {
+fun SarkiSatiri(s: Sarki, calan: Boolean, caliyor: Boolean, ayirac: Boolean, tikla: () -> Unit, ek: @Composable () -> Unit) {
     val bilinmeyen = stringResource(R.string.bilinmeyen)
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 2.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(if (calan) VurguZemin else KartZemin)
-            .border(1.5.dp, if (calan) Vurgu else Cerceve, RoundedCornerShape(20.dp))
+            .drawBehind {
+                // İnce ayırıcı: yazının hizasından başlar, kare/çerçeve yok
+                if (ayirac) drawLine(
+                    Color.White.copy(alpha = 0.14f),
+                    androidx.compose.ui.geometry.Offset(86.dp.toPx(), 0f),
+                    androidx.compose.ui.geometry.Offset(size.width - 16.dp.toPx(), 0f),
+                    0.5.dp.toPx()
+                )
+            }
             .clickable(onClick = tikla)
-            .padding(start = 8.dp, end = 0.dp, top = 4.dp, bottom = 4.dp),
+            .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Kapak(s.albumId, Modifier.size(56.dp))
+        if (calan) PlakKapak(s.albumId, caliyor) else Kapak(s.albumId, Modifier.size(56.dp), 28.dp)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -371,7 +378,7 @@ fun SarkiSatiri(s: Sarki, calan: Boolean, tikla: () -> Unit, ek: @Composable () 
 fun OynatSatiri(model: Mp3Model, liste: List<Sarki>) {
     val buListedeCaliyor = liste.any { it.id == model.calanId }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
@@ -384,13 +391,13 @@ fun OynatSatiri(model: Mp3Model, liste: List<Sarki>) {
             Ikon.Karistir,
             { model.karistirDegistir() },
             if (model.karistir) Vurgu else Soluk,
-            kutu = 48.dp,
-            boyut = 26.dp
+            kutu = 40.dp,
+            boyut = 22.dp
         )
         Spacer(Modifier.width(8.dp))
         Box(
             Modifier
-                .size(56.dp)
+                .size(44.dp)
                 .clip(CircleShape)
                 .background(Vurgu)
                 .clickable {
@@ -404,7 +411,7 @@ fun OynatSatiri(model: Mp3Model, liste: List<Sarki>) {
                 if (buListedeCaliyor && model.caliyor) Ikon.Duraklat else Ikon.Oynat,
                 null,
                 tint = Color.Black,
-                modifier = Modifier.size(32.dp)
+                modifier = Modifier.size(26.dp)
             )
         }
     }
@@ -467,7 +474,7 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 8.dp)) {
                     item { OynatSatiri(model, liste) }
                     itemsIndexed(liste, key = { _, s -> s.id }, contentType = { _, _ -> "sarki" }) { i, s ->
-                        SarkiSatiri(s, s.id == model.calanId, {
+                        SarkiSatiri(s, s.id == model.calanId, s.id == model.calanId && model.caliyor, i > 0, {
                             // Kuyruk sekmedeki tüm şarkılar olsun, arama sadece bulmak için
                             model.cal(temel, temel.indexOfFirst { it.id == s.id }.coerceAtLeast(0))
                             if (model.aramaAcik) {
@@ -650,7 +657,7 @@ fun ListeEkrani(model: Mp3Model, acik: String?, ac: (String?) -> Unit) {
             } else {
                 item { OynatSatiri(model, sarkilar) }
                 itemsIndexed(sarkilar, key = { _, s -> s.id }, contentType = { _, _ -> "sarki" }) { i, s ->
-                    SarkiSatiri(s, s.id == model.calanId, { model.cal(sarkilar, i) }) {
+                    SarkiSatiri(s, s.id == model.calanId, s.id == model.calanId && model.caliyor, i > 0, { model.cal(sarkilar, i) }) {
                         SimgeDugme(Ikon.Kapat, { model.listedenCikar(acik, s.id) }, Soluk, boyut = 20.dp)
                     }
                 }
@@ -728,6 +735,37 @@ fun ListeSecDialog(model: Mp3Model, s: Sarki, kapat: () -> Unit) {
 }
 
 // ---------- Mini oynatıcı ----------
+
+/** Çalan şarkının kapağı plak gibi döner; duraklayınca durur. Dönüş GPU katmanında, yeniden çizim yok. */
+@Composable
+fun PlakKapak(albumId: Long, caliyor: Boolean) {
+    val aci = remember { Animatable(0f) }
+    LaunchedEffect(caliyor) {
+        if (caliyor) while (true) {
+            aci.animateTo(aci.value + 360f, tween(4000, easing = LinearEasing))
+            aci.snapTo(aci.value % 360f)
+        }
+    }
+    Box(
+        Modifier.size(56.dp).border(2.dp, Vurgu, CircleShape).padding(4.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(Modifier.fillMaxSize().graphicsLayer { rotationZ = aci.value }) {
+            Kapak(albumId, Modifier.fillMaxSize(), 50.dp)
+            Canvas(Modifier.fillMaxSize()) {
+                val merkez = center
+                val yaricap = size.minDimension / 2f
+                var r = 8.dp.toPx()
+                while (r < yaricap) {
+                    drawCircle(Color.Black.copy(alpha = 0.18f), r, merkez, style = Stroke(1.dp.toPx()))
+                    r += 4.dp.toPx()
+                }
+                drawCircle(Color.Black, 5.dp.toPx(), merkez)
+                drawCircle(Color.White.copy(alpha = 0.35f), 5.dp.toPx(), merkez, style = Stroke(1.5.dp.toPx()))
+            }
+        }
+    }
+}
 
 @Composable
 fun MiniOynatici(model: Mp3Model, ac: () -> Unit) {
