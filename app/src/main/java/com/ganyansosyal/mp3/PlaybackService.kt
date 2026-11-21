@@ -38,7 +38,10 @@ class PlaybackService : MediaSessionService() {
             ),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        oturum = MediaSession.Builder(this, oynatici).setSessionActivity(ac).build()
+        oturum = MediaSession.Builder(this, oynatici)
+            .setSessionActivity(ac)
+            .setBitmapLoader(KapakYukleyici(this))
+            .build()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = oturum

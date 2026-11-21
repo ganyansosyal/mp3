@@ -76,6 +76,7 @@ fun sarkilariTara(context: Context): List<Sarki> {
                     album = k[2].toLongOrNull() ?: album
                 }
             }
+            KapakOnbellek.sarkiKaydet(album, id)
             liste.add(Sarki(id = id, baslik = baslik, sanatci = sanatci, sure = c.getLong(iSure), albumId = album))
         }
     }
@@ -109,21 +110,72 @@ fun sarkiAdiKaydet(context: Context, id: Long, ad: String) {
 
 object KapakOnbellek {
     private val onbellek = LruCache<Long, Bitmap>(150)
-    private val yok = HashSet<Long>()
+    // Başarısız denemeler KALICI değil: 30 sn sonra tekrar denenir (geçici hata yüzünden kapak sonsuza dek kaybolmasın)
+    private val yok = HashMap<Long, Long>()
     private val kilit = Any()
     // Aynı kapak için aynı anda tek çözme yapılsın
     private val cozulen = HashSet<Long>()
+    // albumId -> o albümden bir şarkının id'si (albumart adresi çalışmazsa şarkının kendi kapağı okunur)
+    private val sarkiIdleri = HashMap<Long, Long>()
+    private const val YOK_SURESI = 30_000L
+
+    fun sarkiKaydet(albumId: Long, sarkiId: Long) {
+        synchronized(kilit) { if (albumId >= 0 && !sarkiIdleri.containsKey(albumId)) sarkiIdleri[albumId] = sarkiId }
+    }
 
     /** Önbellekteyse anında döner; diske gitmez, çözme sırasında BEKLEMEZ (kaydırma takılmasını önler). */
     fun hazir(albumId: Long): Bitmap? = synchronized(kilit) { onbellek.get(albumId) }
 
-    fun yokMu(albumId: Long): Boolean = synchronized(kilit) { yok.contains(albumId) }
+    fun yokMu(albumId: Long): Boolean = synchronized(kilit) {
+        val t = yok[albumId] ?: return false
+        if (System.currentTimeMillis() - t > YOK_SURESI) { yok.remove(albumId); false } else true
+    }
+
+    private fun boyutla(ham: ByteArray, hedef: Int): Bitmap? {
+        val sinir = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(ham, 0, ham.size, sinir)
+        var o = 1
+        val e = maxOf(sinir.outWidth, sinir.outHeight)
+        while (e / (o * 2) >= hedef) o *= 2
+        return BitmapFactory.decodeByteArray(ham, 0, ham.size, BitmapFactory.Options().apply { inSampleSize = o })
+    }
+
+    /** Eski albumart adresi + yeni yöntemler: Android 10+ küçük resim, olmazsa dosyanın içindeki gömülü kapak. */
+    private fun medyadanOku(context: Context, albumId: Long): Bitmap? {
+        // 1) Eski albumart adresi
+        try {
+            val uri = albumUri(albumId)
+            val ham = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            if (ham != null && ham.isNotEmpty()) boyutla(ham, 200)?.let { return it }
+        } catch (e: Exception) { }
+        val sarkiId = synchronized(kilit) { sarkiIdleri[albumId] } ?: return null
+        val sarkiUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, sarkiId)
+        // 2) Android 10+: sistemin küçük resmi
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            try {
+                return context.contentResolver.loadThumbnail(sarkiUri, android.util.Size(400, 400), null)
+            } catch (e: Exception) { }
+        }
+        // 3) Dosyanın içine gömülü kapak
+        val r = android.media.MediaMetadataRetriever()
+        try {
+            r.setDataSource(context, sarkiUri)
+            val ham = r.embeddedPicture
+            if (ham != null) return boyutla(ham, 400)
+        } catch (e: Exception) {
+        } finally {
+            try { r.release() } catch (e: Exception) { }
+        }
+        return null
+    }
 
     /** Kilit sadece önbellek erişiminde tutulur; disk okuma/çözme kilidin DIŞINDA yapılır. */
     fun al(context: Context, albumId: Long): Bitmap? {
         synchronized(kilit) {
             onbellek.get(albumId)?.let { return it }
-            if (yok.contains(albumId)) return null
+        }
+        if (yokMu(albumId)) return null
+        synchronized(kilit) {
             if (!cozulen.add(albumId)) {
                 // Başka iş parçacığı çözüyor; bekleme, sonra tekrar denenir
                 return null
@@ -134,34 +186,25 @@ object KapakOnbellek {
             if (albumId <= -1000L) {
                 // Uygulamadan indirilen şarkının kapağı: uygulama klasöründeki dosya
                 val f = CevrimdisiIndir.kapakDosyasi(context, albumId)
-                if (f.exists()) {
+                if (f.exists() && f.length() > 0) {
                     val s1 = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     BitmapFactory.decodeFile(f.absolutePath, s1)
                     var o = 1
                     val e = maxOf(s1.outWidth, s1.outHeight)
                     while (e / (o * 2) >= 400) o *= 2
                     bitmap = BitmapFactory.decodeFile(f.absolutePath, BitmapFactory.Options().apply { inSampleSize = o })
+                    if (bitmap == null) f.delete() // bozuk dosya: silinsin, tekrar indirilsin
                 }
-                synchronized(kilit) {
-                    cozulen.remove(albumId)
-                    if (bitmap != null) onbellek.put(albumId, bitmap) else yok.add(albumId)
-                }
-                return bitmap
+            } else {
+                bitmap = medyadanOku(context, albumId)
             }
-            val uri = albumUri(albumId)
-            val sinir = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, sinir) }
-            var ornek = 1
-            val en = maxOf(sinir.outWidth, sinir.outHeight)
-            while (en / (ornek * 2) >= 200) ornek *= 2
-            val secenek = BitmapFactory.Options().apply { inSampleSize = ornek }
-            bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, secenek) }
         } catch (e: Exception) {
             bitmap = null
         }
         synchronized(kilit) {
             cozulen.remove(albumId)
-            if (bitmap != null) onbellek.put(albumId, bitmap) else yok.add(albumId)
+            if (bitmap != null) { onbellek.put(albumId, bitmap); yok.remove(albumId) }
+            else yok[albumId] = System.currentTimeMillis()
         }
         return bitmap
     }

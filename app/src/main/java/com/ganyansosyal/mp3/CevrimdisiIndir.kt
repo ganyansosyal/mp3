@@ -77,32 +77,27 @@ object CevrimdisiIndir {
         dosya(context, parca)?.let { it.exists() && it.length() > 0 } == true
 
     /**
-     * İndirmeyi DownloadManager kuyruğuna ekler; sistem arka planda sürdürür (uygulama kapansa da).
+     * İndirmeyi parçalı/paralel indiriciyle başlatır (ön plan servisi sayesinde arka planda sürer).
      * @param sesUrl doğrudan ses dosyası adresi (sayfa adresi DEĞİL)
      * @return indirme id'si; başlatılamazsa null
      */
     fun kuyrugaAl(context: Context, sesUrl: String, baslik: String, sanatci: String, kapak: String? = null): Long? {
-        if (klasor(context) == null) return null // depolama bağlı değil
+        val kl = klasor(context) ?: return null // depolama bağlı değil
         val ad = dosyaAdi(baslik, sanatci)
-        // Yarım kalmış eski dosya varsa DownloadManager "ad (1).mp3" üretmesin diye sil
-        File(klasor(context)!!, ad).takeIf { it.exists() }?.delete()
-
-        val istek = DownloadManager.Request(Uri.parse(sesUrl))
-            .setTitle(baslik)
-            .setDescription(sanatci.ifBlank { "Çevrimdışı kayıt" })
-            .setMimeType("audio/mpeg")
-            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setAllowedOverMetered(true)
-            .setAllowedOverRoaming(false)
-            .setDestinationInExternalPublicDir(Environment.DIRECTORY_MUSIC, "Mp3/$ad")
-
-        val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        val id = dm.enqueue(istek)
-        context.getSharedPreferences(TERCIHLER, Context.MODE_PRIVATE).edit()
-            .putLong("id_${parca(baslik, sanatci)}", id).apply()
+        val uyg = context.applicationContext
+        // Yarım kalmış eski dosya varsa sil
+        File(kl, ad).takeIf { it.exists() }?.delete()
         // Ad, sanatçı ve kapak adresini sakla: liste bunları kullanır
-        context.getSharedPreferences(META, Context.MODE_PRIVATE).edit()
+        uyg.getSharedPreferences(META, Context.MODE_PRIVATE).edit()
             .putString(ad, "$baslik\u0001$sanatci\u0001${kapak ?: ""}").apply()
+        val id = ParcaliIndirici.baslat(uyg, sesUrl, File(kl, ad)) { yol ->
+            try { kapaklariIndir(uyg) } catch (e: Exception) { }
+            android.media.MediaScannerConnection.scanFile(uyg, arrayOf(yol), null) { _, _ ->
+                anaIsParcasi { yenile?.invoke() }
+            }
+        }
+        uyg.getSharedPreferences(TERCIHLER, Context.MODE_PRIVATE).edit()
+            .putLong("id_${parca(baslik, sanatci)}", id).apply()
         return id
     }
 
@@ -166,7 +161,7 @@ object CevrimdisiIndir {
         val tercih = uyg.getSharedPreferences(TERCIHLER, Context.MODE_PRIVATE)
         val id = tercih.getLong("id_$ad", -1L)
         if (id != -1L) {
-            try { (uyg.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).remove(id) } catch (e: Exception) { }
+            ParcaliIndirici.iptal(id)
         }
         val d = dosya(uyg, parca)
         d?.delete()
@@ -181,28 +176,14 @@ object CevrimdisiIndir {
     }
 
     fun iptalVeSil(context: Context, id: Long, parca: AkisParca) {
-        (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).remove(id)
+        ParcaliIndirici.iptal(id)
         dosya(context, parca)?.delete()
         val ad = dosyaAdi(parca.baslik, parca.sanatci)
         context.getSharedPreferences(META, Context.MODE_PRIVATE).edit().remove(ad).apply()
     }
 
-    /** DownloadManager'dan tek seferlik durum okur. */
-    fun durum(context: Context, id: Long): IndirmeDurumu {
-        val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        dm.query(DownloadManager.Query().setFilterById(id))?.use { c ->
-            if (!c.moveToFirst()) return IndirmeDurumu.Yok // silinmiş / bilinmiyor
-            val durum = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-            val inen = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
-            val toplam = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
-            return when (durum) {
-                DownloadManager.STATUS_SUCCESSFUL -> IndirmeDurumu.Bitti
-                DownloadManager.STATUS_FAILED -> IndirmeDurumu.Hata
-                else -> IndirmeDurumu.Suruyor(if (toplam > 0) (inen * 100 / toplam).toInt() else null)
-            }
-        }
-        return IndirmeDurumu.Yok
-    }
+    /** Parçalı indiricinin anlık durumunu okar. */
+    fun durum(context: Context, id: Long): IndirmeDurumu = ParcaliIndirici.durum(id)
 
     private fun parca(baslik: String, sanatci: String) = dosyaAdi(baslik, sanatci)
 }

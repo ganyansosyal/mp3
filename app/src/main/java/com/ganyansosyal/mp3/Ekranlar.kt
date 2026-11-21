@@ -315,10 +315,11 @@ fun Kapak(albumId: Long, modifier: Modifier, koseler: Dp = 6.dp) {
     val bitmap by produceState<Bitmap?>(initialValue = ilk, albumId) {
         var b = KapakOnbellek.hazir(albumId)
         var deneme = 0
-        while (b == null && deneme < 20) {
+        // Başka iş parçacığı aynı kapağı çözerken al() null dönebilir: yok işaretlenene kadar (en fazla ~6 sn) tekrar dene
+        while (b == null && deneme < 60) {
             b = withContext(Dispatchers.IO) { KapakOnbellek.al(context, albumId) }
             if (b != null || KapakOnbellek.yokMu(albumId)) break
-            delay(50); deneme++
+            delay(100); deneme++
         }
         value = b
     }
