@@ -47,28 +47,14 @@ fun sarkilariTara(context: Context): List<Sarki> {
         val iSanatci = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
         val iSure = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
         val iAlbum = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
-        val iAd = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
-        val iEklenme = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
         // Kırpılan şarkılar: orijinalin adı, sanatçısı ve kapağı (SarkiKirp.kt kaydeder)
         val ozel = context.getSharedPreferences("kirpilan", Context.MODE_PRIVATE)
-        // Uygulamadan indirilen şarkılar: ad, sanatçı ve kapak (CevrimdisiIndir kaydeder)
-        val indirilen = context.getSharedPreferences("indmeta", Context.MODE_PRIVATE)
         while (c.moveToNext()) {
             val id = c.getLong(iId)
             var baslik = c.getString(iBaslik) ?: ""
             var sanatci = c.getString(iSanatci) ?: ""
             if (sanatci == "<unknown>") sanatci = ""
             var album = c.getLong(iAlbum)
-            val dosyaAdi = c.getString(iAd) ?: ""
-            indirilen.getString(dosyaAdi, null)?.split('\u0001')?.let { k ->
-                if (k.size == 3) {
-                    if (k[0].isNotBlank()) baslik = k[0]
-                    if (k[1].isNotBlank()) sanatci = k[1]
-                    val no = CevrimdisiIndir.kapakNo(dosyaAdi)
-                    if (CevrimdisiIndir.kapakDosyasi(context, no).exists()) album = no
-                    eklenme[id] = c.getLong(iEklenme)
-                }
-            }
             ozel.getString("s$id", null)?.split('\u0001')?.let { k ->
                 if (k.size == 3) {
                     baslik = k[0]
@@ -183,21 +169,7 @@ object KapakOnbellek {
         }
         var bitmap: Bitmap? = null
         try {
-            if (albumId <= -1000L) {
-                // Uygulamadan indirilen şarkının kapağı: uygulama klasöründeki dosya
-                val f = CevrimdisiIndir.kapakDosyasi(context, albumId)
-                if (f.exists() && f.length() > 0) {
-                    val s1 = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    BitmapFactory.decodeFile(f.absolutePath, s1)
-                    var o = 1
-                    val e = maxOf(s1.outWidth, s1.outHeight)
-                    while (e / (o * 2) >= 400) o *= 2
-                    bitmap = BitmapFactory.decodeFile(f.absolutePath, BitmapFactory.Options().apply { inSampleSize = o })
-                    if (bitmap == null) f.delete() // bozuk dosya: silinsin, tekrar indirilsin
-                }
-            } else {
-                bitmap = medyadanOku(context, albumId)
-            }
+            bitmap = medyadanOku(context, albumId)
         } catch (e: Exception) {
             bitmap = null
         }

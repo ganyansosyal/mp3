@@ -15,7 +15,6 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         val oynatici = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(AkisOnbellek.kaynakFabrikasi(this))
             .setAudioAttributes(AudioAttributes.DEFAULT, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
