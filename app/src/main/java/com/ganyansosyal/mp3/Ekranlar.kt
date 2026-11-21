@@ -699,7 +699,7 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                             }
                         } else {
                             itemsIndexed(akis.sonuclar, key = { _, p -> "akis_" + p.id }) { i, p ->
-                                KalinKart(secili = akisSecilen == p.id, tikla = {
+                                KalinKart(secili = akisSecilen == p.id || (model.akisMi && model.akisParca?.id == p.id), tikla = {
                                     if (akisSecilen == null) {
                                         akisSecilen = p.id
                                         akisKapsam.launch {
@@ -728,7 +728,9 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                                         Spacer(Modifier.width(12.dp))
                                         Column(Modifier.weight(1f)) {
                                             Text(
-                                                p.baslik, color = Color.White, fontSize = 16.sp,
+                                                p.baslik,
+                                                color = if (model.akisMi && model.akisParca?.id == p.id) Vurgu else Color.White,
+                                                fontSize = 16.sp,
                                                 fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis
                                             )
                                             Text(

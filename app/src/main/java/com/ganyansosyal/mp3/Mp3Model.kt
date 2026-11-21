@@ -66,8 +66,16 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
         private set
     var videoIzin by mutableStateOf(true)
 
+    /** İnternetten (akış) çalan parça; mini oynatıcıda göstermek için. */
+    var akisParca by mutableStateOf<AkisParca?>(null)
+        private set
+    var akisMi by mutableStateOf(false)
+        private set
+
     val calan: Sarki?
-        get() = harita[calanId]
+        get() = harita[calanId] ?: akisParca?.takeIf { akisMi }?.let {
+            Sarki(-2L, it.baslik, it.sanatci, it.sureSn * 1000L, -1L)
+        }
 
     private var kontrol: MediaController? = null
     private val prefs = app.getSharedPreferences("listeler", Context.MODE_PRIVATE)
@@ -110,6 +118,7 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
     private fun durumuGuncelle(p: Player) {
         caliyor = p.isPlaying
         calanId = p.currentMediaItem?.mediaId?.toLongOrNull() ?: -1L
+        akisMi = p.currentMediaItem?.mediaId?.startsWith("akis_") == true
         sure = if (p.duration > 0) p.duration else 0L
         karistir = p.shuffleModeEnabled
         tekrar = p.repeatMode
@@ -191,6 +200,7 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
     /** İnternetten arama sonucunu akış olarak çalar (indirmez). */
     fun akisCal(liste: List<AkisParca>, bas: Int) {
         val k = kontrol ?: return
+        akisParca = liste.getOrNull(bas)
         val ogeler = liste.map { p ->
             MediaItem.Builder()
                 .setMediaId("akis_" + p.id)
