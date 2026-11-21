@@ -4,16 +4,18 @@ import android.app.PendingIntent
 import android.content.Intent
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 
+@OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     private var oturum: MediaSession? = null
 
     override fun onCreate() {
         super.onCreate()
-        val oynatici = ExoPlayer.Builder(this)
+        val oynatici = ExoPlayer.Builder(this, SesDalgasi.fabrika(this))
             .setAudioAttributes(AudioAttributes.DEFAULT, true)
             .setHandleAudioBecomingNoisy(true)
             .build()

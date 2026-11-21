@@ -151,6 +151,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
             .background(Zemin)
             .drawBehind { drawRect(Brush.verticalGradient(listOf(ustRenk, altTon(ustRenk)))) }
     ) {
+        SesCubuklari(model.caliyor, Modifier.fillMaxSize())
         Scaffold(
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -288,11 +289,36 @@ fun Kapak(albumId: Long, modifier: Modifier, koseler: Dp = 6.dp) {
 }
 
 private fun tonHesapla(b: Bitmap): Color {
-    val px = Bitmap.createScaledBitmap(b, 1, 1, true).getPixel(0, 0)
+    // Ortalama almak renkleri çamurlaştırır; bunun yerine en baskın canlı renk kümesini seç.
+    val n = 24
+    val k = Bitmap.createScaledBitmap(b, n, n, true)
+    val px = IntArray(n * n)
+    k.getPixels(px, 0, n, 0, 0, n, n)
     val hsv = FloatArray(3)
-    android.graphics.Color.colorToHSV(px, hsv)
-    hsv[1] = hsv[1].coerceAtMost(0.75f)
-    hsv[2] = hsv[2].coerceIn(0.28f, 0.42f)
+    val agirlik = FloatArray(12) // 30°'lik ton kutuları
+    for (p in px) {
+        android.graphics.Color.colorToHSV(p, hsv)
+        agirlik[(hsv[0] / 30f).toInt().coerceIn(0, 11)] += hsv[1] * hsv[2]
+    }
+    var en = 0
+    for (i in 1 until 12) if (agirlik[i] > agirlik[en]) en = i
+    var toplam = 0f; var h = 0f; var s = 0f; var v = 0f
+    for (p in px) {
+        android.graphics.Color.colorToHSV(p, hsv)
+        if ((hsv[0] / 30f).toInt().coerceIn(0, 11) != en) continue
+        val w = hsv[1] * hsv[2]
+        h += hsv[0] * w; s += hsv[1] * w; v += hsv[2] * w; toplam += w
+    }
+    if (toplam < 5f) { // kapak neredeyse siyah-beyaz: eski ortalama yöntemi
+        val o = Bitmap.createScaledBitmap(b, 1, 1, true).getPixel(0, 0)
+        android.graphics.Color.colorToHSV(o, hsv)
+        hsv[1] = hsv[1].coerceAtMost(0.3f)
+        hsv[2] = hsv[2].coerceIn(0.28f, 0.42f)
+        return Color(android.graphics.Color.HSVToColor(hsv))
+    }
+    hsv[0] = h / toplam
+    hsv[1] = (s / toplam).coerceIn(0.45f, 0.85f)
+    hsv[2] = (v / toplam).coerceIn(0.30f, 0.46f)
     return Color(android.graphics.Color.HSVToColor(hsv))
 }
 
