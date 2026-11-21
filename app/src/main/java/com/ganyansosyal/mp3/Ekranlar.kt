@@ -321,36 +321,49 @@ fun Kapak(albumId: Long, modifier: Modifier, koseler: Dp = 6.dp) {
 }
 
 private fun tonHesapla(b: Bitmap): Color {
-    // Ortalama almak renkleri çamurlaştırır; bunun yerine en baskın canlı renk kümesini seç.
+    // En canlı (doygun) renk kümesini seç; kapağın kendi parlaklığı ve doygunluğu korunur.
+    // Eskiden doygunluk/parlaklık dar bir aralığa sıkıştırılıyordu: sıcak kapakların hepsi aynı kahve çıkıyordu.
     val n = 24
     val k = Bitmap.createScaledBitmap(b, n, n, true)
     val px = IntArray(n * n)
     k.getPixels(px, 0, n, 0, 0, n, n)
     val hsv = FloatArray(3)
-    val agirlik = FloatArray(12) // 30°'lik ton kutuları
+    val kutu = 36 // 10°'lik ton kutuları
+    val agirlik = FloatArray(kutu)
     for (p in px) {
         android.graphics.Color.colorToHSV(p, hsv)
-        agirlik[(hsv[0] / 30f).toInt().coerceIn(0, 11)] += hsv[1] * hsv[2]
+        if (hsv[1] < 0.15f || hsv[2] < 0.15f) continue // gri ve çok koyu pikselleri sayma
+        agirlik[(hsv[0] / 10f).toInt().coerceIn(0, kutu - 1)] += hsv[1] * hsv[1] * hsv[2]
     }
     var en = 0
-    for (i in 1 until 12) if (agirlik[i] > agirlik[en]) en = i
-    var toplam = 0f; var h = 0f; var s = 0f; var v = 0f
+    var enDeger = -1f
+    for (i in 0 until kutu) {
+        val d = agirlik[(i + kutu - 1) % kutu] + 2f * agirlik[i] + agirlik[(i + 1) % kutu]
+        if (d > enDeger) { enDeger = d; en = i }
+    }
+    var toplam = 0f; var x = 0f; var y = 0f; var s = 0f; var v = 0f
     for (p in px) {
         android.graphics.Color.colorToHSV(p, hsv)
-        if ((hsv[0] / 30f).toInt().coerceIn(0, 11) != en) continue
-        val w = hsv[1] * hsv[2]
-        h += hsv[0] * w; s += hsv[1] * w; v += hsv[2] * w; toplam += w
+        if (hsv[1] < 0.15f || hsv[2] < 0.15f) continue
+        val kt = (hsv[0] / 10f).toInt().coerceIn(0, kutu - 1)
+        val fark = minOf((kt - en + kutu) % kutu, (en - kt + kutu) % kutu)
+        if (fark > 1) continue // kazanan kutu ve iki komşusu
+        val w = hsv[1] * hsv[1] * hsv[2]
+        val r = Math.toRadians(hsv[0].toDouble())
+        x += (kotlin.math.cos(r) * w).toFloat()
+        y += (kotlin.math.sin(r) * w).toFloat()
+        s += hsv[1] * w; v += hsv[2] * w; toplam += w
     }
-    if (toplam < 5f) { // kapak neredeyse siyah-beyaz: eski ortalama yöntemi
+    if (toplam < 1f) { // kapak neredeyse siyah-beyaz: ortalama renk, düşük doygunluk
         val o = Bitmap.createScaledBitmap(b, 1, 1, true).getPixel(0, 0)
         android.graphics.Color.colorToHSV(o, hsv)
         hsv[1] = hsv[1].coerceAtMost(0.3f)
-        hsv[2] = hsv[2].coerceIn(0.28f, 0.42f)
+        hsv[2] = (0.22f + 0.30f * hsv[2]).coerceIn(0.24f, 0.46f)
         return Color(android.graphics.Color.HSVToColor(hsv))
     }
-    hsv[0] = h / toplam
-    hsv[1] = (s / toplam).coerceIn(0.45f, 0.85f)
-    hsv[2] = (v / toplam).coerceIn(0.30f, 0.46f)
+    hsv[0] = ((Math.toDegrees(kotlin.math.atan2(y.toDouble(), x.toDouble())) + 360.0) % 360.0).toFloat()
+    hsv[1] = (s / toplam * 1.1f).coerceIn(0.35f, 0.95f)
+    hsv[2] = (v / toplam * 0.85f).coerceIn(0.22f, 0.52f)
     return Color(android.graphics.Color.HSVToColor(hsv))
 }
 
