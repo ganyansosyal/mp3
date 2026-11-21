@@ -83,4 +83,5 @@
     <string name="sarki_sil_aciklama">This song will be permanently deleted from your phone.</string>
     <string name="ad_degistir">Rename song</string>
     <string name="sarki_adi">Song name</string>
+    <string name="menu_ad_degistir">Rename</string>
 </resources>
