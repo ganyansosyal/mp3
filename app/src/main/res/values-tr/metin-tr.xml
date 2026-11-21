@@ -56,4 +56,12 @@
     <string name="eko_yumusak">Yumuşak</string>
     <string name="eko_podcast">Podcast</string>
     <string name="hiz">Oynatma hızı</string>
+    <string name="sekme_video">Video</string>
+    <string name="bos_video">Video bulunamadı</string>
+    <string name="izin_video">Videolarını görmek için video dosyalarına erişim izni ver.</string>
+    <string name="video_kilit">Kilit</string>
+    <string name="video_kilit_ac">Kilidi aç</string>
+    <string name="video_sigdir">Sığdır</string>
+    <string name="video_doldur">Doldur</string>
+    <string name="video_dondur">Döndür</string>
 </resources>
