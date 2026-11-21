@@ -352,7 +352,7 @@ fun SarkiKirpSayfasi(model: Mp3Model, s: Sarki, kapat: () -> Unit) {
 }
 
 @Composable
-private fun AyarKarti(etiket: String, deger: String, eksi: () -> Unit, arti: () -> Unit, modifier: Modifier) {
+fun AyarKarti(etiket: String, deger: String, eksi: () -> Unit, arti: () -> Unit, modifier: Modifier) {
     Column(
         modifier
             .clip(RoundedCornerShape(14.dp))
@@ -377,7 +377,7 @@ private fun AyarKarti(etiket: String, deger: String, eksi: () -> Unit, arti: () 
 }
 
 @Composable
-private fun Adim(simge: ImageVector, tikla: () -> Unit) {
+fun Adim(simge: ImageVector, tikla: () -> Unit) {
     Box(
         Modifier.size(30.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)).clickable(onClick = tikla),
         contentAlignment = Alignment.Center
@@ -385,7 +385,7 @@ private fun Adim(simge: ImageVector, tikla: () -> Unit) {
 }
 
 @Composable
-private fun SarkiKirpDugme(yazi: String, birincil: Boolean, modifier: Modifier, tikla: () -> Unit) {
+fun SarkiKirpDugme(yazi: String, birincil: Boolean, modifier: Modifier, tikla: () -> Unit) {
     Box(
         modifier
             .clip(RoundedCornerShape(50))

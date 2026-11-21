@@ -205,7 +205,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                 oynatilanVideo = null
             }) { oynatilanVideo = null }
         }
-        kirpilanVideo?.let { v -> KirpEkrani(v, { model.videoTara() }) { kirpilanVideo = null } }
+        kirpilanVideo?.let { v -> KirpEkrani(v, ustRenk, { model.videoTara() }) { kirpilanVideo = null } }
         kirpilanSarki?.let { s -> SarkiKirpSayfasi(model, s) { kirpilanSarki = null } }
         if (ekoAcik) EkolayzerEkrani({ ustRenk }) { ekoAcik = false }
         eklenecek?.let { s -> ListeSecDialog(model, s) { eklenecek = null } }
@@ -483,9 +483,9 @@ fun Bos(yazi: String) {
 
 // ---------- Müziklerim ----------
 
-/** Şarkı satırındaki üç nokta menüsü: Kırp, Listeye ekle, Paylaş. */
+/** Şarkı satırındaki üç nokta menüsü: Kırp, Listeye ekle, Paylaş, Sil. */
 @Composable
-private fun SarkiMenusu(s: Sarki, ekle: () -> Unit, kirp: () -> Unit) {
+private fun SarkiMenusu(s: Sarki, ekle: () -> Unit, kirp: () -> Unit, sil: () -> Unit) {
     val ctx = LocalContext.current
     var acik by remember { mutableStateOf(false) }
     val zemin = androidx.compose.ui.graphics.lerp(SonTon.renk ?: UstRenk, Color.Black, 0.35f)
@@ -512,6 +512,7 @@ private fun SarkiMenusu(s: Sarki, ekle: () -> Unit, kirp: () -> Unit) {
                     )
                 }
             }
+            MenuOgesi(Ikon.Cop, stringResource(R.string.video_sil), Color(0xFFFF8A80)) { acik = false; sil() }
         }
     }
 }
@@ -528,6 +529,41 @@ private fun MenuOgesi(simge: androidx.compose.ui.graphics.vector.ImageVector, ya
 @Composable
 fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (Sarki) -> Unit, kirp: (Sarki) -> Unit) {
     val odakYonet = LocalFocusManager.current
+    val ctxS = LocalContext.current
+    var silinecekSarki by remember { mutableStateOf<Sarki?>(null) }
+    var bekleyenSarki by remember { mutableStateOf<Sarki?>(null) }
+    var adDegisecek by remember { mutableStateOf<Sarki?>(null) }
+    val silSonucS = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult()
+    ) { r ->
+        if (r.resultCode == android.app.Activity.RESULT_OK) {
+            if (android.os.Build.VERSION.SDK_INT < 30) {
+                bekleyenSarki?.let { runCatching { ctxS.contentResolver.delete(it.uri, null, null) } }
+            }
+            model.tara()
+        }
+        bekleyenSarki = null
+    }
+    fun sarkiSil(x: Sarki) {
+        if (x.id == model.calanId) model.duraklat()
+        bekleyenSarki = x
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                val ps = android.provider.MediaStore.createDeleteRequest(ctxS.contentResolver, listOf(x.uri))
+                silSonucS.launch(androidx.activity.result.IntentSenderRequest.Builder(ps.intentSender).build())
+            } else {
+                ctxS.contentResolver.delete(x.uri, null, null)
+                bekleyenSarki = null
+                model.tara()
+            }
+        } catch (e: SecurityException) {
+            if (android.os.Build.VERSION.SDK_INT >= 29 && e is android.app.RecoverableSecurityException) {
+                silSonucS.launch(androidx.activity.result.IntentSenderRequest.Builder(e.userAction.actionIntent.intentSender).build())
+            }
+        } catch (e: Exception) {
+            bekleyenSarki = null
+        }
+    }
     val temel = remember(model.sarkilar, model.favoriler, favori) {
         if (favori) model.sarkilar.filter { it.id in model.favoriler } else model.sarkilar
     }
@@ -576,6 +612,7 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                             }
                         }) {
                             val fav = s.id in model.favoriler
+                            SimgeDugme(Ikon.Kalem, { adDegisecek = s }, Soluk, kutu = 36.dp, boyut = 18.dp)
                             SimgeDugme(
                                 if (fav) Ikon.KalpDolu else Ikon.Kalp,
                                 { model.favoriDegistir(s.id) },
@@ -583,12 +620,30 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                                 kutu = 40.dp,
                                 boyut = 22.dp
                             )
-                            SarkiMenusu(s, { ekle(s) }, { kirp(s) })
+                            SarkiMenusu(s, { ekle(s) }, { kirp(s) }, { silinecekSarki = s })
                         }
                     }
                 }
             }
         }
+    }
+
+    silinecekSarki?.let { x ->
+        ModernDiyalog(
+            baslik = stringResource(R.string.sarki_sil_baslik),
+            simge = Ikon.Cop,
+            kapat = { silinecekSarki = null },
+            aciklama = x.baslik + "\n" + stringResource(R.string.sarki_sil_aciklama)
+        ) {
+            DiyalogDugme(stringResource(R.string.iptal)) { silinecekSarki = null }
+            DiyalogDugme(stringResource(R.string.video_sil), birincil = true) {
+                silinecekSarki = null
+                sarkiSil(x)
+            }
+        }
+    }
+    adDegisecek?.let { x ->
+        SarkiAdSayfasi(x.baslik, { yeni -> model.adDegistir(x.id, yeni); adDegisecek = null }) { adDegisecek = null }
     }
 }
 

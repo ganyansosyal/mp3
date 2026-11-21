@@ -241,6 +241,11 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
 
     fun duraklat() { kontrol?.pause() }
 
+    fun adDegistir(id: Long, ad: String) {
+        sarkiAdiKaydet(getApplication(), id, ad)
+        tara()
+    }
+
     fun oynatDuraklat() {
         val k = kontrol ?: return
         if (k.isPlaying) k.pause() else k.play()

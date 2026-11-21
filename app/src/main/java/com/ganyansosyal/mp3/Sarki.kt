@@ -72,7 +72,19 @@ fun sarkilariTara(context: Context): List<Sarki> {
             else k.copy(baslik = ad)
         }
     }
+    // Kullanıcının elle verdiği adlar en son uygulanır
+    val adlar = context.getSharedPreferences("adlar", Context.MODE_PRIVATE)
+    for (i in liste.indices) {
+        adlar.getString("a${liste[i].id}", null)?.let { liste[i] = liste[i].copy(baslik = it) }
+    }
     return liste
+}
+
+/** Şarkı adını uygulamada saklar (dosyaya dokunmaz). Boş ad, özel adı kaldırır. */
+fun sarkiAdiKaydet(context: Context, id: Long, ad: String) {
+    val e = context.getSharedPreferences("adlar", Context.MODE_PRIVATE).edit()
+    if (ad.isBlank()) e.remove("a$id") else e.putString("a$id", ad.trim())
+    e.apply()
 }
 
 object KapakOnbellek {

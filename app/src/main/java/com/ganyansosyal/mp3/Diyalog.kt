@@ -277,3 +277,45 @@ fun ListeSecSayfasi(model: Mp3Model, s: Sarki, kapat: () -> Unit) {
         SayfaIptal(kapat)
     }
 }
+
+@Composable
+fun SarkiAdSayfasi(ilk: String, kaydet: (String) -> Unit, kapat: () -> Unit) {
+    var ad by remember { mutableStateOf(ilk) }
+    val odak = remember { FocusRequester() }
+    val parlak = lerp(SonTon.renk ?: UstRenk, Color.White, 0.25f)
+    AltSayfa(stringResource(R.string.ad_degistir), Ikon.Kalem, kapat) {
+        OutlinedTextField(
+            value = ad,
+            onValueChange = { ad = it },
+            singleLine = true,
+            placeholder = { Text(stringResource(R.string.sarki_adi)) },
+            shape = RoundedCornerShape(14.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = parlak,
+                unfocusedBorderColor = Color.White.copy(alpha = 0.3f),
+                focusedTextColor = Color.White,
+                unfocusedTextColor = Color.White,
+                cursorColor = Vurgu,
+                focusedContainerColor = Color.Black.copy(alpha = 0.25f),
+                unfocusedContainerColor = Color.Black.copy(alpha = 0.25f),
+                focusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
+                unfocusedPlaceholderColor = Color.White.copy(alpha = 0.55f)
+            ),
+            modifier = Modifier.fillMaxWidth().focusRequester(odak)
+        )
+        LaunchedEffect(Unit) { odak.requestFocus() }
+        Spacer(Modifier.height(14.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(50))
+                .background(Vurgu)
+                .clickable { if (ad.isNotBlank()) kaydet(ad) }
+                .padding(vertical = 13.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(stringResource(R.string.kirp_kaydet), color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        }
+        SayfaIptal(kapat)
+    }
+}

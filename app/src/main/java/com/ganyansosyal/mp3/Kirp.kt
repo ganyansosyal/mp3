@@ -10,6 +10,10 @@ import android.provider.MediaStore
 import android.view.SurfaceView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -112,7 +116,7 @@ private fun galeriyeYaz(ctx: Context, dosya: File, video: Video): Boolean {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun KirpEkrani(video: Video, yenile: () -> Unit, kapat: () -> Unit) {
+fun KirpEkrani(video: Video, ton: Color, yenile: () -> Unit, kapat: () -> Unit) {
     val ctx = LocalContext.current
     val kapsam = rememberCoroutineScope()
     val toplam = video.sure.coerceAtLeast(1000L).toFloat()
@@ -206,6 +210,10 @@ fun KirpEkrani(video: Video, yenile: () -> Unit, kapat: () -> Unit) {
         Modifier
             .fillMaxSize()
             .background(Zemin)
+            .drawBehind {
+                drawRect(Brush.verticalGradient(listOf(ton, altTon(ton))))
+                yuvarlaklar(ton)
+            }
             .pointerInput(Unit) { detectTapGestures { } }
     ) {
         Column(
@@ -280,15 +288,33 @@ fun KirpEkrani(video: Video, yenile: () -> Unit, kapat: () -> Unit) {
             }
             Spacer(Modifier.height(18.dp))
 
-            // Başlangıç / Bitiş / Süre kartları
+            // Başlangıç / Bitiş: ± ile saniye saniye ayar (şarkı kırpma ile aynı)
+            fun bitisDinle() { oynatici.seekTo((bit - 2000f).coerceAtLeast(bas).toLong()) }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                BilgiKarti(stringResource(R.string.kirp_baslangic), videoSure(bas.toLong()), Color.White, Modifier.weight(1f))
-                BilgiKarti(stringResource(R.string.kirp_bitis), videoSure(bit.toLong()), Color.White, Modifier.weight(1f))
-                BilgiKarti(stringResource(R.string.kirp_sure), videoSure((bit - bas).toLong()), Vurgu, Modifier.weight(1f))
+                AyarKarti(
+                    stringResource(R.string.kirp_baslangic),
+                    videoSure(bas.toLong()),
+                    { bas = (bas - 1000f).coerceAtLeast(0f); oynatici.seekTo(bas.toLong()) },
+                    { bas = (bas + 1000f).coerceAtMost(bit - 1000f).coerceAtLeast(0f); oynatici.seekTo(bas.toLong()) },
+                    Modifier.weight(1f)
+                )
+                AyarKarti(
+                    stringResource(R.string.kirp_bitis),
+                    videoSure(bit.toLong()),
+                    { bit = (bit - 1000f).coerceAtLeast(bas + 1000f); bitisDinle() },
+                    { bit = (bit + 1000f).coerceAtMost(toplam); bitisDinle() },
+                    Modifier.weight(1f)
+                )
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(8.dp))
 
-            // Tek çubukta iki tutamaç
+            val sliderRenk = SliderDefaults.colors(
+                thumbColor = Color.White,
+                activeTrackColor = Vurgu,
+                inactiveTrackColor = Color.White.copy(alpha = 0.2f)
+            )
+            val kaynakBas = remember { MutableInteractionSource() }
+            val kaynakBit = remember { MutableInteractionSource() }
             RangeSlider(
                 value = bas..bit,
                 onValueChange = { r ->
@@ -303,21 +329,25 @@ fun KirpEkrani(video: Video, yenile: () -> Unit, kapat: () -> Unit) {
                     val basDegisti = b != bas
                     bas = b
                     bit = e
-                    oynatici.seekTo(if (basDegisti) b.toLong() else e.toLong())
+                    oynatici.seekTo(if (basDegisti) b.toLong() else (e - 2000f).coerceAtLeast(b).toLong())
                 },
                 valueRange = 0f..toplam,
-                colors = SliderDefaults.colors(
-                    thumbColor = Vurgu,
-                    activeTrackColor = Vurgu,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.2f)
-                ),
+                colors = sliderRenk,
+                startInteractionSource = kaynakBas,
+                endInteractionSource = kaynakBit,
+                startThumb = { SliderDefaults.Thumb(interactionSource = kaynakBas, colors = sliderRenk, thumbSize = DpSize(30.dp, 30.dp)) },
+                endThumb = { SliderDefaults.Thumb(interactionSource = kaynakBit, colors = sliderRenk, thumbSize = DpSize(30.dp, 30.dp)) },
+                modifier = Modifier.fillMaxWidth().height(44.dp)
+            )
+            Text(
+                stringResource(R.string.kirp_sure) + " " + videoSure((bit - bas).toLong()),
+                color = Vurgu,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
             )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("0:00", color = Soluk, fontSize = 12.sp)
-                Text(videoSure(toplam.toLong()), color = Soluk, fontSize = 12.sp)
-            }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(12.dp))
 
             // Durum alanı
             when (durum) {
@@ -328,7 +358,7 @@ fun KirpEkrani(video: Video, yenile: () -> Unit, kapat: () -> Unit) {
                     Spacer(Modifier.height(8.dp))
                     Text(
                         stringResource(R.string.kirp_kaydediliyor) + " %" + (ilerleme * 100).toInt(),
-                        color = Soluk,
+                        color = Color.White.copy(alpha = 0.7f),
                         fontSize = 13.sp,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth()
@@ -350,48 +380,35 @@ fun KirpEkrani(video: Video, yenile: () -> Unit, kapat: () -> Unit) {
                     modifier = Modifier.fillMaxWidth()
                 )
             }
-            Spacer(Modifier.height(14.dp))
+            if (durum != 0) Spacer(Modifier.height(12.dp))
 
-            // Düğmeler
+            // Düğmeler: oynat, İptal, Kaydet
             if (durum == 2) {
-                KirpDugme(stringResource(R.string.tamam), true, Modifier.fillMaxWidth()) { kapat() }
+                SarkiKirpDugme(stringResource(R.string.tamam), true, Modifier.fillMaxWidth()) { kapat() }
             } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    KirpDugme(stringResource(R.string.iptal), false, Modifier.weight(1f)) { if (durum != 1) kapat() }
-                    KirpDugme(stringResource(R.string.kirp_kaydet), true, Modifier.weight(2f)) { kaydet() }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.14f))
+                            .clickable {
+                                if (oynuyor) {
+                                    oynatici.pause()
+                                } else {
+                                    if (oynatici.currentPosition < bas || oynatici.currentPosition >= bit) oynatici.seekTo(bas.toLong())
+                                    oynatici.play()
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(if (oynuyor) Ikon.Duraklat else Ikon.Oynat, null, tint = Color.White, modifier = Modifier.size(24.dp))
+                    }
+                    SarkiKirpDugme(stringResource(R.string.iptal), false, Modifier.weight(1f)) { if (durum != 1) kapat() }
+                    SarkiKirpDugme(stringResource(R.string.kirp_kaydet), true, Modifier.weight(1.6f)) { kaydet() }
                 }
             }
             Spacer(Modifier.height(8.dp))
         }
-    }
-}
-
-@Composable
-private fun BilgiKarti(etiket: String, deger: String, renk: Color, modifier: Modifier) {
-    Column(
-        modifier.clip(RoundedCornerShape(14.dp)).background(Yuzey).padding(horizontal = 12.dp, vertical = 10.dp)
-    ) {
-        Text(etiket, color = Soluk, fontSize = 12.sp)
-        Spacer(Modifier.height(2.dp))
-        Text(deger, color = renk, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-private fun KirpDugme(yazi: String, birincil: Boolean, modifier: Modifier, tikla: () -> Unit) {
-    Box(
-        modifier
-            .clip(RoundedCornerShape(50))
-            .background(if (birincil) Vurgu else Color.White.copy(alpha = 0.14f))
-            .clickable(onClick = tikla)
-            .padding(vertical = 14.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            yazi,
-            color = if (birincil) Color.Black else Color.White,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold
-        )
     }
 }
