@@ -265,7 +265,14 @@ fun Kapak(albumId: Long, modifier: Modifier, koseler: Dp = 6.dp) {
     val context = LocalContext.current
     val ilk = remember(albumId) { KapakOnbellek.hazir(albumId) }
     val bitmap by produceState<Bitmap?>(initialValue = ilk, albumId) {
-        value = KapakOnbellek.hazir(albumId) ?: withContext(Dispatchers.IO) { KapakOnbellek.al(context, albumId) }
+        var b = KapakOnbellek.hazir(albumId)
+        var deneme = 0
+        while (b == null && deneme < 20) {
+            b = withContext(Dispatchers.IO) { KapakOnbellek.al(context, albumId) }
+            if (b != null || KapakOnbellek.yokMu(albumId)) break
+            delay(50); deneme++
+        }
+        value = b
     }
     val gorsel = remember(bitmap) { bitmap?.asImageBitmap() }
     Box(
@@ -691,72 +698,16 @@ fun ListeEkrani(model: Mp3Model, acik: String?, ac: (String?) -> Unit) {
     }
 
     if (yeniDialog) {
-        var ad by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { yeniDialog = false },
-            containerColor = Yuzey,
-            titleContentColor = Color.White,
-            textContentColor = Color.White,
-            title = { Text(stringResource(R.string.yeni_liste)) },
-            text = {
-                OutlinedTextField(
-                    value = ad,
-                    onValueChange = { ad = it },
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.liste_adi)) }
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    model.listeOlustur(ad)
-                    yeniDialog = false
-                }) { Text(stringResource(R.string.olustur)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { yeniDialog = false }) { Text(stringResource(R.string.iptal)) }
-            }
-        )
+        YeniListeSayfasi({ ad ->
+            model.listeOlustur(ad)
+            yeniDialog = false
+        }) { yeniDialog = false }
     }
 }
 
 @Composable
 fun ListeSecDialog(model: Mp3Model, s: Sarki, kapat: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = kapat,
-        containerColor = Yuzey,
-        titleContentColor = Color.White,
-        textContentColor = Color.White,
-        title = { Text(stringResource(R.string.listeye_ekle)) },
-        text = {
-            if (model.listeler.isEmpty()) {
-                Text(stringResource(R.string.once_liste))
-            } else {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    model.listeler.keys.forEach { ad ->
-                        Text(
-                            ad,
-                            color = Color.White,
-                            fontSize = 16.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    model.listeyeEkle(ad, s.id)
-                                    kapat()
-                                }
-                                .padding(horizontal = 8.dp, vertical = 12.dp)
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = kapat) { Text(stringResource(R.string.iptal)) }
-        }
-    )
+    ListeSecSayfasi(model, s, kapat)
 }
 
 // ---------- Mini oynatıcı ----------
@@ -766,16 +717,18 @@ fun ListeSecDialog(model: Mp3Model, s: Sarki, kapat: () -> Unit) {
 fun PlakKapak(albumId: Long, caliyor: Boolean) {
     val aci = remember { Animatable(0f) }
     LaunchedEffect(caliyor) {
-        if (caliyor) while (true) {
-            aci.animateTo(aci.value + 360f, tween(4000, easing = LinearEasing))
+        // Tek uzun animasyon: tur sonunda durup yeniden başlama (atlama/kasma) yok.
+        if (caliyor) {
+            val tur = 2000
             aci.snapTo(aci.value % 360f)
+            aci.animateTo(aci.value + 360f * tur, tween(4000 * tur, easing = LinearEasing))
         }
     }
     Box(
         Modifier.size(56.dp).border(2.dp, Vurgu, CircleShape).padding(4.dp),
         contentAlignment = Alignment.Center
     ) {
-        Box(Modifier.fillMaxSize().graphicsLayer { rotationZ = aci.value }) {
+        Box(Modifier.fillMaxSize().graphicsLayer { rotationZ = aci.value % 360f }) {
             Kapak(albumId, Modifier.fillMaxSize(), 50.dp)
             Canvas(Modifier.fillMaxSize()) {
                 val merkez = center

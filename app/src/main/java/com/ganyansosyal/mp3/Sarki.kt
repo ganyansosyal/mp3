@@ -61,28 +61,45 @@ fun sarkilariTara(context: Context): List<Sarki> {
 }
 
 object KapakOnbellek {
-    private val onbellek = LruCache<Long, Bitmap>(120)
+    private val onbellek = LruCache<Long, Bitmap>(150)
     private val yok = HashSet<Long>()
+    private val kilit = Any()
+    // Aynı kapak için aynı anda tek çözme yapılsın
+    private val cozulen = HashSet<Long>()
 
-    /** Önbellekteyse anında döner, diske gitmez (ilk karede titremeyi önler). */
-    @Synchronized
-    fun hazir(albumId: Long): Bitmap? = onbellek.get(albumId)
+    /** Önbellekteyse anında döner; diske gitmez, çözme sırasında BEKLEMEZ (kaydırma takılmasını önler). */
+    fun hazir(albumId: Long): Bitmap? = synchronized(kilit) { onbellek.get(albumId) }
 
-    @Synchronized
+    fun yokMu(albumId: Long): Boolean = synchronized(kilit) { yok.contains(albumId) }
+
+    /** Kilit sadece önbellek erişiminde tutulur; disk okuma/çözme kilidin DIŞINDA yapılır. */
     fun al(context: Context, albumId: Long): Bitmap? {
-        onbellek.get(albumId)?.let { return it }
-        if (yok.contains(albumId)) return null
-        return try {
-            val bitmap = context.contentResolver.openInputStream(albumUri(albumId))?.use { girdi ->
-                val secenek = BitmapFactory.Options().apply { inSampleSize = 2 }
-                BitmapFactory.decodeStream(girdi, null, secenek)
+        synchronized(kilit) {
+            onbellek.get(albumId)?.let { return it }
+            if (yok.contains(albumId)) return null
+            if (!cozulen.add(albumId)) {
+                // Başka iş parçacığı çözüyor; bekleme, sonra tekrar denenir
+                return null
             }
-            if (bitmap != null) onbellek.put(albumId, bitmap) else yok.add(albumId)
-            bitmap
-        } catch (e: Exception) {
-            yok.add(albumId)
-            null
         }
+        var bitmap: Bitmap? = null
+        try {
+            val uri = albumUri(albumId)
+            val sinir = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, sinir) }
+            var ornek = 1
+            val en = maxOf(sinir.outWidth, sinir.outHeight)
+            while (en / (ornek * 2) >= 200) ornek *= 2
+            val secenek = BitmapFactory.Options().apply { inSampleSize = ornek }
+            bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, secenek) }
+        } catch (e: Exception) {
+            bitmap = null
+        }
+        synchronized(kilit) {
+            cozulen.remove(albumId)
+            if (bitmap != null) onbellek.put(albumId, bitmap) else yok.add(albumId)
+        }
+        return bitmap
     }
 }
 

@@ -89,6 +89,7 @@ fun DrawScope.yuvarlaklar(ton: Color, a: Float = DesenSiddeti) {
     drawCircle(hslTon(ton, 30f, 0.26f, 0.34f * a), w * 0.247f, Offset(w * 0.86f, h * 0.16f))
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun Mp3Tema(content: @Composable () -> Unit) {
     MaterialTheme(
@@ -101,6 +102,12 @@ fun Mp3Tema(content: @Composable () -> Unit) {
             onBackground = Color.White,
             onSurface = Color.White
         ),
-        content = content
+        content = {
+            // Liste başında/sonunda yaylanma (esneme) efekti kapalı
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.foundation.LocalOverscrollConfiguration provides null,
+                content = content
+            )
+        }
     )
 }

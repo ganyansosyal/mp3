@@ -1,5 +1,22 @@
 package com.ganyansosyal.mp3
 
+import android.view.Gravity
+import android.view.WindowManager
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -124,4 +141,139 @@ fun DiyalogListesi(icerik: @Composable ColumnScope.() -> Unit) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
         content = icerik
     )
+}
+
+
+// ---------- Alttan açılan sayfa (Demo 2) ----------
+
+/** Alttan açılan, kapak tonuna boyalı sayfa: tutamaç, renkli simge kutusu, başlık, içerik. */
+@Composable
+fun AltSayfa(
+    baslik: String,
+    simge: ImageVector,
+    kapat: () -> Unit,
+    icerik: @Composable ColumnScope.() -> Unit
+) {
+    val ton = SonTon.renk ?: UstRenk
+    val zemin = lerp(ton, Color.Black, 0.35f)
+    val parlak = lerp(ton, Color.White, 0.25f)
+    Dialog(onDismissRequest = kapat, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val pencere = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect {
+            pencere?.apply {
+                setGravity(Gravity.BOTTOM)
+                setDimAmount(0.5f)
+                setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            }
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                .background(zemin)
+                .navigationBarsPadding()
+                .padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 18.dp)
+        ) {
+            Box(
+                Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .width(36.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.3f))
+            )
+            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(parlak),
+                    contentAlignment = Alignment.Center
+                ) { Icon(simge, null, tint = Color.White, modifier = Modifier.size(20.dp)) }
+                Spacer(Modifier.width(10.dp))
+                Text(baslik, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(14.dp))
+            icerik()
+        }
+    }
+}
+
+@Composable
+private fun SayfaIptal(kapat: () -> Unit) {
+    Text(
+        stringResource(R.string.iptal),
+        color = Color.White.copy(alpha = 0.65f),
+        fontSize = 14.sp,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(50))
+            .clickable(onClick = kapat)
+            .padding(top = 12.dp, bottom = 4.dp)
+    )
+}
+
+@Composable
+fun YeniListeSayfasi(olustur: (String) -> Unit, kapat: () -> Unit) {
+    var ad by remember { mutableStateOf("") }
+    val odak = remember { FocusRequester() }
+    val parlak = lerp(SonTon.renk ?: UstRenk, Color.White, 0.25f)
+    AltSayfa(stringResource(R.string.yeni_liste), Ikon.ListeEkle, kapat) {
+        OutlinedTextField(
+            value = ad,
+            onValueChange = { ad = it },
+            singleLine = true,
+            placeholder = { Text(stringResource(R.string.liste_adi)) },
+            shape = RoundedCornerShape(14.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = parlak,
+                unfocusedBorderColor = Color.White.copy(alpha = 0.3f),
+                focusedTextColor = Color.White,
+                unfocusedTextColor = Color.White,
+                cursorColor = Vurgu,
+                focusedContainerColor = Color.Black.copy(alpha = 0.25f),
+                unfocusedContainerColor = Color.Black.copy(alpha = 0.25f),
+                focusedPlaceholderColor = Color.White.copy(alpha = 0.55f),
+                unfocusedPlaceholderColor = Color.White.copy(alpha = 0.55f)
+            ),
+            modifier = Modifier.fillMaxWidth().focusRequester(odak)
+        )
+        LaunchedEffect(Unit) { odak.requestFocus() }
+        Spacer(Modifier.height(14.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(50))
+                .background(Vurgu)
+                .clickable { olustur(ad) }
+                .padding(vertical = 13.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(stringResource(R.string.olustur), color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        }
+        SayfaIptal(kapat)
+    }
+}
+
+@Composable
+fun ListeSecSayfasi(model: Mp3Model, s: Sarki, kapat: () -> Unit) {
+    AltSayfa(stringResource(R.string.listeye_ekle), Ikon.ListeEkle, kapat) {
+        if (model.listeler.isEmpty()) {
+            Text(
+                stringResource(R.string.once_liste),
+                color = Color.White.copy(alpha = 0.73f),
+                fontSize = 14.sp,
+                lineHeight = 21.sp
+            )
+        } else {
+            DiyalogListesi {
+                model.listeler.keys.forEach { ad ->
+                    DiyalogSecenek(ad, Modifier.fillMaxWidth()) {
+                        model.listeyeEkle(ad, s.id)
+                        kapat()
+                    }
+                }
+            }
+        }
+        SayfaIptal(kapat)
+    }
 }
