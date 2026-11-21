@@ -73,4 +73,5 @@
     <string name="kirp_tamam">Saved</string>
     <string name="kirp_hata">Could not save</string>
     <string name="video_kirp">Trim</string>
+    <string name="video_ipucu">Swipe a video left to trim it</string>
 </resources>
