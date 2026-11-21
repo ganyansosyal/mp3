@@ -12,6 +12,7 @@ import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -102,7 +104,6 @@ import kotlin.math.roundToInt
 
 @Composable
 fun VideoEkrani(model: Mp3Model, izinIste: () -> Unit, kirp: (Int) -> Unit, ac: (Int) -> Unit) {
-    var acikId by remember { mutableStateOf<Long?>(null) }
     if (!model.videoIzin) {
         Column(
             Modifier.fillMaxSize().padding(24.dp),
@@ -122,110 +123,55 @@ fun VideoEkrani(model: Mp3Model, izinIste: () -> Unit, kirp: (Int) -> Unit, ac: 
     } else {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 8.dp)) {
             itemsIndexed(model.videolar, key = { _, v -> v.id }, contentType = { _, _ -> "video" }) { i, v ->
-                VideoSatiri(
-                    v = v,
-                    ayirac = i > 0,
-                    acik = acikId == v.id,
-                    acikDegis = { a -> acikId = if (a) v.id else if (acikId == v.id) null else acikId },
-                    kirp = { kirp(i) },
-                    tikla = { ac(i) }
-                )
+                VideoSatiri(v, kirp = { kirp(i) }, tikla = { ac(i) })
             }
         }
     }
 }
 
+/** Kart: solda video (dokununca oynar), sağda hep açık yeşil Kırp bölümü. Tek yuvarlak köşeli şekil. */
 @Composable
-fun VideoSatiri(
-    v: Video,
-    ayirac: Boolean,
-    acik: Boolean,
-    acikDegis: (Boolean) -> Unit,
-    kirp: () -> Unit,
-    tikla: () -> Unit
-) {
-    val yog = LocalDensity.current
-    val genislik = with(yog) { 88.dp.toPx() }
-    val kapsam = rememberCoroutineScope()
-    val kayma = remember { Animatable(0f) }
-    val degis by rememberUpdatedState(acikDegis)
-    val acikMi by rememberUpdatedState(acik)
-    val sekil = RoundedCornerShape(16.dp)
-
-    // Başka satır açılınca ya da dışarıdan kapatılınca kendiliğinden geri döner
-    LaunchedEffect(acik) { kayma.animateTo(if (acik) -genislik else 0f) }
-
-    val gorunen = -kayma.value > 1f
-    Box(
+fun VideoSatiri(v: Video, kirp: () -> Unit, tikla: () -> Unit) {
+    Row(
         Modifier
             .fillMaxWidth()
-            .drawBehind {
-                if (ayirac) drawLine(
-                    Color.White.copy(alpha = 0.14f),
-                    Offset(142.dp.toPx(), 0f),
-                    Offset(size.width - 16.dp.toPx(), 0f),
-                    0.5.dp.toPx()
-                )
-            }
-            .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp)
+            .padding(horizontal = 12.dp, vertical = 3.dp)
+            .height(70.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFF10304A))
     ) {
-        // Arkadaki eylem: kart sola daralınca görünür
-        Box(
-            Modifier
-                .matchParentSize()
-                .graphicsLayer { alpha = if (gorunen) 1f else 0f }
-                .clip(sekil)
-                .background(Vurgu)
-                .clickable(enabled = gorunen) {
-                    degis(false)
-                    kirp()
-                },
-            contentAlignment = Alignment.CenterEnd
-        ) {
-            Column(Modifier.width(88.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Ikon.Makas, null, tint = Color.Black, modifier = Modifier.size(26.dp))
-                Spacer(Modifier.height(2.dp))
-                Text(stringResource(R.string.video_kirp), color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-        // Ön kart: yana kayarken genişliği daralır, yazı taşmaz
         Row(
             Modifier
-                .fillMaxWidth()
-                .padding(end = with(yog) { (-kayma.value).toDp() })
-                .clip(sekil)
-                .background(if (gorunen) Color(0xFF10304A) else Color.Transparent)
-                .clickable { if (acikMi) degis(false) else tikla() }
-                .pointerInput(genislik) {
-                    detectHorizontalDragGestures(
-                        onDragEnd = {
-                            val a = kayma.value < -genislik / 2f
-                            degis(a)
-                            kapsam.launch { kayma.animateTo(if (a) -genislik else 0f) }
-                        },
-                        onDragCancel = {
-                            kapsam.launch { kayma.animateTo(if (acikMi) -genislik else 0f) }
-                        }
-                    ) { degisim, dx ->
-                        degisim.consume()
-                        kapsam.launch { kayma.snapTo((kayma.value + dx).coerceIn(-genislik, 0f)) }
-                    }
-                }
-                .padding(end = 8.dp),
+                .weight(1f)
+                .fillMaxHeight()
+                .clickable(onClick = tikla)
+                .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            VideoKucuk(v, Modifier.width(104.dp))
-            Spacer(Modifier.width(12.dp))
+            VideoKucuk(v, Modifier.width(96.dp))
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(v.baslik, color = Color.White, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(3.dp))
+                Text(v.baslik, color = Color.White, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(2.dp))
                 Text(
                     listOf(v.cozunurluk, v.boyutYazi).filter { it.isNotEmpty() }.joinToString(" · "),
                     color = Soluk,
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
                     maxLines = 1
                 )
             }
+        }
+        Column(
+            Modifier
+                .width(72.dp)
+                .fillMaxHeight()
+                .background(Vurgu)
+                .clickable(onClick = kirp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(Ikon.Makas, null, tint = Color.Black, modifier = Modifier.size(24.dp))
+            Text(stringResource(R.string.video_kirp), color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
