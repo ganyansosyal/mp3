@@ -19,12 +19,4 @@ data class JamendoParca(
     @SerializedName("audio") val akisUrl: String? = null
 )
 
-/** Uygulamanın kendi parça modeli (arama sonucu). */
-data class AkisParca(
-    val id: String,
-    val baslik: String,
-    val sanatci: String,
-    val sureSn: Int,
-    val kapak: String?,
-    val url: String
-)
+// AkisParca burada tanımlı değil: tek tanım AkisDeposu.kt içinde.
