@@ -46,5 +46,14 @@
     <string name="eko_agirmetal">Ağır metal</string>
     <string name="eko_halk">Halk</string>
     <string name="eko_klasik">Klasik</string>
+    <string name="eko_grup_son">Son kullanılanlar</string>
+    <string name="eko_grup_ton">Ton</string>
+    <string name="eko_gelenek">Gelenek</string>
+    <string name="eko_gospel">Gospel</string>
+    <string name="eko_latin">Latin</string>
+    <string name="eko_maviler">Maviler</string>
+    <string name="eko_canli">Canlı</string>
+    <string name="eko_yumusak">Yumuşak</string>
+    <string name="eko_podcast">Podcast</string>
     <string name="hiz">Oynatma hızı</string>
 </resources>
