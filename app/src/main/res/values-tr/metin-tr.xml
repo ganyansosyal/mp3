@@ -79,4 +79,8 @@
     <string name="video_sil_baslik">Video silinsin mi?</string>
     <string name="video_sil_aciklama">Video telefondan kalıcı olarak silinir.</string>
     <string name="kirp_sarki_baslik">Şarkıyı kırp</string>
+    <string name="sarki_sil_baslik">Şarkı silinsin mi?</string>
+    <string name="sarki_sil_aciklama">Şarkı telefondan kalıcı olarak silinir.</string>
+    <string name="ad_degistir">Şarkı adını değiştir</string>
+    <string name="sarki_adi">Şarkı adı</string>
 </resources>
