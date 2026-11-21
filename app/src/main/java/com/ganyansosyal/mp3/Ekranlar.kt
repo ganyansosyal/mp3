@@ -645,11 +645,14 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
         }
         Column(Modifier.fillMaxSize()) {
             if (model.aramaAcik) AramaKutusu(model.ara) { model.aramaYaz(it) }
-            if (liste.isEmpty()) {
+            val akis: AkisAramaModel = androidx.lifecycle.viewmodel.compose.viewModel()
+            val internetAra = !favori && model.aramaAcik && q.length >= 2
+            LaunchedEffect(q, internetAra) { akis.yaz(if (internetAra) model.ara else "") }
+            if (liste.isEmpty() && !internetAra) {
                 Box(Modifier.weight(1f)) { Bos(stringResource(R.string.sonuc_yok)) }
             } else {
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 8.dp)) {
-                    item { OynatSatiri(model, liste) }
+                    if (liste.isNotEmpty()) item { OynatSatiri(model, liste) }
                     itemsIndexed(liste, key = { _, s -> s.id }, contentType = { _, _ -> "sarki" }) { i, s ->
                         SarkiSatiri(s, s.id == model.calanId, s.id == model.calanId && model.caliyor, i > 0, {
                             // Kuyruk sekmedeki tüm şarkılar olsun, arama sadece bulmak için
@@ -668,6 +671,61 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                                 boyut = 22.dp
                             )
                             SarkiMenusu(s, { ekle(s) }, { kirp(s) }, { adDegisecek = s }, { silinecekSarki = s })
+                        }
+                    }
+                    if (internetAra) {
+                        item(key = "internet_baslik") {
+                            Text(
+                                "İnternet",
+                                color = Vurgu,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 6.dp)
+                            )
+                        }
+                        if (akis.yukleniyor) {
+                            item(key = "internet_yukleniyor") {
+                                Text("Aranıyor...", color = Soluk, fontSize = 14.sp, modifier = Modifier.padding(start = 16.dp, top = 4.dp))
+                            }
+                        } else if (akis.sonuclar.isEmpty()) {
+                            item(key = "internet_bos") {
+                                Text(
+                                    akis.hata ?: "İnternette sonuç bulunamadı (sunucular yanıt vermiyor olabilir)",
+                                    color = Soluk, fontSize = 14.sp,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                                )
+                            }
+                        } else {
+                            itemsIndexed(akis.sonuclar, key = { _, p -> "akis_" + p.id }) { i, p ->
+                                KalinKart(secili = false, tikla = {
+                                    model.akisCal(akis.sonuclar, i)
+                                    odakYonet.clearFocus()
+                                    model.aramaDegistir()
+                                }) {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        coil.compose.AsyncImage(
+                                            model = p.kapak,
+                                            contentDescription = null,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.size(56.dp).clip(CircleShape).background(Color(0x33FFFFFF))
+                                        )
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                p.baslik, color = Color.White, fontSize = 16.sp,
+                                                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                p.sanatci, color = Soluk, fontSize = 13.sp,
+                                                maxLines = 1, overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
