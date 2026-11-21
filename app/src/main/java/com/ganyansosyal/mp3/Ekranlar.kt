@@ -185,7 +185,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
         ) {
             TamOynatici(model, { ekoAcik = true }) { tamEkran = false }
         }
-        if (ekoAcik) EkolayzerEkrani { ekoAcik = false }
+        if (ekoAcik) EkolayzerEkrani({ ustRenk }) { ekoAcik = false }
         eklenecek?.let { s -> ListeSecDialog(model, s) { eklenecek = null } }
         if (menuUyku) UykuDialog { menuUyku = false }
         if (menuGuc) GuclendirDialog(model) { menuGuc = false }
