@@ -48,6 +48,7 @@ fun videolariTara(context: Context): List<Video> {
         MediaStore.Video.Media.HEIGHT,
         MediaStore.Video.Media.SIZE
     )
+    val adlar = context.getSharedPreferences("adlar", Context.MODE_PRIVATE)
     try {
         context.contentResolver.query(
             MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
@@ -63,10 +64,11 @@ fun videolariTara(context: Context): List<Video> {
             val iYuk = c.getColumnIndexOrThrow(MediaStore.Video.Media.HEIGHT)
             val iBoyut = c.getColumnIndexOrThrow(MediaStore.Video.Media.SIZE)
             while (c.moveToNext()) {
+                val vid = c.getLong(iId)
                 liste.add(
                     Video(
-                        id = c.getLong(iId),
-                        baslik = c.getString(iBaslik) ?: "Video",
+                        id = vid,
+                        baslik = adlar.getString("v$vid", null) ?: c.getString(iBaslik) ?: "Video",
                         sure = c.getLong(iSure),
                         genislik = c.getInt(iGen),
                         yukseklik = c.getInt(iYuk),
@@ -78,6 +80,13 @@ fun videolariTara(context: Context): List<Video> {
     } catch (e: Exception) {
     }
     return liste
+}
+
+/** Video adını uygulamada saklar (dosyaya dokunmaz). Boş ad, özel adı kaldırır. */
+fun videoAdiKaydet(context: Context, id: Long, ad: String) {
+    val e = context.getSharedPreferences("adlar", Context.MODE_PRIVATE).edit()
+    if (ad.isBlank()) e.remove("v$id") else e.putString("v$id", ad.trim())
+    e.apply()
 }
 
 /** Video küçük resimleri; kilit sadece önbellek erişiminde tutulur, çözme kilidin dışında yapılır. */

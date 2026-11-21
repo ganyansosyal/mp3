@@ -122,6 +122,7 @@ fun VideoEkrani(model: Mp3Model, izinIste: () -> Unit, kirp: (Int) -> Unit, ac: 
 
     var silinecek by remember { mutableStateOf<Video?>(null) }
     var bekleyen by remember { mutableStateOf<Video?>(null) }
+    var adDegisecek by remember { mutableStateOf<Video?>(null) }
     val silSonuc = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
         if (r.resultCode == Activity.RESULT_OK) {
             if (Build.VERSION.SDK_INT < 30) {
@@ -190,10 +191,15 @@ fun VideoEkrani(model: Mp3Model, izinIste: () -> Unit, kirp: (Int) -> Unit, ac: 
                     oynat = { ac(i) },
                     kirp = { kirp(i) },
                     paylas = { paylas(v) },
-                    sil = { silinecek = v }
+                    sil = { silinecek = v },
+                    adDegistir = { adDegisecek = v }
                 )
             }
         }
+    }
+
+    adDegisecek?.let { v ->
+        SarkiAdSayfasi(v.baslik, { yeni -> videoAdiKaydet(ctx, v.id, yeni); model.videoTara(); adDegisecek = null }) { adDegisecek = null }
     }
 
     silinecek?.let { v ->
@@ -221,7 +227,8 @@ fun VideoSatiri(
     oynat: () -> Unit,
     kirp: () -> Unit,
     paylas: () -> Unit,
-    sil: () -> Unit
+    sil: () -> Unit,
+    adDegistir: () -> Unit
 ) {
     val cizgi = Color.White.copy(alpha = 0.10f)
     Column(
@@ -251,6 +258,7 @@ fun VideoSatiri(
                     maxLines = 1
                 )
             }
+            SimgeDugme(Ikon.Kalem, adDegistir, Soluk, kutu = 36.dp, boyut = 18.dp)
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(cizgi))
         Row(Modifier.fillMaxWidth().height(40.dp)) {
