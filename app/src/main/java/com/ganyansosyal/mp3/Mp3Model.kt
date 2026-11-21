@@ -188,6 +188,27 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
         k.play()
     }
 
+    /** İnternetten arama sonucunu akış olarak çalar (indirmez). */
+    fun akisCal(liste: List<AkisParca>, bas: Int) {
+        val k = kontrol ?: return
+        val ogeler = liste.map { p ->
+            MediaItem.Builder()
+                .setMediaId("akis_" + p.id)
+                .setUri(p.url)
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(p.baslik)
+                        .setArtist(p.sanatci)
+                        .setArtworkUri(p.kapak?.let { android.net.Uri.parse(it) })
+                        .build()
+                )
+                .build()
+        }
+        k.setMediaItems(ogeler, bas, 0L)
+        k.prepare()
+        k.play()
+    }
+
     private fun ogeYap(s: Sarki): MediaItem =
         MediaItem.Builder()
             .setMediaId(s.id.toString())
@@ -208,6 +229,7 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
     private fun durumKaydet() {
         val k = kontrol ?: return
         if (!geriYuklendi || k.mediaItemCount == 0) return
+        if ((0 until k.mediaItemCount).any { k.getMediaItemAt(it).mediaId.startsWith("akis_") }) return
         val idler = (0 until k.mediaItemCount).joinToString(",") { k.getMediaItemAt(it).mediaId }
         prefs.edit()
             .putString("son_kuyruk", idler)

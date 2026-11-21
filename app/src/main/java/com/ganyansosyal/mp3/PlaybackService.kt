@@ -8,12 +8,14 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     private var oturum: MediaSession? = null
 
     override fun onCreate() {
         super.onCreate()
         val oynatici = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(AkisOnbellek.kaynakFabrikasi(this))
             .setAudioAttributes(AudioAttributes.DEFAULT, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
