@@ -46,5 +46,14 @@
     <string name="eko_agirmetal">Heavy metal</string>
     <string name="eko_halk">Folk</string>
     <string name="eko_klasik">Classical</string>
+    <string name="eko_grup_son">Recently used</string>
+    <string name="eko_grup_ton">Tone</string>
+    <string name="eko_gelenek">Traditional</string>
+    <string name="eko_gospel">Gospel</string>
+    <string name="eko_latin">Latin</string>
+    <string name="eko_maviler">Blues</string>
+    <string name="eko_canli">Live</string>
+    <string name="eko_yumusak">Soft</string>
+    <string name="eko_podcast">Podcast</string>
     <string name="hiz">Playback speed</string>
 </resources>
