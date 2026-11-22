@@ -423,10 +423,17 @@ fun VideoOynatici(liste: List<Video>, baslangic: Int, kirp: (Int) -> Unit, kapat
                 baslik = m?.mediaMetadata?.title?.toString() ?: ""
                 konum = 0L
             }
+
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                Ekolayzer.baglaVideo(audioSessionId)
+            }
         }
         oynatici.addListener(dinleyici)
+        Ekolayzer.yukle(ctx)
+        Ekolayzer.baglaVideo(oynatici.audioSessionId)
         onDispose {
             oynatici.removeListener(dinleyici)
+            Ekolayzer.birakVideo()
             oynatici.release()
         }
     }

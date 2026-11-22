@@ -60,6 +60,8 @@ object Ekolayzer {
 
     private var enAzMb = -1500
     private var efekt: Equalizer? = null
+    private var videoEfekt: Equalizer? = null
+    private var sonOturum = 0
     private var prefs: SharedPreferences? = null
 
     fun yukle(ctx: Context) {
@@ -73,10 +75,17 @@ object Ekolayzer {
         bantlar = if (kayitli.isNotEmpty()) kayitli else uydur(hepsi.first { it.id == "duz" }.deger, 5)
     }
 
+    /** Aynı oturuma yeniden bağlanır (bazı cihazlarda efekt, ses hattı oluşunca bağlanmazsa diye). */
+    @Synchronized
+    fun yenile() {
+        if (sonOturum > 0) bagla(sonOturum)
+    }
+
     @Synchronized
     fun bagla(oturumId: Int) {
         efekt?.release()
         efekt = null
+        sonOturum = oturumId
         if (oturumId <= 0) return
         efekt = try {
             val e = Equalizer(0, oturumId)
@@ -100,11 +109,46 @@ object Ekolayzer {
     fun birak() {
         efekt?.release()
         efekt = null
+        sonOturum = 0
+    }
+
+    /** Video oynatıcısının ses oturumuna ayrı bir ekolayzer bağlar. */
+    @Synchronized
+    fun baglaVideo(oturumId: Int) {
+        videoEfekt?.release()
+        videoEfekt = null
+        if (oturumId <= 0) return
+        videoEfekt = try {
+            val e = Equalizer(0, oturumId)
+            if (e.numberOfBands.toInt() == bantlar.size) uygula(e)
+            else {
+                for (i in 0 until e.numberOfBands.toInt()) {
+                    val oran = bantlar.getOrElse(i * bantlar.size / e.numberOfBands) { 0f }
+                    e.setBandLevel(i.toShort(), mb(oran).toShort())
+                }
+                e.enabled = acik
+            }
+            e
+        } catch (x: Exception) {
+            null
+        }
+    }
+
+    @Synchronized
+    fun birakVideo() {
+        videoEfekt?.release()
+        videoEfekt = null
+    }
+
+    private fun hepsineUygula() {
+        efekt?.let { uygula(it) }
+        videoEfekt?.let { if (it.numberOfBands.toInt() == bantlar.size) uygula(it) }
     }
 
     fun acikDegistir() {
         acik = !acik
         efekt?.let { try { it.enabled = acik } catch (x: Exception) { } }
+        videoEfekt?.let { try { it.enabled = acik } catch (x: Exception) { } }
         kaydet()
     }
 
@@ -113,7 +157,7 @@ object Ekolayzer {
         secili = id
         son = (listOf(id) + son).distinct().take(5)
         bantlar = uydur(p.deger, bantlar.size)
-        efekt?.let { uygula(it) }
+        hepsineUygula()
         kaydet()
     }
 
@@ -121,7 +165,7 @@ object Ekolayzer {
     fun geriYukle(id: String, eskiBantlar: List<Float>) {
         secili = id
         bantlar = eskiBantlar
-        efekt?.let { uygula(it) }
+        hepsineUygula()
         kaydet()
     }
 
@@ -132,6 +176,7 @@ object Ekolayzer {
         bantlar = yeni
         secili = ""
         efekt?.let { try { it.setBandLevel(i.toShort(), mb(yeni[i]).toShort()) } catch (x: Exception) { } }
+        videoEfekt?.let { try { if (i < it.numberOfBands) it.setBandLevel(i.toShort(), mb(yeni[i]).toShort()) } catch (x: Exception) { } }
     }
 
     fun kaydet() {

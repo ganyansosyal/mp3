@@ -23,6 +23,11 @@ class PlaybackService : MediaSessionService() {
                 SesGuclendirici.bagla(audioSessionId)
                 Ekolayzer.bagla(audioSessionId)
             }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                // Ses hattı artık gerçekten var; efekti yeniden bağla ve ayarları uygula.
+                if (isPlaying) Ekolayzer.yenile()
+            }
         })
         Ekolayzer.yukle(this)
         SesGuclendirici.bagla(oynatici.audioSessionId)
