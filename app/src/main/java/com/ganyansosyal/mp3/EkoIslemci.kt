@@ -28,7 +28,11 @@ class EkoIslemci : BaseAudioProcessor() {
     private var gorulenSurum = -1
 
     override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat {
-        if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT) return AudioFormat.NOT_SET
+        if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT) {
+            Ekolayzer.formatBilgi = "desteklenmeyen biçim (kodlama ${inputAudioFormat.encoding})"
+            return AudioFormat.NOT_SET
+        }
+        Ekolayzer.formatBilgi = "${inputAudioFormat.sampleRate} Hz, ${inputAudioFormat.channelCount} kanal"
         kanal = inputAudioFormat.channelCount
         ornekHizi = inputAudioFormat.sampleRate
         durum = FloatArray(bant * kanal * 4)
@@ -105,6 +109,7 @@ class EkoIslemci : BaseAudioProcessor() {
         val n = inputBuffer.remaining()
         if (n == 0) return
         val cikis = replaceOutputBuffer(n)
+        Ekolayzer.islenenBlok++
         val s = Ekolayzer.surum
         if (s != gorulenSurum) {
             katsayilariHesapla()

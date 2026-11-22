@@ -66,6 +66,11 @@ object Ekolayzer {
     @Volatile var surum: Int = 0
         private set
 
+    // Teşhis: ses işlemcisi gerçekten çalışıyor mu?
+    @Volatile var islenenBlok: Long = 0L
+    @Volatile var formatBilgi: String = "bağlanmadı"
+    @Volatile var sonDegisimBlok: Long = 0L
+
     private var prefs: SharedPreferences? = null
 
     fun yukle(ctx: Context) {

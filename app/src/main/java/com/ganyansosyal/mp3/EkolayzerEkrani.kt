@@ -31,6 +31,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -153,6 +154,16 @@ fun EkolayzerEkrani(ustRenk: () -> Color, kapat: () -> Unit) {
                 }
             }
         }
+        var teshis by remember { mutableStateOf("") }
+        LaunchedEffect(Unit) {
+            while (true) {
+                teshis = "İşlemci: ${Ekolayzer.formatBilgi} · blok: ${Ekolayzer.islenenBlok} · " +
+                    "açık: ${Ekolayzer.etkin} · kazanç: ${Ekolayzer.kazancDb.joinToString(\",\") { it.toInt().toString() }}"
+                kotlinx.coroutines.delay(500)
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+        Text(teshis, color = Soluk, fontSize = 11.sp)
     }
     if (sheet) OnAyarSheet(ustRenk()) { sheet = false }
 }
