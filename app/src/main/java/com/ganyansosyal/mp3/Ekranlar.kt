@@ -293,14 +293,19 @@ fun Hap(yazi: String, secili: Boolean, tikla: () -> Unit) {
 
 /** Çalan şarkının albüm kapağı. */
 @Composable
-fun CalanKapak(model: Mp3Model, s: Sarki, modifier: Modifier, koseler: Dp = 6.dp) {
+fun CalanKapak(model: Mp3Model, s: Sarki, modifier: Modifier, koseler: Dp = 6.dp, buyuk: Boolean = false) {
+    if (!buyuk) {
+        Kapak(s.albumId, modifier, koseler, s.id)
+        return
+    }
     val context = LocalContext.current
     val surum = OzelKapak.surum
-    val ozel by produceState<Bitmap?>(OzelKapak.hazir(s.id), s.id, surum) {
-        value = withContext(Dispatchers.IO) { OzelKapak.oku(context, s.id) }
+    val ozelMi = OzelKapak.varMi(s.id)
+    val ozel by produceState<Bitmap?>(if (ozelMi) OzelKapak.hazir(s.id) else null, s.id, surum, ozelMi) {
+        value = if (ozelMi) withContext(Dispatchers.IO) { OzelKapak.oku(context, s.id) } else null
     }
     val gorsel = remember(ozel) { ozel?.asImageBitmap() }
-    if (gorsel != null) {
+    if (ozelMi && gorsel != null) {
         Box(modifier.clip(RoundedCornerShape(koseler))) {
             Image(
                 bitmap = gorsel,
@@ -311,6 +316,27 @@ fun CalanKapak(model: Mp3Model, s: Sarki, modifier: Modifier, koseler: Dp = 6.dp
         }
     } else {
         Kapak(s.albumId, modifier, koseler)
+    }
+}
+
+/** Listelerde kullanıcının seçtiği kapağın küçük kopyası. */
+@Composable
+private fun OzelKucuk(sarkiId: Long, modifier: Modifier, koseler: Dp) {
+    val context = LocalContext.current
+    val surum = OzelKapak.surum
+    val bitmap by produceState<Bitmap?>(OzelKapak.kucukHazir(sarkiId), sarkiId, surum) {
+        value = withContext(Dispatchers.IO) { OzelKapak.kucuk(context, sarkiId) }
+    }
+    val gorsel = remember(bitmap) { bitmap?.asImageBitmap() }
+    Box(modifier.clip(RoundedCornerShape(koseler)).background(Yuzey)) {
+        if (gorsel != null) {
+            Image(
+                bitmap = gorsel,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
     }
 }
 
@@ -325,7 +351,11 @@ private fun KapakDugmesi(simge: ImageVector, tikla: () -> Unit) {
 }
 
 @Composable
-fun Kapak(albumId: Long, modifier: Modifier, koseler: Dp = 6.dp) {
+fun Kapak(albumId: Long, modifier: Modifier, koseler: Dp = 6.dp, sarkiId: Long = -1L) {
+    if (sarkiId >= 0 && OzelKapak.varMi(sarkiId)) {
+        OzelKucuk(sarkiId, modifier, koseler)
+        return
+    }
     val context = LocalContext.current
     val ilk = remember(albumId) { KapakOnbellek.hazir(albumId) }
     val bitmap by produceState<Bitmap?>(initialValue = ilk, albumId) {
@@ -461,7 +491,7 @@ fun SarkiSatiri(s: Sarki, calan: Boolean, caliyor: Boolean, ayirac: Boolean, tik
                 .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (calan) PlakKapak(s.albumId, caliyor) else Kapak(s.albumId, Modifier.size(56.dp), 28.dp)
+            if (calan) PlakKapak(s.albumId, caliyor, s.id) else Kapak(s.albumId, Modifier.size(56.dp), 28.dp, s.id)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -793,8 +823,8 @@ private val ListeRenkleri = listOf(
 @Composable
 private fun ListeKapaklari(model: Mp3Model, ad: String) {
     val kapaklar = (model.listeler[ad] ?: emptyList())
-        .mapNotNull { model.harita[it]?.albumId }
-        .distinct()
+        .mapNotNull { model.harita[it] }
+        .distinctBy { if (OzelKapak.varMi(it.id)) -it.id - 1 else it.albumId }
         .take(3)
     when {
         kapaklar.isEmpty() -> Box(
@@ -806,7 +836,7 @@ private fun ListeKapaklari(model: Mp3Model, ad: String) {
         ) {
             Icon(Ikon.Kutuphane, null, tint = Color.White, modifier = Modifier.size(26.dp))
         }
-        kapaklar.size == 1 -> Kapak(kapaklar[0], Modifier.size(56.dp), 28.dp)
+        kapaklar.size == 1 -> Kapak(kapaklar[0].albumId, Modifier.size(56.dp), 28.dp, kapaklar[0].id)
         else -> Box(Modifier.size(56.dp)) {
             // Sondan başa çiz: ilk şarkının kapağı en önde kalır
             for (i in kapaklar.indices.reversed()) {
@@ -816,7 +846,7 @@ private fun ListeKapaklari(model: Mp3Model, ad: String) {
                         .size(38.dp)
                         .clip(RoundedCornerShape(7.dp))
                         .border(1.5.dp, Color.Black.copy(alpha = 0.35f), RoundedCornerShape(7.dp))
-                ) { Kapak(kapaklar[i], Modifier.fillMaxSize(), 7.dp) }
+                ) { Kapak(kapaklar[i].albumId, Modifier.fillMaxSize(), 7.dp, kapaklar[i].id) }
             }
         }
     }
@@ -940,12 +970,12 @@ fun ListeSecDialog(model: Mp3Model, s: Sarki, kapat: () -> Unit) {
 
 /** Çalan şarkının kapağı: yeşil halkalı, sabit (dönmez). */
 @Composable
-fun PlakKapak(albumId: Long, caliyor: Boolean) {
+fun PlakKapak(albumId: Long, caliyor: Boolean, sarkiId: Long = -1L) {
     Box(
         Modifier.size(56.dp).border(2.dp, Vurgu, CircleShape).padding(4.dp),
         contentAlignment = Alignment.Center
     ) {
-        Kapak(albumId, Modifier.fillMaxSize(), 50.dp)
+        Kapak(albumId, Modifier.fillMaxSize(), 50.dp, sarkiId)
     }
 }
 
@@ -1127,24 +1157,37 @@ fun TamOynatici(model: Mp3Model, ekoAc: () -> Unit, kapat: () -> Unit) {
         if (s != null) {
             val kapakBaglam = LocalContext.current
             val kapakKapsam = rememberCoroutineScope()
+            var kirpResim by remember { mutableStateOf<Bitmap?>(null) }
             val kapakSec = androidx.activity.compose.rememberLauncherForActivityResult(
                 androidx.activity.result.contract.ActivityResultContracts.GetContent()
             ) { uri ->
                 if (uri != null) kapakKapsam.launch {
-                    withContext(Dispatchers.IO) { OzelKapak.kaydet(kapakBaglam, s.id, uri) }
-                    OzelKapak.degisti()
+                    kirpResim = withContext(Dispatchers.IO) { OzelKapak.resimAc(kapakBaglam, uri) }
                 }
             }
-            val ozelVar = remember(s.id, OzelKapak.surum) { OzelKapak.var_mi(kapakBaglam, s.id) }
+            kirpResim?.let { r ->
+                KapakKirpEkrani(
+                    resim = r,
+                    iptal = { kirpResim = null },
+                    kaydet = { kare ->
+                        kirpResim = null
+                        kapakKapsam.launch {
+                            val tamam = withContext(Dispatchers.IO) { OzelKapak.bitmapKaydet(kapakBaglam, s.id, kare) }
+                            if (tamam) OzelKapak.ekle(s.id)
+                        }
+                    }
+                )
+            }
+            val ozelVar = OzelKapak.varMi(s.id)
             Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
-                CalanKapak(model, s, Modifier.fillMaxSize(), 12.dp)
+                CalanKapak(model, s, Modifier.fillMaxSize(), 12.dp, buyuk = true)
                 Row(
                     Modifier.align(Alignment.BottomEnd).padding(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (ozelVar) KapakDugmesi(Ikon.GeriAl) {
                         OzelKapak.sil(kapakBaglam, s.id)
-                        OzelKapak.degisti()
+                        OzelKapak.kaldir(s.id)
                     }
                     KapakDugmesi(Ikon.ResimEkle) { kapakSec.launch("image/*") }
                 }
