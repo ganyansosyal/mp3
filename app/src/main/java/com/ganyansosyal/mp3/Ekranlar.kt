@@ -1178,17 +1178,12 @@ fun TamOynatici(model: Mp3Model, ekoAc: () -> Unit, kapat: () -> Unit) {
                     }
                 )
             }
-            val ozelVar = OzelKapak.varMi(s.id)
             Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
                 CalanKapak(model, s, Modifier.fillMaxSize(), 12.dp, buyuk = true)
                 Row(
                     Modifier.align(Alignment.BottomEnd).padding(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (ozelVar) KapakDugmesi(Ikon.GeriAl) {
-                        OzelKapak.sil(kapakBaglam, s.id)
-                        OzelKapak.kaldir(s.id)
-                    }
                     KapakDugmesi(Ikon.ResimEkle) { kapakSec.launch("image/*") }
                 }
             }
