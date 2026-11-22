@@ -13,11 +13,42 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.activity.result.IntentSenderRequest
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.google.android.play.core.appupdate.AppUpdateManager
+import com.google.android.play.core.appupdate.AppUpdateManagerFactory
+import com.google.android.play.core.appupdate.AppUpdateOptions
+import com.google.android.play.core.install.model.AppUpdateType
+import com.google.android.play.core.install.model.UpdateAvailability
 
 class MainActivity : ComponentActivity() {
+    private lateinit var guncelleme: AppUpdateManager
+    private var guncellemeAcik = false
+    private val guncellemeSonuc = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
+        guncellemeAcik = false
+        // Zorunlu güncelleme: kullanıcı vazgeçerse uygulama kapanır
+        if (r.resultCode != RESULT_OK) finishAffinity()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (guncellemeAcik) return
+        guncelleme.appUpdateInfo.addOnSuccessListener { bilgi ->
+            val guncellemeVar = bilgi.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE ||
+                bilgi.updateAvailability() == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS
+            if (guncellemeVar && bilgi.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE) && !guncellemeAcik) {
+                guncellemeAcik = true
+                guncelleme.startUpdateFlowForResult(
+                    bilgi, guncellemeSonuc,
+                    AppUpdateOptions.newBuilder(AppUpdateType.IMMEDIATE).build()
+                )
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        guncelleme = AppUpdateManagerFactory.create(this)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
