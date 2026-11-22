@@ -6,6 +6,9 @@ import android.graphics.Rect
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,25 +22,28 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Text
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -46,13 +52,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.foundation.Image
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.graphics.ImageBitmap
+
+/** Boş kalan yerler için: resmi kareyi dolduracak şekilde küçük çizip büyüterek bulanık arka plan yapar. */
+private fun bulanikArka(c: android.graphics.Canvas, kucuk: Bitmap, w: Int, h: Int) {
+    c.drawBitmap(kucuk, null, Rect(0, 0, w, h), Paint(Paint.FILTER_BITMAP_FLAG))
+    c.drawColor(android.graphics.Color.argb(110, 0, 0, 0))
+}
 
 /**
- * Kapak ayarlama: kare çerçevenin içinde resmi sürükleyip yakınlaştırır.
- * Kaydet'e basınca çerçevede görünen kısım kare kapak olur.
+ * Instagram tarzı kapak ayarlama:
+ * - Resim kareyi doldurur; tek parmakla kaydır, iki parmakla yakınlaştır (parmakların olduğu noktadan).
+ * - Çift dokunuş ya da sol alttaki düğme: doldur <-> tamamı görünsün.
+ * - Dokunurken üçlü ızgara çizgileri görünür.
  */
 @Composable
 fun KapakKirpEkrani(resim: Bitmap, kaydet: (Bitmap) -> Unit, iptal: () -> Unit) {
@@ -60,49 +71,115 @@ fun KapakKirpEkrani(resim: Bitmap, kaydet: (Bitmap) -> Unit, iptal: () -> Unit) 
         onDismissRequest = iptal,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        val bw = resim.width.toFloat()
+        val bh = resim.height.toFloat()
+        val minZoom = minOf(bw, bh) / maxOf(bw, bh)          // resmin tamamı görünür
+        var zoom by remember { mutableFloatStateOf(1f) }       // 1 = kareyi doldurur
+        var ox by remember { mutableFloatStateOf(0f) }         // resim merkezinin çerçeve merkezine göre kayması (px)
+        var oy by remember { mutableFloatStateOf(0f) }
+        var kenar by remember { mutableFloatStateOf(0f) }      // çerçeve kenarı (px)
+        var dokunuyor by remember { mutableStateOf(false) }
+
+        val kucuk = remember(resim) {
+            val k = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+            val s = maxOf(32f / bw, 32f / bh)
+            val w = bw * s
+            val h = bh * s
+            android.graphics.Canvas(k).drawBitmap(
+                resim, null,
+                android.graphics.RectF((32f - w) / 2f, (32f - h) / 2f, (32f + w) / 2f, (32f + h) / 2f),
+                Paint(Paint.FILTER_BITMAP_FLAG)
+            )
+            k
+        }
+
+        fun olcek(): Float = (if (kenar > 0f) maxOf(kenar / bw, kenar / bh) else 1f) * zoom
+        fun sinirla() {
+            val o = olcek()
+            val mx = maxOf(0f, (bw * o - kenar) / 2f)
+            val my = maxOf(0f, (bh * o - kenar) / 2f)
+            ox = ox.coerceIn(-mx, mx)
+            oy = oy.coerceIn(-my, my)
+        }
+        fun sigdirDoldur() {
+            if (minZoom >= 0.999f) return
+            zoom = if (zoom > 0.999f) minZoom else 1f
+            ox = 0f; oy = 0f
+            sinirla()
+        }
+
         Column(
-            Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding().padding(16.dp),
+            Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding()
+                .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(stringResource(R.string.kapak_ayarla), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
-            Text(stringResource(R.string.kapak_ipucu), color = Soluk, fontSize = 13.sp, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(16.dp))
-
-            var zoom by remember { mutableFloatStateOf(1f) }        // 1 = çerçeveyi tam dolduran en küçük boyut
-            var ox by remember { mutableFloatStateOf(0f) }          // resim merkezinin çerçeve merkezine göre kayması (px)
-            var oy by remember { mutableFloatStateOf(0f) }
-            var kenar by remember { mutableFloatStateOf(0f) }       // çerçeve kenarı (px)
-
-            val bw = resim.width.toFloat()
-            val bh = resim.height.toFloat()
-
-            fun olcek(): Float = (if (kenar > 0f) maxOf(kenar / bw, kenar / bh) else 1f) * zoom
-            fun sinirla() {
-                val o = olcek()
-                val mx = maxOf(0f, (bw * o - kenar) / 2f)
-                val my = maxOf(0f, (bh * o - kenar) / 2f)
-                ox = ox.coerceIn(-mx, mx)
-                oy = oy.coerceIn(-my, my)
+            // Üst çubuk
+            Row(
+                Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    stringResource(R.string.iptal), color = Color.White, fontSize = 16.sp,
+                    modifier = Modifier.clickable(onClick = iptal).padding(vertical = 8.dp)
+                )
+                Text(stringResource(R.string.kapak_ayarla), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    stringResource(R.string.kirp_kaydet), color = Vurgu, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable {
+                        val o = olcek()
+                        val f = 900f / kenar
+                        val cikis = Bitmap.createBitmap(900, 900, Bitmap.Config.ARGB_8888)
+                        val cv = android.graphics.Canvas(cikis)
+                        bulanikArka(cv, kucuk, 900, 900)
+                        val w = bw * o * f
+                        val h = bh * o * f
+                        val hedef = Rect(
+                            (450f + ox * f - w / 2f).toInt(),
+                            (450f + oy * f - h / 2f).toInt(),
+                            (450f + ox * f + w / 2f).toInt(),
+                            (450f + oy * f + h / 2f).toInt()
+                        )
+                        cv.drawBitmap(resim, null, hedef, Paint(Paint.FILTER_BITMAP_FLAG))
+                        kaydet(cikis)
+                    }.padding(vertical = 8.dp)
+                )
             }
 
-            BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(Color(0xFF111111))) {
+            // Kare çerçeve (kenardan kenara)
+            BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f).background(Color(0xFF111111))) {
                 kenar = constraints.maxWidth.toFloat()
-                val gorsel = remember(resim) { resim.asImageBitmap() }
                 Canvas(
-                    Modifier.fillMaxSize().pointerInput(Unit) {
-                        detectTransformGestures { _, pan, z, _ ->
-                            zoom = (zoom * z).coerceIn(1f, 5f)
-                            ox += pan.x
-                            oy += pan.y
-                            sinirla()
+                    Modifier.fillMaxSize()
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                dokunuyor = true
+                                do {
+                                    val e = awaitPointerEvent(PointerEventPass.Initial)
+                                } while (e.changes.any { it.pressed })
+                                dokunuyor = false
+                            }
                         }
-                    }
+                        .pointerInput(Unit) { detectTapGestures(onDoubleTap = { sigdirDoldur() }) }
+                        .pointerInput(Unit) {
+                            detectTransformGestures { merkez, pan, z, _ ->
+                                val yeni = (zoom * z).coerceIn(minZoom, 5f)
+                                val oran = yeni / zoom
+                                val cx = merkez.x - kenar / 2f
+                                val cy = merkez.y - kenar / 2f
+                                ox = (ox - cx) * oran + cx + pan.x
+                                oy = (oy - cy) * oran + cy + pan.y
+                                zoom = yeni
+                                sinirla()
+                            }
+                        }
                 ) {
                     val o = olcek()
                     val w = bw * o
                     val h = bh * o
                     drawIntoCanvas { c ->
+                        bulanikArka(c.nativeCanvas, kucuk, size.width.toInt(), size.height.toInt())
                         val hedef = Rect(
                             (size.width / 2f + ox - w / 2f).toInt(),
                             (size.height / 2f + oy - h / 2f).toInt(),
@@ -111,41 +188,45 @@ fun KapakKirpEkrani(resim: Bitmap, kaydet: (Bitmap) -> Unit, iptal: () -> Unit) 
                         )
                         c.nativeCanvas.drawBitmap(resim, null, hedef, Paint(Paint.FILTER_BITMAP_FLAG))
                     }
+                    if (dokunuyor) {
+                        val cizgi = Color.White.copy(alpha = 0.45f)
+                        for (i in 1..2) {
+                            val k = size.width * i / 3f
+                            drawLine(cizgi, Offset(k, 0f), Offset(k, size.height), strokeWidth = 1.dp.toPx())
+                            drawLine(cizgi, Offset(0f, k), Offset(size.width, k), strokeWidth = 1.dp.toPx())
+                        }
+                    }
+                }
+
+                // Sol alt: doldur / sığdır düğmesi
+                if (minZoom < 0.999f) {
+                    Box(
+                        Modifier.align(Alignment.BottomStart).padding(12.dp).size(36.dp)
+                            .clip(CircleShape).background(Color(0xCC000000))
+                            .clickable { sigdirDoldur() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Canvas(Modifier.size(18.dp)) {
+                            val sw = 2.dp.toPx()
+                            val st = Stroke(width = sw, cap = StrokeCap.Round)
+                            fun cz(a: Offset, b: Offset) = drawLine(Color.White, a, b, strokeWidth = st.width, cap = StrokeCap.Round)
+                            val w = size.width
+                            val h = size.height
+                            cz(Offset(0.15f * w, 0.85f * h), Offset(0.85f * w, 0.15f * h))
+                            cz(Offset(0.85f * w, 0.15f * h), Offset(0.45f * w, 0.15f * h))
+                            cz(Offset(0.85f * w, 0.15f * h), Offset(0.85f * w, 0.55f * h))
+                            cz(Offset(0.15f * w, 0.85f * h), Offset(0.55f * w, 0.85f * h))
+                            cz(Offset(0.15f * w, 0.85f * h), Offset(0.15f * w, 0.45f * h))
+                        }
+                    }
                 }
             }
 
             Spacer(Modifier.height(16.dp))
-            Slider(
-                value = zoom,
-                onValueChange = { zoom = it; sinirla() },
-                valueRange = 1f..5f,
-                colors = SliderDefaults.colors(thumbColor = Vurgu, activeTrackColor = Vurgu)
+            Text(
+                stringResource(R.string.kapak_ipucu), color = Soluk, fontSize = 13.sp,
+                textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp)
             )
-            Spacer(Modifier.weight(1f))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(
-                    Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFF2A2A2A)).clickable(onClick = iptal),
-                    contentAlignment = Alignment.Center
-                ) { Text(stringResource(R.string.iptal), color = Color.White, fontWeight = FontWeight.Bold) }
-                Box(
-                    Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp)).background(Vurgu).clickable {
-                        val o = olcek()
-                        val sol = bw / 2f + (-kenar / 2f - ox) / o
-                        val ust = bh / 2f + (-kenar / 2f - oy) / o
-                        val boy = kenar / o
-                        val kaynak = Rect(
-                            sol.toInt().coerceIn(0, resim.width - 1),
-                            ust.toInt().coerceIn(0, resim.height - 1),
-                            (sol + boy).toInt().coerceIn(1, resim.width),
-                            (ust + boy).toInt().coerceIn(1, resim.height)
-                        )
-                        val cikis = Bitmap.createBitmap(900, 900, Bitmap.Config.ARGB_8888)
-                        android.graphics.Canvas(cikis).drawBitmap(resim, kaynak, Rect(0, 0, 900, 900), Paint(Paint.FILTER_BITMAP_FLAG))
-                        kaydet(cikis)
-                    },
-                    contentAlignment = Alignment.Center
-                ) { Text(stringResource(R.string.kirp_kaydet), color = Color.Black, fontWeight = FontWeight.Bold) }
-            }
         }
     }
 }
