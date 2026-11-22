@@ -4,7 +4,10 @@ import android.app.PendingIntent
 import android.content.Intent
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.Player
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 
@@ -14,24 +17,29 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        val oynatici = ExoPlayer.Builder(this)
+        val calici = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(
+                context: android.content.Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean
+            ): AudioSink = DefaultAudioSink.Builder(context)
+                .setEnableFloatOutput(false)
+                .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                .setAudioProcessors(arrayOf(EkoIslemci()))
+                .build()
+        }
+        val oynatici = ExoPlayer.Builder(this, calici)
+            .setMediaSourceFactory(AkisOnbellek.kaynakFabrikasi(this))
             .setAudioAttributes(AudioAttributes.DEFAULT, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
         oynatici.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 SesGuclendirici.bagla(audioSessionId)
-                Ekolayzer.bagla(audioSessionId)
-            }
-
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                // Ses hattı artık gerçekten var; efekti yeniden bağla ve ayarları uygula.
-                if (isPlaying) Ekolayzer.yenile()
             }
         })
         Ekolayzer.yukle(this)
         SesGuclendirici.bagla(oynatici.audioSessionId)
-        Ekolayzer.bagla(oynatici.audioSessionId)
         UykuSayaci.bagla(oynatici)
         Gecis.bagla(oynatici)
         val ac = PendingIntent.getActivity(

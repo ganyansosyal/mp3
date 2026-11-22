@@ -2,14 +2,13 @@ package com.ganyansosyal.mp3
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.media.audiofx.Equalizer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlin.math.roundToInt
 
-/** Sistem ekolayzeri. Bant değerleri -1..1 arasında oran olarak tutulur, cihazın dB aralığına çevrilir. */
+/** Yazılım ekolayzeri (EkoIslemci ile doğrudan ses verisine uygulanır, cihaz/üretici efektine bağlı değildir). Bant değerleri -1..1 arasında oran olarak tutulur, cihazın dB aralığına çevrilir. */
 object Ekolayzer {
     class OnAyar(val id: String, val ad: Int, val deger: List<Float>)
 
@@ -53,15 +52,20 @@ object Ekolayzer {
         private set
     var bantlar by mutableStateOf(List(5) { 0f })
         private set
-    var frekans by mutableStateOf(listOf(60000, 230000, 910000, 3600000, 14000000)) // miliHertz
+
+    /** Bant merkez frekansları, miliHertz (ekranda gösterim için). */
+    val frekans = listOf(60000, 230000, 910000, 3600000, 14000000)
+    val enFazlaMb = 1500 // +15 dB
+    private val enAzMb = -1500
+
+    /** Ses iş parçacığının okuduğu anlık değerler (dB). */
+    @Volatile var kazancDb: FloatArray = FloatArray(5)
         private set
-    var enFazlaMb by mutableIntStateOf(1500)
+    @Volatile var etkin: Boolean = false
+        private set
+    @Volatile var surum: Int = 0
         private set
 
-    private var enAzMb = -1500
-    private var efekt: Equalizer? = null
-    private var videoEfekt: Equalizer? = null
-    private var sonOturum = 0
     private var prefs: SharedPreferences? = null
 
     fun yukle(ctx: Context) {
@@ -72,83 +76,23 @@ object Ekolayzer {
         secili = p.getString("secili", "duz") ?: "duz"
         son = p.getString("son", "")?.split(",")?.filter { id -> id.isNotEmpty() && hepsi.any { it.id == id } } ?: emptyList()
         val kayitli = p.getString("bantlar", "")?.split(",")?.mapNotNull { it.toFloatOrNull() } ?: emptyList()
-        bantlar = if (kayitli.isNotEmpty()) kayitli else uydur(hepsi.first { it.id == "duz" }.deger, 5)
+        bantlar = if (kayitli.isNotEmpty()) uydur(kayitli, 5) else uydur(hepsi.first { it.id == "duz" }.deger, 5)
+        guncelle()
     }
 
-    /** Aynı oturuma yeniden bağlanır (bazı cihazlarda efekt, ses hattı oluşunca bağlanmazsa diye). */
-    @Synchronized
-    fun yenile() {
-        if (sonOturum > 0) bagla(sonOturum)
-    }
+    /** Eski sistem efekti çağrıları için boş bırakıldı; artık oturuma bağlanmaya gerek yok. */
+    fun bagla(oturumId: Int) {}
+    fun birak() {}
 
-    @Synchronized
-    fun bagla(oturumId: Int) {
-        efekt?.release()
-        efekt = null
-        sonOturum = oturumId
-        if (oturumId <= 0) return
-        efekt = try {
-            val e = Equalizer(0, oturumId)
-            val n = e.numberOfBands.toInt()
-            val aralik = e.bandLevelRange
-            enAzMb = aralik[0].toInt()
-            enFazlaMb = aralik[1].toInt()
-            frekans = List(n) { e.getCenterFreq(it.toShort()) }
-            if (bantlar.size != n) {
-                val hazir = hepsi.firstOrNull { it.id == secili }
-                bantlar = uydur(hazir?.deger ?: bantlar, n)
-            }
-            uygula(e)
-            e
-        } catch (x: Exception) {
-            null
-        }
-    }
-
-    @Synchronized
-    fun birak() {
-        efekt?.release()
-        efekt = null
-        sonOturum = 0
-    }
-
-    /** Video oynatıcısının ses oturumuna ayrı bir ekolayzer bağlar. */
-    @Synchronized
-    fun baglaVideo(oturumId: Int) {
-        videoEfekt?.release()
-        videoEfekt = null
-        if (oturumId <= 0) return
-        videoEfekt = try {
-            val e = Equalizer(0, oturumId)
-            if (e.numberOfBands.toInt() == bantlar.size) uygula(e)
-            else {
-                for (i in 0 until e.numberOfBands.toInt()) {
-                    val oran = bantlar.getOrElse(i * bantlar.size / e.numberOfBands) { 0f }
-                    e.setBandLevel(i.toShort(), mb(oran).toShort())
-                }
-                e.enabled = acik
-            }
-            e
-        } catch (x: Exception) {
-            null
-        }
-    }
-
-    @Synchronized
-    fun birakVideo() {
-        videoEfekt?.release()
-        videoEfekt = null
-    }
-
-    private fun hepsineUygula() {
-        efekt?.let { uygula(it) }
-        videoEfekt?.let { if (it.numberOfBands.toInt() == bantlar.size) uygula(it) }
+    private fun guncelle() {
+        kazancDb = FloatArray(5) { i -> bantlar.getOrElse(i) { 0f } * (if (bantlar.getOrElse(i) { 0f } >= 0) enFazlaMb else -enAzMb) / 100f }
+        etkin = acik
+        surum++
     }
 
     fun acikDegistir() {
         acik = !acik
-        efekt?.let { try { it.enabled = acik } catch (x: Exception) { } }
-        videoEfekt?.let { try { it.enabled = acik } catch (x: Exception) { } }
+        guncelle()
         kaydet()
     }
 
@@ -157,7 +101,7 @@ object Ekolayzer {
         secili = id
         son = (listOf(id) + son).distinct().take(5)
         bantlar = uydur(p.deger, bantlar.size)
-        hepsineUygula()
+        guncelle()
         kaydet()
     }
 
@@ -165,7 +109,7 @@ object Ekolayzer {
     fun geriYukle(id: String, eskiBantlar: List<Float>) {
         secili = id
         bantlar = eskiBantlar
-        hepsineUygula()
+        guncelle()
         kaydet()
     }
 
@@ -175,8 +119,7 @@ object Ekolayzer {
         yeni[i] = oran.coerceIn(-1f, 1f)
         bantlar = yeni
         secili = ""
-        efekt?.let { try { it.setBandLevel(i.toShort(), mb(yeni[i]).toShort()) } catch (x: Exception) { } }
-        videoEfekt?.let { try { if (i < it.numberOfBands) it.setBandLevel(i.toShort(), mb(yeni[i]).toShort()) } catch (x: Exception) { } }
+        guncelle()
     }
 
     fun kaydet() {
@@ -189,16 +132,6 @@ object Ekolayzer {
     }
 
     fun db(oran: Float): Int = (oran * (if (oran >= 0) enFazlaMb else -enAzMb) / 100f).roundToInt()
-
-    private fun mb(oran: Float): Int = (oran * (if (oran >= 0) enFazlaMb else -enAzMb)).roundToInt()
-
-    private fun uygula(e: Equalizer) {
-        try {
-            for (i in bantlar.indices) e.setBandLevel(i.toShort(), mb(bantlar[i]).toShort())
-            e.enabled = acik
-        } catch (x: Exception) {
-        }
-    }
 
     /** Herhangi bir uzunluktaki listeyi n banda doğrusal olarak yayar. */
     private fun uydur(kaynak: List<Float>, n: Int): List<Float> {
