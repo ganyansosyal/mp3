@@ -154,6 +154,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
         drawerContent = {
             MenuPaneli(
                 ustRenk = { ustRenk },
+                dans = model.caliyor,
                 gucYuzde = model.guclendirme,
                 eko = { kapsam.launch { cekmece.close() }; ekoAcik = true },
                 guc = { kapsam.launch { cekmece.close() }; menuGuc = true },
@@ -174,7 +175,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
-                UstBar(sekme, favSayi, model.aramaAcik, { kapsam.launch { cekmece.open() } }, { model.aramaDegistir() }) {
+                UstBar(sekme, favSayi, model.aramaAcik, model.caliyor, { kapsam.launch { cekmece.open() } }, { model.aramaDegistir() }) {
                     if (model.aramaAcik) model.aramaDegistir()
                     sekme = it
                     acikListe = null
@@ -225,7 +226,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
 }
 
 @Composable
-fun UstBar(secili: Int, favSayi: Int, aramaAcik: Boolean, menuAc: () -> Unit, aramaDegistir: () -> Unit, sec: (Int) -> Unit) {
+fun UstBar(secili: Int, favSayi: Int, aramaAcik: Boolean, dans: Boolean, menuAc: () -> Unit, aramaDegistir: () -> Unit, sec: (Int) -> Unit) {
     val ton = LocalTon.current
     Column(Modifier.statusBarsPadding()) {
         Row(
@@ -234,6 +235,8 @@ fun UstBar(secili: Int, favSayi: Int, aramaAcik: Boolean, menuAc: () -> Unit, ar
         ) {
             SimgeDugme(Ikon.Menu, menuAc, kutu = 40.dp, boyut = 24.dp)
             Spacer(Modifier.width(4.dp))
+            Penguen(36.dp, dans)
+            Spacer(Modifier.width(8.dp))
             Text(
                 text = stringResource(R.string.app_name),
                 fontSize = 22.sp,
@@ -515,7 +518,7 @@ fun Bos(yazi: String) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Icon(Ikon.Kutuphane, null, tint = Soluk, modifier = Modifier.size(48.dp))
+        Penguen(96.dp)
         Spacer(Modifier.height(12.dp))
         Text(yazi, color = Soluk)
     }
@@ -628,6 +631,8 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            Penguen(96.dp)
+            Spacer(Modifier.height(16.dp))
             Text(stringResource(R.string.izin_metin), color = Soluk)
             Spacer(Modifier.height(16.dp))
             Button(
@@ -1282,7 +1287,7 @@ fun GuclendirDialog(model: Mp3Model, kapat: () -> Unit) {
 // ---------- Yan menü ----------
 
 @Composable
-fun MenuPaneli(ustRenk: () -> Color, gucYuzde: Int, eko: () -> Unit, guc: () -> Unit, uyku: () -> Unit) {
+fun MenuPaneli(ustRenk: () -> Color, dans: Boolean, gucYuzde: Int, eko: () -> Unit, guc: () -> Unit, uyku: () -> Unit) {
     val onAyar = Ekolayzer.hepsi.firstOrNull { it.id == Ekolayzer.secili }
     val ekoYazi = if (Ekolayzer.acik) {
         if (onAyar != null) "ON · " + stringResource(onAyar.ad) else "ON"
@@ -1301,13 +1306,19 @@ fun MenuPaneli(ustRenk: () -> Color, gucYuzde: Int, eko: () -> Unit, guc: () -> 
                     yuvarlaklar(ustRenk())
                 }
         ) {
-            Text(
-                stringResource(R.string.app_name),
-                color = Color.White,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.statusBarsPadding().padding(start = 16.dp, top = 20.dp, bottom = 12.dp)
-            )
+            Row(
+                Modifier.statusBarsPadding().padding(start = 16.dp, top = 20.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Penguen(36.dp, dans)
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    stringResource(R.string.app_name),
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
             MenuSatiri(Ikon.Ayar, stringResource(R.string.ekolayzer), ekoYazi, Ekolayzer.acik, eko)
             MenuSatiri(Ikon.Ses, stringResource(R.string.ses_guclendir), "%$gucYuzde", gucYuzde > 0, guc)
             MenuSatiri(
