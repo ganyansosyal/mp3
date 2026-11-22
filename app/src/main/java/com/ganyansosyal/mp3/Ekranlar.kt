@@ -294,7 +294,34 @@ fun Hap(yazi: String, secili: Boolean, tikla: () -> Unit) {
 /** Çalan şarkının albüm kapağı. */
 @Composable
 fun CalanKapak(model: Mp3Model, s: Sarki, modifier: Modifier, koseler: Dp = 6.dp) {
-    Kapak(s.albumId, modifier, koseler)
+    val context = LocalContext.current
+    val surum = OzelKapak.surum
+    val ozel by produceState<Bitmap?>(OzelKapak.hazir(s.id), s.id, surum) {
+        value = withContext(Dispatchers.IO) { OzelKapak.oku(context, s.id) }
+    }
+    val gorsel = remember(ozel) { ozel?.asImageBitmap() }
+    if (gorsel != null) {
+        Box(modifier.clip(RoundedCornerShape(koseler))) {
+            Image(
+                bitmap = gorsel,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    } else {
+        Kapak(s.albumId, modifier, koseler)
+    }
+}
+
+@Composable
+private fun KapakDugmesi(simge: ImageVector, tikla: () -> Unit) {
+    Box(
+        Modifier.size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).clickable(onClick = tikla),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(simge, null, tint = Color.White, modifier = Modifier.size(22.dp))
+    }
 }
 
 @Composable
@@ -1098,7 +1125,30 @@ fun TamOynatici(model: Mp3Model, ekoAc: () -> Unit, kapat: () -> Unit) {
         if (uykuDialog) UykuDialog { uykuDialog = false }
         Spacer(Modifier.weight(1f))
         if (s != null) {
-            CalanKapak(model, s, Modifier.fillMaxWidth().aspectRatio(1f), 12.dp)
+            val kapakBaglam = LocalContext.current
+            val kapakKapsam = rememberCoroutineScope()
+            val kapakSec = androidx.activity.compose.rememberLauncherForActivityResult(
+                androidx.activity.result.contract.ActivityResultContracts.GetContent()
+            ) { uri ->
+                if (uri != null) kapakKapsam.launch {
+                    withContext(Dispatchers.IO) { OzelKapak.kaydet(kapakBaglam, s.id, uri) }
+                    OzelKapak.degisti()
+                }
+            }
+            val ozelVar = remember(s.id, OzelKapak.surum) { OzelKapak.var_mi(kapakBaglam, s.id) }
+            Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
+                CalanKapak(model, s, Modifier.fillMaxSize(), 12.dp)
+                Row(
+                    Modifier.align(Alignment.BottomEnd).padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (ozelVar) KapakDugmesi(Ikon.GeriAl) {
+                        OzelKapak.sil(kapakBaglam, s.id)
+                        OzelKapak.degisti()
+                    }
+                    KapakDugmesi(Ikon.ResimEkle) { kapakSec.launch("image/*") }
+                }
+            }
             Spacer(Modifier.height(32.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
