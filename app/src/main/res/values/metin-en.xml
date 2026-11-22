@@ -84,4 +84,6 @@
     <string name="ad_degistir">Rename song</string>
     <string name="sarki_adi">Song name</string>
     <string name="menu_ad_degistir">Rename</string>
+    <string name="kapak_ayarla">Adjust cover</string>
+    <string name="kapak_ipucu">Drag and pinch to choose the visible area</string>
 </resources>
