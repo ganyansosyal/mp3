@@ -1,0 +1,22 @@
+name: Hiz Testi
+on:
+  workflow_dispatch:
+
+jobs:
+  hiz:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: C++ derle
+        run: g++ -std=c++17 -O2 hiz.cpp -o hiz
+      - name: Java derle
+        run: javac Hiz.java
+      - name: Calistir
+        run: |
+          echo "1 milyon sarki: sirala + ara"
+          ./hiz
+          java Hiz
