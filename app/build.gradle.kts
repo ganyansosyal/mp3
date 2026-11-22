@@ -51,6 +51,7 @@ dependencies {
     implementation("androidx.media3:media3-session:1.4.1")
     implementation("androidx.media3:media3-transformer:1.4.1")
     implementation("com.android.billingclient:billing-ktx:8.0.0")
+    implementation("com.google.android.play:app-update:2.1.0")
     implementation("androidx.media3:media3-datasource:1.4.1")
     implementation("androidx.media3:media3-database:1.4.1")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.3")
