@@ -1,0 +1,23 @@
+name: Keystore Uret
+on:
+  workflow_dispatch:
+
+jobs:
+  ks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Keystore uret
+        run: |
+          P=$(openssl rand -hex 12)
+          keytool -genkeypair -keystore ks.jks -alias mp3 -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass "$P" -keypass "$P" -dname "CN=Mp3, O=GanyanSosyal, C=TR"
+          {
+            echo "KS_ALIAS:"; echo "mp3"; echo
+            echo "KS_PASS:"; echo "$P"; echo
+            echo "KS_BASE64:"; base64 -w0 ks.jks; echo
+          } > secretlar.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: secretlar
+          path: secretlar.txt
+          retention-days: 1
