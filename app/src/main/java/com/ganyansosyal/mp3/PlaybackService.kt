@@ -29,7 +29,6 @@ class PlaybackService : MediaSessionService() {
                 .build()
         }
         val oynatici = ExoPlayer.Builder(this, calici)
-            .setMediaSourceFactory(AkisOnbellek.kaynakFabrikasi(this))
             .setAudioAttributes(AudioAttributes.DEFAULT, true)
             .setHandleAudioBecomingNoisy(true)
             .build()

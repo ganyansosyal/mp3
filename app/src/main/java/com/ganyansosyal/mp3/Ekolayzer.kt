@@ -87,6 +87,8 @@ object Ekolayzer {
 
     /** Eski sistem efekti çağrıları için boş bırakıldı; artık oturuma bağlanmaya gerek yok. */
     fun bagla(oturumId: Int) {}
+    fun baglaVideo(oturumId: Int) {}
+    fun birakVideo() {}
     fun birak() {}
 
     private fun guncelle() {

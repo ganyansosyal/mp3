@@ -157,8 +157,9 @@ fun EkolayzerEkrani(ustRenk: () -> Color, kapat: () -> Unit) {
         var teshis by remember { mutableStateOf("") }
         LaunchedEffect(Unit) {
             while (true) {
-                teshis = "İşlemci: ${Ekolayzer.formatBilgi} · blok: ${Ekolayzer.islenenBlok} · " +
-                    "açık: ${Ekolayzer.etkin} · kazanç: ${Ekolayzer.kazancDb.joinToString(\",\") { it.toInt().toString() }}"
+                val kazanc = Ekolayzer.kazancDb.map { it.toInt() }.joinToString(",")
+                teshis = "İşlemci: " + Ekolayzer.formatBilgi + " · blok: " + Ekolayzer.islenenBlok +
+                    " · açık: " + Ekolayzer.etkin + " · kazanç: " + kazanc
                 kotlinx.coroutines.delay(500)
             }
         }
