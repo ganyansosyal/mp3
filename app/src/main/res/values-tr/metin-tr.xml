@@ -84,4 +84,6 @@
     <string name="ad_degistir">Şarkı adını değiştir</string>
     <string name="sarki_adi">Şarkı adı</string>
     <string name="menu_ad_degistir">Adı değiştir</string>
+    <string name="kapak_ayarla">Kapağı ayarla</string>
+    <string name="kapak_ipucu">Görünecek alanı sürükleyip yakınlaştırarak seç</string>
 </resources>
