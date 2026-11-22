@@ -911,36 +911,14 @@ fun ListeSecDialog(model: Mp3Model, s: Sarki, kapat: () -> Unit) {
 
 // ---------- Mini oynatıcı ----------
 
-/** Çalan şarkının kapağı plak gibi döner; duraklayınca durur. Dönüş GPU katmanında, yeniden çizim yok. */
+/** Çalan şarkının kapağı: yeşil halkalı, sabit (dönmez). */
 @Composable
 fun PlakKapak(albumId: Long, caliyor: Boolean) {
-    val aci = remember { Animatable(0f) }
-    LaunchedEffect(caliyor) {
-        // Tek uzun animasyon: tur sonunda durup yeniden başlama (atlama/kasma) yok.
-        if (caliyor) {
-            val tur = 2000
-            aci.snapTo(aci.value % 360f)
-            aci.animateTo(aci.value + 360f * tur, tween(4000 * tur, easing = LinearEasing))
-        }
-    }
     Box(
         Modifier.size(56.dp).border(2.dp, Vurgu, CircleShape).padding(4.dp),
         contentAlignment = Alignment.Center
     ) {
-        Box(Modifier.fillMaxSize().graphicsLayer { rotationZ = aci.value % 360f }) {
-            Kapak(albumId, Modifier.fillMaxSize(), 50.dp)
-            Canvas(Modifier.fillMaxSize()) {
-                val merkez = center
-                val yaricap = size.minDimension / 2f
-                var r = 8.dp.toPx()
-                while (r < yaricap) {
-                    drawCircle(Color.Black.copy(alpha = 0.18f), r, merkez, style = Stroke(1.dp.toPx()))
-                    r += 4.dp.toPx()
-                }
-                drawCircle(Color.Black, 5.dp.toPx(), merkez)
-                drawCircle(Color.White.copy(alpha = 0.35f), 5.dp.toPx(), merkez, style = Stroke(1.5.dp.toPx()))
-            }
-        }
+        Kapak(albumId, Modifier.fillMaxSize(), 50.dp)
     }
 }
 
