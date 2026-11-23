@@ -154,17 +154,6 @@ fun EkolayzerEkrani(ustRenk: () -> Color, kapat: () -> Unit) {
                 }
             }
         }
-        var teshis by remember { mutableStateOf("") }
-        LaunchedEffect(Unit) {
-            while (true) {
-                val kazanc = Ekolayzer.kazancDb.map { it.toInt() }.joinToString(",")
-                teshis = "İşlemci: " + Ekolayzer.formatBilgi + " · blok: " + Ekolayzer.islenenBlok +
-                    " · açık: " + Ekolayzer.etkin + " · kazanç: " + kazanc
-                kotlinx.coroutines.delay(500)
-            }
-        }
-        Spacer(Modifier.height(24.dp))
-        Text(teshis, color = Soluk, fontSize = 11.sp)
     }
     if (sheet) OnAyarSheet(ustRenk()) { sheet = false }
 }

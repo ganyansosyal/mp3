@@ -15,30 +15,30 @@ object Ekolayzer {
     val populer = listOf(
         OnAyar("duz", R.string.eko_duz, listOf(0f, 0f, 0f, 0f, 0f)),
         OnAyar("normal", R.string.eko_normal, listOf(0.2f, 0.1f, 0f, 0.1f, 0.2f)),
-        OnAyar("vokal", R.string.eko_vokal, listOf(-0.3f, 0f, 0.4f, 0.3f, 0f)),
-        OnAyar("bas_tiz", R.string.eko_bas_tiz, listOf(0.6f, 0.3f, -0.2f, 0.3f, 0.6f)),
-        OnAyar("parlak", R.string.eko_parlak, listOf(-0.3f, -0.1f, 0.1f, 0.4f, 0.6f)),
-        OnAyar("bas", R.string.eko_bas, listOf(0.7f, 0.5f, 0f, 0f, 0f)),
-        OnAyar("gelenek", R.string.eko_gelenek, listOf(0.3f, 0.2f, 0.1f, 0.2f, 0.3f))
+        OnAyar("vokal", R.string.eko_vokal, listOf(-0.8f, -0.4f, 0.7f, 0.9f, -0.2f)),
+        OnAyar("bas_tiz", R.string.eko_bas_tiz, listOf(1f, 0.5f, -0.5f, 0.6f, 1f)),
+        OnAyar("parlak", R.string.eko_parlak, listOf(-0.6f, -0.4f, 0.2f, 0.9f, 1f)),
+        OnAyar("bas", R.string.eko_bas, listOf(1f, 0.9f, 0.2f, -0.3f, -0.5f)),
+        OnAyar("gelenek", R.string.eko_gelenek, listOf(0.7f, 0.5f, -0.2f, 0.2f, 0.4f))
     )
     val turler = listOf(
-        OnAyar("pop", R.string.eko_pop, listOf(-0.2f, 0.2f, 0.4f, 0.2f, -0.2f)),
-        OnAyar("kaya", R.string.eko_kaya, listOf(0.5f, 0.3f, -0.2f, 0.3f, 0.5f)),
-        OnAyar("hiphop", R.string.eko_hiphop, listOf(0.5f, 0.3f, 0f, 0.1f, 0.3f)),
-        OnAyar("dans", R.string.eko_dans, listOf(0.6f, 0.3f, 0f, 0.2f, 0.4f)),
-        OnAyar("caz", R.string.eko_caz, listOf(0.3f, 0.1f, -0.2f, 0.2f, 0.4f)),
-        OnAyar("elektronik", R.string.eko_elektronik, listOf(0.5f, 0.3f, -0.1f, 0.3f, 0.5f)),
-        OnAyar("agirmetal", R.string.eko_agirmetal, listOf(0.4f, 0.1f, 0.3f, 0.2f, -0.1f)),
-        OnAyar("halk", R.string.eko_halk, listOf(0.2f, 0f, 0.2f, 0.3f, 0.1f)),
-        OnAyar("klasik", R.string.eko_klasik, listOf(0.4f, 0.2f, -0.1f, 0.3f, 0.4f)),
-        OnAyar("gospel", R.string.eko_gospel, listOf(0.2f, 0.1f, 0.4f, 0.4f, 0.2f)),
-        OnAyar("latin", R.string.eko_latin, listOf(0.3f, 0.1f, 0.2f, 0.4f, 0.3f)),
-        OnAyar("maviler", R.string.eko_maviler, listOf(0.2f, 0.3f, 0.1f, 0.2f, 0.1f))
+        OnAyar("pop", R.string.eko_pop, listOf(-0.5f, 0.4f, 0.9f, 0.6f, -0.3f)),
+        OnAyar("kaya", R.string.eko_kaya, listOf(0.8f, 0.4f, -0.7f, 0.7f, 0.8f)),
+        OnAyar("hiphop", R.string.eko_hiphop, listOf(1f, 0.7f, -0.2f, -0.5f, 0.1f)),
+        OnAyar("dans", R.string.eko_dans, listOf(0.7f, -0.3f, -0.6f, 0.5f, 0.9f)),
+        OnAyar("caz", R.string.eko_caz, listOf(0.2f, 0.8f, 0.3f, -0.5f, 0.5f)),
+        OnAyar("elektronik", R.string.eko_elektronik, listOf(1f, -0.2f, -0.8f, 0.3f, 1f)),
+        OnAyar("agirmetal", R.string.eko_agirmetal, listOf(0.6f, -0.3f, -1f, 0.8f, 0.6f)),
+        OnAyar("halk", R.string.eko_halk, listOf(-0.6f, 0.5f, 0.9f, 0.7f, 0.0f)),
+        OnAyar("klasik", R.string.eko_klasik, listOf(0.3f, 0.0f, -0.3f, 0.4f, 0.8f)),
+        OnAyar("gospel", R.string.eko_gospel, listOf(0.0f, 0.5f, 1f, 0.7f, 0.3f)),
+        OnAyar("latin", R.string.eko_latin, listOf(0.6f, -0.1f, 0.4f, 0.9f, 0.7f)),
+        OnAyar("maviler", R.string.eko_maviler, listOf(0.4f, 0.9f, 0.5f, -0.4f, -0.7f))
     )
     val ton = listOf(
-        OnAyar("canli", R.string.eko_canli, listOf(-0.2f, 0.1f, 0.3f, 0.4f, 0.3f)),
-        OnAyar("yumusak", R.string.eko_yumusak, listOf(0.2f, 0.1f, 0f, -0.2f, -0.4f)),
-        OnAyar("podcast", R.string.eko_podcast, listOf(-0.4f, -0.1f, 0.4f, 0.3f, -0.2f))
+        OnAyar("canli", R.string.eko_canli, listOf(-0.2f, 0.2f, 0.5f, 0.9f, 0.8f)),
+        OnAyar("yumusak", R.string.eko_yumusak, listOf(0.6f, 0.4f, 0f, -0.7f, -1f)),
+        OnAyar("podcast", R.string.eko_podcast, listOf(-1f, -0.4f, 0.7f, 0.7f, -0.5f))
     )
     val hepsi = populer + turler + ton
 
