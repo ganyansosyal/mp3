@@ -7,6 +7,8 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.MediaStore
 import android.util.LruCache
+import java.io.File
+import java.io.FileOutputStream
 
 data class Sarki(
     val id: Long,
@@ -158,6 +160,26 @@ object KapakOnbellek {
         return null
     }
 
+    // Kalıcı disk önbelleği: uygulama yeniden açılınca kapaklar küçük dosyadan anında okunur
+    private const val DISK_OMRU = 30L * 24 * 60 * 60 * 1000
+
+    private fun diskYolu(context: Context, albumId: Long) =
+        File(File(context.cacheDir, "kapak"), "$albumId.jpg")
+
+    private fun diskten(context: Context, albumId: Long): Bitmap? {
+        val f = diskYolu(context, albumId)
+        if (!f.exists() || System.currentTimeMillis() - f.lastModified() > DISK_OMRU) return null
+        return try { BitmapFactory.decodeFile(f.path) } catch (e: Exception) { null }
+    }
+
+    private fun diskeYaz(context: Context, albumId: Long, b: Bitmap) {
+        try {
+            val f = diskYolu(context, albumId)
+            f.parentFile?.mkdirs()
+            FileOutputStream(f).use { b.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        } catch (e: Exception) { }
+    }
+
     /** Kilit sadece önbellek erişiminde tutulur; disk okuma/çözme kilidin DIŞINDA yapılır. */
     fun al(context: Context, albumId: Long): Bitmap? {
         synchronized(kilit) {
@@ -172,7 +194,11 @@ object KapakOnbellek {
         }
         var bitmap: Bitmap? = null
         try {
-            bitmap = medyadanOku(context, albumId)
+            bitmap = diskten(context, albumId)
+            if (bitmap == null) {
+                bitmap = medyadanOku(context, albumId)
+                if (bitmap != null) diskeYaz(context, albumId, bitmap)
+            }
         } catch (e: Exception) {
             bitmap = null
         }

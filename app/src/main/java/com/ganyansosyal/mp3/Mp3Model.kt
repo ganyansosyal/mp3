@@ -71,6 +71,11 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
 
     private var kontrol: MediaController? = null
     private val prefs = app.getSharedPreferences("listeler", Context.MODE_PRIVATE)
+    // Çalma durumu (kuyruk/sıra/konum) AYRI ve küçük dosyada: "listeler" dosyasında tüm kütüphane
+    // önbelleği var, her kayıtta o dosyanın tamamı yeniden yazılıyordu
+    private val durumPrefs = app.getSharedPreferences("durum", Context.MODE_PRIVATE)
+    // Eski sürümden gelen kayıt varsa ilk açılışta oradan okunur
+    private fun durumKaynagi() = if (durumPrefs.contains("son_kuyruk")) durumPrefs else prefs
 
     private val dinleyici = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
@@ -90,8 +95,22 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
         SesGuclendirici.ayarla(guclendirme)
         Ekolayzer.yukle(app)
         onbellekten()
+        sonCalaniGeriKoy()
         listeleriYukle()
         baglan()
+    }
+
+    // Açılışta son çalan şarkı hemen gösterilir: alttaki mini oynatıcı sonradan çıkıp listeyi kaydırmaz,
+    // arka plan rengi de sonradan değişmez
+    private fun sonCalaniGeriKoy() {
+        val kay = durumKaynagi()
+        val idler = kay.getString("son_kuyruk", null)
+            ?.split(",")?.mapNotNull { it.toLongOrNull() } ?: return
+        val id = idler.getOrNull(kay.getInt("son_sira", 0)) ?: return
+        val s = harita[id] ?: return
+        calanId = id
+        sure = s.sure
+        konum = kay.getLong("son_konum", 0L)
     }
 
     private fun baglan() {
@@ -109,11 +128,14 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
 
     private fun durumuGuncelle(p: Player) {
         caliyor = p.isPlaying
-        calanId = p.currentMediaItem?.mediaId?.toLongOrNull() ?: -1L
-        sure = if (p.duration > 0) p.duration else 0L
+        // Kuyruk geri yüklenene kadar boş oynatıcı, açılışta gösterilen son şarkıyı silmesin
+        if (p.currentMediaItem != null || geriYuklendi) {
+            calanId = p.currentMediaItem?.mediaId?.toLongOrNull() ?: -1L
+            sure = if (p.duration > 0) p.duration else 0L
+            konum = p.currentPosition
+        }
         karistir = p.shuffleModeEnabled
         tekrar = p.repeatMode
-        konum = p.currentPosition
         hiz = p.playbackParameters.speed
     }
 
@@ -125,18 +147,21 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
         val simdi = System.currentTimeMillis()
         if (simdi - sonKayit > 5000) {
             sonKayit = simdi
-            durumKaydet()
+            durumKaydet(kuyrukDahil = false)
         }
     }
 
     fun tara() {
         viewModelScope.launch {
             val sonuc = withContext(Dispatchers.IO) { sarkilariTara(getApplication()) }
-            sarkilar = sonuc
-            harita = sonuc.associateBy { it.id }
+            // Liste önbellektekiyle aynıysa dokunma: ekran yeniden çizilmez, kapaklar yeniden yüklenmez
+            if (sonuc != sarkilar) {
+                sarkilar = sonuc
+                harita = sonuc.associateBy { it.id }
+                onbellegeYaz(sonuc)
+                kapaklariIsit(sonuc)
+            }
             yukleniyor = false
-            onbellegeYaz(sonuc)
-            kapaklariIsit(sonuc)
             geriYukle()
         }
     }
@@ -205,13 +230,18 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
     private var sonKayit = 0L
     private var geriYuklendi = false
 
-    private fun durumKaydet() {
+    private fun durumKaydet(kuyrukDahil: Boolean = true) {
         val k = kontrol ?: return
         if (!geriYuklendi || k.mediaItemCount == 0) return
-        val idler = (0 until k.mediaItemCount).joinToString(",") { k.getMediaItemAt(it).mediaId }
-        prefs.edit()
-            .putString("son_kuyruk", idler)
-            .putInt("son_sira", k.currentMediaItemIndex)
+        val e = durumPrefs.edit()
+        if (kuyrukDahil) {
+            // Kuyruk sadece değiştiğinde yazılır; konum güncellemelerinde yalnızca sıra ve konum
+            e.putString("son_kuyruk", (0 until k.mediaItemCount).joinToString(",") { k.getMediaItemAt(it).mediaId })
+        } else if (!durumPrefs.contains("son_kuyruk")) {
+            // Eski sürümden geçişte kuyruk henüz yeni dosyada yoksa bir kez yaz
+            e.putString("son_kuyruk", (0 until k.mediaItemCount).joinToString(",") { k.getMediaItemAt(it).mediaId })
+        }
+        e.putInt("son_sira", k.currentMediaItemIndex)
             .putLong("son_konum", k.currentPosition)
             .apply()
     }
@@ -221,14 +251,15 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
         if (geriYuklendi || harita.isEmpty()) return
         geriYuklendi = true
         if (k.mediaItemCount > 0) return
-        val idler = prefs.getString("son_kuyruk", null)
+        val kay = durumKaynagi()
+        val idler = kay.getString("son_kuyruk", null)
             ?.split(",")?.mapNotNull { it.toLongOrNull() } ?: return
         val liste = idler.mapNotNull { harita[it] }
         if (liste.isEmpty()) return
-        val sira = prefs.getInt("son_sira", 0)
+        val sira = kay.getInt("son_sira", 0)
         val hedefId = idler.getOrNull(sira)
         val yeniSira = liste.indexOfFirst { it.id == hedefId }.coerceAtLeast(0)
-        k.setMediaItems(liste.map { ogeYap(it) }, yeniSira, prefs.getLong("son_konum", 0L))
+        k.setMediaItems(liste.map { ogeYap(it) }, yeniSira, kay.getLong("son_konum", 0L))
         k.prepare()
     }
 
