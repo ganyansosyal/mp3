@@ -213,6 +213,15 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
         k.play()
     }
 
+    /** Özel kapak eklenince/silinince sıradaki öğenin kapak adresini yeniler (bildirim ve kilit ekranı güncellenir). */
+    fun kapakGuncelle(sarkiId: Long) {
+        val k = kontrol ?: return
+        val s = harita[sarkiId] ?: return
+        for (i in 0 until k.mediaItemCount) {
+            if (k.getMediaItemAt(i).mediaId == sarkiId.toString()) k.replaceMediaItem(i, ogeYap(s))
+        }
+    }
+
     private fun ogeYap(s: Sarki): MediaItem =
         MediaItem.Builder()
             .setMediaId(s.id.toString())
@@ -221,7 +230,9 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
                 MediaMetadata.Builder()
                     .setTitle(s.baslik)
                     .setArtist(s.sanatci)
-                    .setArtworkUri(albumUri(s.albumId))
+                    .setArtworkUri(
+                        if (OzelKapak.varMi(s.id)) OzelKapak.adres(getApplication<Application>(), s.id) else albumUri(s.albumId)
+                    )
                     .build()
             )
             .build()

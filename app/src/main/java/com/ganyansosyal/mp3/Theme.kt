@@ -53,6 +53,12 @@ object TonOnbellek {
     private val harita = HashMap<Long, Color>()
     @Synchronized fun al(id: Long): Color? = harita[id]
     @Synchronized fun koy(id: Long, c: Color) { harita[id] = c }
+
+    // Kullanıcının şarkıya eklediği özel kapaklar: şarkı numarasıyla ayrı tutulur (albüm numarasıyla karışmaz)
+    private val ozel = HashMap<Long, Color>()
+    @Synchronized fun alOzel(sarkiId: Long): Color? = ozel[sarkiId]
+    @Synchronized fun koyOzel(sarkiId: Long, c: Color) { ozel[sarkiId] = c }
+    @Synchronized fun silOzel(sarkiId: Long) { ozel.remove(sarkiId) }
 }
 
 // Arka plan "Yuvarlaklar" deseni şiddeti (0..1). Demoda seçilen: %30.

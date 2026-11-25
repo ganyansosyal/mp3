@@ -24,14 +24,21 @@ object OzelKapak {
 
     fun varMi(id: Long): Boolean = id in idler
 
+    /** Bildirim / kilit ekranı için kapak adresi. Sonundaki damga, kapak değişince bildirimin yenilenmesini sağlar. */
+    fun adres(ctx: Context, id: Long): Uri {
+        val damga = File(File(ctx.filesDir, "ozel_kapak"), "$id.jpg").lastModified()
+        return Uri.parse("ozelkapak://sarki/$id/$damga")
+    }
+
     /** Açılışta bir kez: klasördeki dosya adlarından kapaklı şarkıları öğrenir. */
     fun yukle(ctx: Context) {
         val k = File(ctx.filesDir, "ozel_kapak")
         idler = k.listFiles()?.mapNotNull { it.nameWithoutExtension.toLongOrNull() }?.toSet() ?: emptySet()
     }
 
-    fun ekle(id: Long) { idler = idler + id; surum++ }
-    fun kaldir(id: Long) { idler = idler - id; surum++ }
+    // Kapak değişince eski ton önbelleği de silinir; yoksa renk eski kapağa göre kalır
+    fun ekle(id: Long) { TonOnbellek.silOzel(id); idler = idler + id; surum++ }
+    fun kaldir(id: Long) { TonOnbellek.silOzel(id); idler = idler - id; surum++ }
 
     // Liste için küçük kopya (256 px): onlarca satırda bellek şişmesin
     private val kucukBellek = object : LruCache<Long, Bitmap>((Runtime.getRuntime().maxMemory() / 32).toInt()) {

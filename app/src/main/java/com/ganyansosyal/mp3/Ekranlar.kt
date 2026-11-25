@@ -128,7 +128,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     val kayitliTon = remember { SonTon.yukle(baglam); SonTon.renk }
     // TEK renk kaynağı: ham hedef ton burada bir kez alınır, tek animasyonla yumuşatılır ve
     // LocalTon ile tüm ekranlara (arka plan, kartlar, mini/tam oynatıcı, menü, diyalog) dağıtılır.
-    val hedefTon = model.calan?.let { hamTon(it.albumId) } ?: kayitliTon ?: UstRenk
+    val hedefTon = model.calan?.let { hamTon(it.albumId, it.id) } ?: kayitliTon ?: UstRenk
     val tonDurum = animateColorAsState(hedefTon, tween(700, easing = FastOutSlowInEasing), label = "ustRenk")
     val ustRenk by tonDurum
     val tonGetir: () -> Color = remember(tonDurum) { { tonDurum.value } }
@@ -435,17 +435,32 @@ private fun tonHesapla(b: Bitmap): Color {
 }
 
 /**
- * Kapağın HAM (animasyonsuz) tonu. Albüm başına bir kez hesaplanır ve önbelleğe alınır.
+ * Kapağın HAM (animasyonsuz) tonu. Albüm başına (özel kapak varsa şarkı başına) bir kez hesaplanır ve önbelleğe alınır.
  * Animasyon yalnızca Ana'da, tek yerde yapılır (LocalTon). Önbellekteyse ilk karede doğru renk gelir.
+ * Şarkıda kullanıcının eklediği özel kapak varsa ton ondan alınır, albüm kapağına bakılmaz.
  */
 @Composable
-fun hamTon(albumId: Long): Color {
+fun hamTon(albumId: Long, sarkiId: Long = -1L): Color {
     val context = LocalContext.current
-    val ilk = remember(albumId) {
-        TonOnbellek.al(albumId) ?: KapakOnbellek.hazir(albumId)?.let { tonHesapla(it) } ?: SonTon.renk ?: VarsayilanTon
+    val ozelMi = sarkiId >= 0 && OzelKapak.varMi(sarkiId)
+    val surum = OzelKapak.surum
+    val onbellek = { if (ozelMi) TonOnbellek.alOzel(sarkiId) else TonOnbellek.al(albumId) }
+    val ilk = remember(albumId, sarkiId, ozelMi, surum) {
+        onbellek() ?: (if (ozelMi) OzelKapak.hazir(sarkiId) else KapakOnbellek.hazir(albumId))?.let { tonHesapla(it) } ?: SonTon.renk ?: VarsayilanTon
     }
-    val ton by produceState(ilk, albumId) {
-        TonOnbellek.al(albumId)?.let { value = it; SonTon.kaydet(context, it); return@produceState }
+    val ton by produceState(ilk, albumId, sarkiId, ozelMi, surum) {
+        onbellek()?.let { value = it; SonTon.kaydet(context, it); return@produceState }
+        if (ozelMi) {
+            val bm = withContext(Dispatchers.IO) { OzelKapak.oku(context, sarkiId) }
+            if (bm != null) {
+                val t = withContext(Dispatchers.IO) { tonHesapla(bm) }
+                TonOnbellek.koyOzel(sarkiId, t)
+                value = t
+                SonTon.kaydet(context, t)
+                return@produceState
+            }
+            // Dosya okunamadıysa albüm kapağına düş
+        }
         // Kapak başka iş parçacığında çözülüyorsa al() null döner; kısa süre bekleyip tekrar dene.
         var b = withContext(Dispatchers.IO) { KapakOnbellek.al(context, albumId) }
         var deneme = 0
@@ -460,7 +475,7 @@ fun hamTon(albumId: Long): Color {
         value = t
         SonTon.kaydet(context, t)
     }
-    return TonOnbellek.al(albumId) ?: ton
+    return onbellek() ?: ton
 }
 
 @Composable
@@ -1173,7 +1188,7 @@ fun TamOynatici(model: Mp3Model, ekoAc: () -> Unit, kapat: () -> Unit) {
                         kirpResim = null
                         kapakKapsam.launch {
                             val tamam = withContext(Dispatchers.IO) { OzelKapak.bitmapKaydet(kapakBaglam, s.id, kare) }
-                            if (tamam) OzelKapak.ekle(s.id)
+                            if (tamam) { OzelKapak.ekle(s.id); model.kapakGuncelle(s.id) }
                         }
                     }
                 )

@@ -27,6 +27,12 @@ class KapakYukleyici(private val context: Context) : BitmapLoader {
         }
 
     override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> {
+        if (uri.scheme == "ozelkapak") {
+            val sarkiId = uri.pathSegments.firstOrNull()?.toLongOrNull()
+            return yurutucu.submit<Bitmap> {
+                (sarkiId?.let { OzelKapak.oku(context, it) }) ?: throw IllegalStateException("özel kapak yok")
+            }
+        }
         val yol = uri.toString()
         if (!yol.contains("/audio/albumart/")) return varsayilan.loadBitmap(uri)
         val albumId = uri.lastPathSegment?.toLongOrNull()
