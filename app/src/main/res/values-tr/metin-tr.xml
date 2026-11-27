@@ -143,4 +143,19 @@
     <string name="wifi_web_cok_deneme">Çok fazla deneme, 1 dakika bekle</string>
     <string name="wifi_web_format">Desteklenmeyen biçim</string>
     <string name="wifi_web_buyuk">Dosya çok büyük veya yer yok</string>
+
+    <string name="sv_menu">Audio Spectrum Video Oluştur</string>
+    <string name="sv_baslik">Audio Spectrum Video</string>
+    <string name="sv_sarki">Şarkı (MP3)</string>
+    <string name="sv_sec">Şarkı seç</string>
+    <string name="sv_arka">Arka plan (video / görsel)</string>
+    <string name="sv_sec_arka">Video veya görsel seç</string>
+    <string name="sv_kalite">Çıktı kalitesi</string>
+    <string name="sv_olustur">Videoyu Oluştur ve Kaydet</string>
+    <string name="sv_eksik">Önce şarkı ve arka plan seç</string>
+    <string name="sv_analiz">Müzik analiz ediliyor…</string>
+    <string name="sv_isleniyor">Video oluşturuluyor…</string>
+    <string name="sv_bekle">İşlem sürerken bu ekrandan çıkma, ekran açık kalır.</string>
+    <string name="sv_hata">Video oluşturulamadı. Başka bir dosya veya 720p dene.</string>
+    <string name="sv_kaydedildi">Video galeriye kaydedildi</string>
 </resources>
