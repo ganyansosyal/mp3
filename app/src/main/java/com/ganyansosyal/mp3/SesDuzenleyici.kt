@@ -13,7 +13,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -103,9 +102,9 @@ private val BalonAlani = 30.dp
 fun SesDuzenleyiciSayfasi(model: Mp3Model, s: Sarki, kapat: () -> Unit) {
     val ctx = LocalContext.current
     val toplam = s.sure.coerceAtLeast(2000L).toFloat()
-    // Varsayılan seçim: 30 sn (zil sesi için ideal)
+    // Varsayılan seçim: tüm şarkı; süreyi kullanıcı tutamaçlarla belirler
     var bas by remember { mutableFloatStateOf(0f) }
-    var bit by remember { mutableFloatStateOf(min(toplam, 30000f)) }
+    var bit by remember { mutableFloatStateOf(toplam) }
     var oynuyor by remember { mutableStateOf(false) }
     var konum by remember { mutableLongStateOf(0L) }
     var secimAcik by remember { mutableStateOf(false) }
@@ -160,20 +159,6 @@ fun SesDuzenleyiciSayfasi(model: Mp3Model, s: Sarki, kapat: () -> Unit) {
     fun bitAyarla(ms: Float) {
         bit = ms.coerceIn(bas + EN_AZ_MS, toplam)
         git((bit - 2000f).coerceAtLeast(bas).toLong())
-    }
-
-    // null = tüm şarkı
-    fun sureSec(ms: Float?) {
-        if (ms == null) {
-            bas = 0f
-            bit = toplam
-        } else {
-            val d = min(ms, toplam)
-            val b = if (bas + d > toplam) toplam - d else bas
-            bas = b
-            bit = b + d
-        }
-        git(bas.toLong())
     }
 
     fun oynatDuraklat() {
@@ -276,22 +261,6 @@ fun SesDuzenleyiciSayfasi(model: Mp3Model, s: Sarki, kapat: () -> Unit) {
                 }
                 Spacer(Modifier.height(14.dp))
 
-                // Hızlı süre hapları
-                val haplar = listOf<Pair<Float?, Int>>(
-                    15000f to R.string.sd_15,
-                    30000f to R.string.sd_30,
-                    45000f to R.string.sd_45,
-                    null to R.string.sd_tumu
-                ).filter { (ms, _) -> ms == null || ms < toplam - 500f }
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    haplar.forEach { (ms, etiket) ->
-                        val secili = if (ms == null) bas <= 0f && bit >= toplam - 60f else abs((bit - bas) - ms) < 60f
-                        SureHapi(stringResource(etiket), secili) { sureSec(ms) }
-                    }
-                }
                 Spacer(Modifier.height(20.dp))
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -479,28 +448,6 @@ private fun DalgaAlani(
                 drawCircle(yazi, 4.dp.toPx(), Offset(x, ust))
             }
         }
-    }
-}
-
-@Composable
-private fun SureHapi(yazi: String, secili: Boolean, tikla: () -> Unit) {
-    val renk = MaterialTheme.colorScheme.onSurface
-    Box(
-        Modifier
-            .height(40.dp)
-            .clip(RoundedCornerShape(50))
-            .background(if (secili) MaterialTheme.colorScheme.primary else renk.copy(alpha = 0.12f))
-            .clickable(onClick = tikla)
-            .padding(horizontal = 16.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            yazi,
-            color = if (secili) MaterialTheme.colorScheme.onPrimary else renk,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1
-        )
     }
 }
 
