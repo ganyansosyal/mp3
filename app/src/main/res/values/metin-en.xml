@@ -113,4 +113,34 @@
     <string name="birlestir_ad">Mix - %1$s (+%2$d)</string>
     <string name="birlestir_hazir">Mix saved: %1$s</string>
     <string name="birlestir_hata">Could not merge the songs</string>
+
+    <string name="wifi_baslik">Wi-Fi Music Transfer</string>
+    <string name="wifi_alt">Upload wirelessly from your computer</string>
+    <string name="wifi_sunucu">Server</string>
+    <string name="wifi_acik">On</string>
+    <string name="wifi_kapali">Off</string>
+    <string name="wifi_baslatiliyor">Starting…</string>
+    <string name="wifi_kapali_metin">Turn the switch on to start</string>
+    <string name="wifi_hata_baglanti">You are not connected to a Wi-Fi network</string>
+    <string name="wifi_hata_port">Could not start the server (port in use)</string>
+    <string name="wifi_durdur">Stop</string>
+    <string name="wifi_kod">Access code</string>
+    <string name="wifi_kopyala">Copy</string>
+    <string name="wifi_kopyalandi">Address copied</string>
+    <string name="wifi_bilgi">Open this address on your computer and drag &amp; drop music to upload</string>
+    <string name="wifi_ayni_ag">Phone and computer must be on the same Wi-Fi network.</string>
+    <string name="wifi_gelen">%1$d files received</string>
+    <string name="wifi_son">Last: %1$s</string>
+    <string name="wifi_web_kod">Enter the access code shown on your phone</string>
+    <string name="wifi_web_giris">Sign in</string>
+    <string name="wifi_web_birak">Drag and drop music files here</string>
+    <string name="wifi_web_sec">Choose files</string>
+    <string name="wifi_web_bekliyor">Waiting</string>
+    <string name="wifi_web_yukleniyor">Uploading…</string>
+    <string name="wifi_web_tamam">Done ✓</string>
+    <string name="wifi_web_hata">Error</string>
+    <string name="wifi_web_kod_yanlis">Wrong code</string>
+    <string name="wifi_web_cok_deneme">Too many attempts, wait 1 minute</string>
+    <string name="wifi_web_format">Unsupported format</string>
+    <string name="wifi_web_buyuk">File too large or no space</string>
 </resources>
