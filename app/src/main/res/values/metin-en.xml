@@ -160,4 +160,27 @@
     <string name="sv_kaydedildi">Video saved to gallery</string>
     <string name="sv_sarki_sec">Choose a song</string>
     <string name="sv_dosyadan">Choose from files</string>
+    <string name="sv_kaydet">Save</string>
+    <string name="sv_analiz_suruyor">Music is still being analyzed, please wait</string>
+    <string name="sv_analiz_yuzde">Analyzing %1$d%%</string>
+    <string name="sv_uzun">Only the first 10 minutes of the music are used</string>
+    <string name="sv_arka_yok">None (plain color)</string>
+    <string name="sv_arka_kaldir">Remove background</string>
+    <string name="sv_onizleme_not">Preview shows the first frame of the video; the saved video plays normally.</string>
+    <string name="sv_tab_sarki">Song</string>
+    <string name="sv_tab_arka">Background</string>
+    <string name="sv_tab_spektrum">Spectrum</string>
+    <string name="sv_tab_kalite">Quality</string>
+    <string name="sv_sablon">Templates</string>
+    <string name="sv_sablon_klasik">Classic Bars</string>
+    <string name="sv_sablon_alt">Bars that move with the music</string>
+    <string name="sv_ekle">Add</string>
+    <string name="sv_eklendi">Added</string>
+    <string name="sv_renk">Color</string>
+    <string name="sv_boyut">Size</string>
+    <string name="sv_konum">Position</string>
+    <string name="sv_cubuk">Bar count</string>
+    <string name="sv_kalinlik">Bar thickness</string>
+    <string name="sv_yansima">Reflection</string>
+    <string name="sv_kaldir">Remove spectrum</string>
 </resources>
