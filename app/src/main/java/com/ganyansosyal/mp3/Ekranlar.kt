@@ -818,7 +818,7 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
             }
         }
     }
-    spektrumSarki?.let { x -> SpektrumVideoDialogu(model.sarkilar, x, { model.videoTara() }) { spektrumSarki = null } }
+    spektrumSarki?.let { x -> SpektrumStudyosu(model, x, { model.videoTara() }) { spektrumSarki = null } }
     adDegisecek?.let { x ->
         SarkiAdSayfasi(x.baslik, { yeni -> model.adDegistir(x.id, yeni); adDegisecek = null }) { adDegisecek = null }
     }

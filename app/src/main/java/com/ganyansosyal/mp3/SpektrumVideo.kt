@@ -5,10 +5,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.RectF
 import android.graphics.Shader
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -39,7 +37,6 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.coroutines.resume
-import kotlin.math.max
 import kotlin.math.roundToInt
 
 /** Çıkış kalitesi: kısa kenar yüksekliği ve hedef bit hızı. */
@@ -71,51 +68,36 @@ internal fun arkaBilgisi(ctx: Context, uri: Uri, video: Boolean): ArkaBilgi? = r
 }.getOrNull()
 
 /**
- * Her video karesinin üstüne müziğin o anki spektrumunu çizen katman.
- * Çizim kare zamanına ([Spektrum.oku]) bağlıdır; bu yüzden video hızından bağımsız ve müzikle senkron kalır.
- * Renk uygulamanın temasından [renk] olarak gelir.
+ * Her video karesinin üstüne müziğin o anki spektrumunu çizen katman. Çizimi [SpektrumCizici] yapar
+ * (önizlemeyle aynı kod), bu yüzden video hızından bağımsız ve müzikle senkron kalır.
  */
 @UnstableApi
 internal class SpektrumKatmani(
     private val spektrum: Spektrum,
     private val en: Int,
     private val boy: Int,
+    private val ayar: SpektrumAyar,
     private val renk: Int
 ) : BitmapOverlay() {
-    private val boya = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val kutu = RectF()
-    private val perde = Paint().apply {
-        shader = LinearGradient(0f, boy * 0.55f, 0f, boy.toFloat(), Color.TRANSPARENT, Color.argb(150, 0, 0, 0), Shader.TileMode.CLAMP)
-    }
+    private val cizici = SpektrumCizici()
 
     override fun getBitmap(presentationTimeUs: Long): Bitmap {
         // GL katmanı aynı Bitmap nesnesini tekrar yüklemez; bu yüzden her karede yeni nesne üretilir
         val bmp = Bitmap.createBitmap(en, boy, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        c.drawRect(0f, boy * 0.55f, en.toFloat(), boy.toFloat(), perde)
-
-        val n = spektrum.bant
-        val kenar = en * 0.07f
-        val yuva = (en - 2 * kenar) / n
-        val cubuk = yuva * 0.62f
-        val taban = boy * 0.88f
-        val enYuksek = boy * 0.30f
-        val minYuk = cubuk
-        boya.color = renk
-        for (i in 0 until n) {
-            val v = spektrum.oku(presentationTimeUs, i)
-            val yuk = max(minYuk, v * enYuksek)
-            val x = kenar + i * yuva + (yuva - cubuk) / 2f
-            boya.alpha = 240
-            kutu.set(x, taban - yuk, x + cubuk, taban)
-            c.drawRoundRect(kutu, cubuk / 2f, cubuk / 2f, boya)
-            // Su yansıması
-            boya.alpha = 70
-            kutu.set(x, taban + cubuk * 0.6f, x + cubuk, taban + cubuk * 0.6f + yuk * 0.3f)
-            c.drawRoundRect(kutu, cubuk / 2f, cubuk / 2f, boya)
-        }
+        cizici.ciz(Canvas(bmp), en, boy, spektrum, presentationTimeUs, ayar, renk)
         return bmp
     }
+}
+
+/** Arka plan seçilmediyse tema renklerinden 1280x720 düz gradyan görsel üretir. */
+internal fun gradyanArka(ctx: Context, ust: Int, alt: Int): Pair<Uri, ArkaBilgi> {
+    val bmp = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
+    val boya = Paint().apply { shader = LinearGradient(0f, 0f, 0f, 720f, ust, alt, Shader.TileMode.CLAMP) }
+    Canvas(bmp).drawRect(0f, 0f, 1280f, 720f, boya)
+    val dosya = File(ctx.cacheDir, "spektrum_arka.png")
+    dosya.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    bmp.recycle()
+    return Uri.fromFile(dosya) to ArkaBilgi(1280, 720, false)
 }
 
 /**
@@ -131,12 +113,13 @@ internal suspend fun spektrumVideoUret(
     arkaBilgi: ArkaBilgi,
     kalite: SpektrumKalite,
     renk: Int,
+    ayar: SpektrumAyar,
     spektrum: Spektrum,
     ilerleme: (Float) -> Unit
 ): Boolean {
     val gecici = File(ctx.cacheDir, "spektrum_${System.currentTimeMillis()}.mp4")
     try {
-        val tamam = withContext(Dispatchers.Main) { isle(ctx, muzik, arka, arkaBilgi, kalite, renk, spektrum, gecici, ilerleme) }
+        val tamam = withContext(Dispatchers.Main) { isle(ctx, muzik, arka, arkaBilgi, kalite, renk, ayar, spektrum, gecici, ilerleme) }
         if (!tamam) return false
         return withContext(Dispatchers.IO) { galeriyeKaydet(ctx, gecici) }
     } finally {
@@ -147,14 +130,16 @@ internal suspend fun spektrumVideoUret(
 @UnstableApi
 private suspend fun isle(
     ctx: Context, muzik: Uri, arka: Uri, bilgi: ArkaBilgi, kalite: SpektrumKalite,
-    renk: Int, spektrum: Spektrum, hedef: File, ilerleme: (Float) -> Unit
+    renk: Int, ayar: SpektrumAyar, spektrum: Spektrum, hedef: File, ilerleme: (Float) -> Unit
 ): Boolean = suspendCancellableCoroutine { devam ->
     val sureMs = spektrum.sureUs / 1000L
     // Katman çözünürlüğü düşük tutulur (hızlı); sahneye gerilir. En-boy oranı arka planla aynı
     val kw = 720
     val kh = ((kw.toFloat() * bilgi.boy / bilgi.en) / 2f).roundToInt() * 2
-    val katman = SpektrumKatmani(spektrum, kw, kh.coerceAtLeast(2), renk)
-    val gorsel = Effects(emptyList(), listOf(Presentation.createForHeight(kalite.yukseklik), OverlayEffect(ImmutableList.of(katman))))
+    val efektler = mutableListOf<androidx.media3.common.Effect>(Presentation.createForHeight(kalite.yukseklik))
+    // Spektrum katmanı eklenmediyse video yalnızca arka plan + müzik olur
+    if (ayar.acik) efektler += OverlayEffect(ImmutableList.of(SpektrumKatmani(spektrum, kw, kh.coerceAtLeast(2), ayar, renk)))
+    val gorsel = Effects(emptyList(), efektler)
 
     val kirpma = MediaItem.ClippingConfiguration.Builder().setEndPositionMs(sureMs).build()
     val arkaSira = if (bilgi.video) {
