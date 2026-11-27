@@ -143,4 +143,19 @@
     <string name="wifi_web_cok_deneme">Too many attempts, wait 1 minute</string>
     <string name="wifi_web_format">Unsupported format</string>
     <string name="wifi_web_buyuk">File too large or no space</string>
+
+    <string name="sv_menu">Create Audio Spectrum Video</string>
+    <string name="sv_baslik">Audio Spectrum Video</string>
+    <string name="sv_sarki">Song (MP3)</string>
+    <string name="sv_sec">Choose a song</string>
+    <string name="sv_arka">Background (video / image)</string>
+    <string name="sv_sec_arka">Choose a video or image</string>
+    <string name="sv_kalite">Output quality</string>
+    <string name="sv_olustur">Create and Save Video</string>
+    <string name="sv_eksik">Choose a song and a background first</string>
+    <string name="sv_analiz">Analyzing music…</string>
+    <string name="sv_isleniyor">Creating video…</string>
+    <string name="sv_bekle">Stay on this screen while it works; the screen stays on.</string>
+    <string name="sv_hata">Could not create the video. Try another file or 720p.</string>
+    <string name="sv_kaydedildi">Video saved to gallery</string>
 </resources>
