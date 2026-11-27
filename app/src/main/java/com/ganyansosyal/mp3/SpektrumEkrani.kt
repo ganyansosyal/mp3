@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -74,14 +77,14 @@ private fun adiBul(ctx: Context, uri: Uri): String =
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun SpektrumVideoDialogu(yenile: () -> Unit, kapat: () -> Unit) {
+fun SpektrumVideoDialogu(sarkilar: List<Sarki>, ilk: Sarki, yenile: () -> Unit, kapat: () -> Unit) {
     val ctx = LocalContext.current
     val kapsam = rememberCoroutineScope()
     val yazi = MaterialTheme.colorScheme.onSurface
     val vurgu = MaterialTheme.colorScheme.primary
 
-    var muzik by remember { mutableStateOf<Uri?>(null) }
-    var muzikAd by remember { mutableStateOf<String?>(null) }
+    var muzik by remember { mutableStateOf<Uri?>(ilk.uri) }
+    var muzikAd by remember { mutableStateOf<String?>(ilk.baslik) }
     var arka by remember { mutableStateOf<Uri?>(null) }
     var arkaAd by remember { mutableStateOf<String?>(null) }
     var arkaVideo by remember { mutableStateOf(false) }
@@ -89,6 +92,7 @@ fun SpektrumVideoDialogu(yenile: () -> Unit, kapat: () -> Unit) {
     var durum by remember { mutableIntStateOf(HAZIR) }
     var ilerleme by remember { mutableFloatStateOf(0f) }
     var asama by remember { mutableIntStateOf(0) } // 0 analiz, 1 videoya işleme
+    var sarkiListesi by remember { mutableStateOf(false) }
     var gorev by remember { mutableStateOf<Job?>(null) }
 
     val muzikSec = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
@@ -133,6 +137,13 @@ fun SpektrumVideoDialogu(yenile: () -> Unit, kapat: () -> Unit) {
         }
     }
 
+    if (sarkiListesi) {
+        SarkiSecSayfasi(
+            sarkilar,
+            { x -> muzik = x.uri; muzikAd = x.baslik; durum = HAZIR; sarkiListesi = false },
+            { sarkiListesi = false; muzikSec.launch(arrayOf("audio/*")) }
+        ) { sarkiListesi = false }
+    }
     AltSayfa(stringResource(R.string.sv_baslik), Ikon.Esitleyici, { if (!calisiyor) kapat() }) {
         if (calisiyor) {
             Text(
@@ -164,7 +175,7 @@ fun SpektrumVideoDialogu(yenile: () -> Unit, kapat: () -> Unit) {
             SecimKarti(
                 Ikon.Nota, stringResource(R.string.sv_sarki),
                 muzikAd ?: stringResource(R.string.sv_sec)
-            ) { muzikSec.launch(arrayOf("audio/*")) }
+            ) { sarkiListesi = true }
             Spacer(Modifier.height(8.dp))
             SecimKarti(
                 Ikon.ResimEkle, stringResource(R.string.sv_arka),
@@ -268,5 +279,28 @@ private fun KaliteSecenegi(yazi: String, secili: Boolean, modifier: Modifier, ti
                 fontSize = 14.sp, fontWeight = FontWeight.SemiBold
             )
         }
+    }
+}
+
+/** Uygulamadaki şarkılardan seçim; en altta "Dosyalardan seç" ile cihazdaki başka bir ses dosyası da alınabilir. */
+@Composable
+private fun SarkiSecSayfasi(sarkilar: List<Sarki>, sec: (Sarki) -> Unit, dosyadan: () -> Unit, kapat: () -> Unit) {
+    val yazi = MaterialTheme.colorScheme.onSurface
+    AltSayfa(stringResource(R.string.sv_sarki_sec), Ikon.Nota, kapat) {
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+            items(sarkilar, key = { it.id }) { x ->
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { sec(x) }
+                        .padding(horizontal = 6.dp, vertical = 10.dp)
+                ) {
+                    Text(x.baslik, color = yazi, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(x.sanatci, color = yazi.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        SarkiKirpDugme(stringResource(R.string.sv_dosyadan), false, Modifier.fillMaxWidth()) { dosyadan() }
     }
 }
