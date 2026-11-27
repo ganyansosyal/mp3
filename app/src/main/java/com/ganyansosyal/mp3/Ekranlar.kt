@@ -64,6 +64,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -120,6 +121,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     val favSayi = remember(model.sarkilar, model.favoriler) { model.sarkilar.count { it.id in model.favoriler } }
     var eklenecek by remember { mutableStateOf<Sarki?>(null) }
     var menuUyku by remember { mutableStateOf(false) }
+    var menuWifi by remember { mutableStateOf(false) }
     var menuGuc by remember { mutableStateOf(false) }
     var ekoAcik by remember { mutableStateOf(false) }
     val cekmece = rememberDrawerState(DrawerValue.Closed)
@@ -147,6 +149,10 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     BackHandler(enabled = !tamEkran && sekme == 2 && acikListe != null) { acikListe = null }
     BackHandler(enabled = ekoAcik) { ekoAcik = false }
 
+    DisposableEffect(model) {
+        WifiAktarim.listeyiYenile = { model.tara() }
+        onDispose { WifiAktarim.listeyiYenile = null }
+    }
     CompositionLocalProvider(LocalTon provides tonGetir) {
     ModalNavigationDrawer(
         drawerState = cekmece,
@@ -158,7 +164,8 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                 gucYuzde = model.guclendirme,
                 eko = { kapsam.launch { cekmece.close() }; ekoAcik = true },
                 guc = { kapsam.launch { cekmece.close() }; menuGuc = true },
-                uyku = { kapsam.launch { cekmece.close() }; menuUyku = true }
+                uyku = { kapsam.launch { cekmece.close() }; menuUyku = true },
+                wifi = { kapsam.launch { cekmece.close() }; menuWifi = true }
             )
         }
     ) {
@@ -219,6 +226,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
         if (ekoAcik) EkolayzerEkrani({ ustRenk }) { ekoAcik = false }
         eklenecek?.let { s -> ListeSecDialog(model, s) { eklenecek = null } }
         if (menuUyku) UykuDialog { menuUyku = false }
+        if (menuWifi) WifiAktarimDialogu { menuWifi = false }
         if (menuGuc) GuclendirDialog(model) { menuGuc = false }
     }
     }
@@ -1403,7 +1411,7 @@ fun GuclendirDialog(model: Mp3Model, kapat: () -> Unit) {
 // ---------- Yan menü ----------
 
 @Composable
-fun MenuPaneli(ustRenk: () -> Color, dans: Boolean, gucYuzde: Int, eko: () -> Unit, guc: () -> Unit, uyku: () -> Unit) {
+fun MenuPaneli(ustRenk: () -> Color, dans: Boolean, gucYuzde: Int, eko: () -> Unit, guc: () -> Unit, uyku: () -> Unit, wifi: () -> Unit) {
     val onAyar = Ekolayzer.hepsi.firstOrNull { it.id == Ekolayzer.secili }
     val ekoYazi = if (Ekolayzer.acik) {
         if (onAyar != null) "ON · " + stringResource(onAyar.ad) else "ON"
@@ -1444,6 +1452,7 @@ fun MenuPaneli(ustRenk: () -> Color, dans: Boolean, gucYuzde: Int, eko: () -> Un
                 UykuSayaci.kalanSn > 0,
                 uyku
             )
+            WifiMenuKarti(wifi)
         }
     }
 }
