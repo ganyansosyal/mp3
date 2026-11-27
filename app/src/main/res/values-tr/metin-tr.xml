@@ -102,4 +102,15 @@
     <string name="zil_ok_alarm">\"%1$s\" alarm sesi olarak ayarlandı</string>
     <string name="zil_ok_bildirim">\"%1$s\" bildirim sesi olarak ayarlandı</string>
     <string name="zil_hata">Ses ayarlanamadı</string>
+    <string name="birlestir_menu">Şarkıları Birleştir (Mix Yap)</string>
+    <string name="birlestir_uyari">Birleştirmek istediğiniz diğer şarkılara dokunun</string>
+    <string name="birlestir_sayac">%1$d/%2$d şarkı</string>
+    <string name="birlestir_toplam">Toplam %1$s</string>
+    <string name="birlestir_buton">Tek MP3 Yap</string>
+    <string name="birlestir_maks">En fazla %1$d şarkı birleştirilebilir</string>
+    <string name="birlestir_en_az">Birleştirmek için en az 2 şarkı seç</string>
+    <string name="birlestir_baslik">Şarkılar birleştiriliyor</string>
+    <string name="birlestir_ad">Mix - %1$s (+%2$d)</string>
+    <string name="birlestir_hazir">Mix kaydedildi: %1$s</string>
+    <string name="birlestir_hata">Şarkılar birleştirilemedi</string>
 </resources>
