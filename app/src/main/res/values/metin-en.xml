@@ -102,4 +102,15 @@
     <string name="zil_ok_alarm">\"%1$s\" was set as your alarm sound</string>
     <string name="zil_ok_bildirim">\"%1$s\" was set as your notification sound</string>
     <string name="zil_hata">Could not set the sound</string>
+    <string name="birlestir_menu">Merge Songs (Make Mix)</string>
+    <string name="birlestir_uyari">Tap the other songs you want to merge</string>
+    <string name="birlestir_sayac">%1$d/%2$d songs</string>
+    <string name="birlestir_toplam">Total %1$s</string>
+    <string name="birlestir_buton">Make Single MP3</string>
+    <string name="birlestir_maks">You can merge up to %1$d songs</string>
+    <string name="birlestir_en_az">Select at least 2 songs to merge</string>
+    <string name="birlestir_baslik">Merging songs</string>
+    <string name="birlestir_ad">Mix - %1$s (+%2$d)</string>
+    <string name="birlestir_hazir">Mix saved: %1$s</string>
+    <string name="birlestir_hata">Could not merge the songs</string>
 </resources>
