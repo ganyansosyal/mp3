@@ -70,9 +70,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** Kırpılan geçici ses dosyasını Müzik klasörüne yazar; orijinal dosya silinmez. */
+/** Kırpılan geçici ses dosyasını Müzik klasörüne yazar; orijinal dosya silinmez. Başarılıysa yeni kaydın id'sini, değilse null döndürür. */
 @Suppress("DEPRECATION")
-private fun muzigeYaz(ctx: Context, dosya: File, s: Sarki): Boolean {
+internal fun muzigeYaz(ctx: Context, dosya: File, s: Sarki): Long? {
     return try {
         val temiz = s.baslik.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().ifEmpty { "sarki" }
         val ad = temiz
@@ -92,8 +92,8 @@ private fun muzigeYaz(ctx: Context, dosya: File, s: Sarki): Boolean {
             }
         }
         val cozucu = ctx.contentResolver
-        val uri = cozucu.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, deger) ?: return false
-        cozucu.openOutputStream(uri)?.use { cikis -> dosya.inputStream().use { it.copyTo(cikis) } } ?: return false
+        val uri = cozucu.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, deger) ?: return null
+        cozucu.openOutputStream(uri)?.use { cikis -> dosya.inputStream().use { it.copyTo(cikis) } } ?: return null
         if (Build.VERSION.SDK_INT >= 29) {
             val bitti = ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }
             cozucu.update(uri, bitti, null, null)
@@ -111,9 +111,9 @@ private fun muzigeYaz(ctx: Context, dosya: File, s: Sarki): Boolean {
             }
             cozucu.update(uri, etiket, null, null)
         }
-        true
+        yeniId
     } catch (e: Exception) {
-        false
+        null
     } finally {
         dosya.delete()
     }
@@ -197,9 +197,9 @@ fun SarkiKirpSayfasi(model: Mp3Model, s: Sarki, kapat: () -> Unit) {
             .addListener(object : Transformer.Listener {
                 override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                     kapsam.launch {
-                        val ok = withContext(Dispatchers.IO) { muzigeYaz(ctx, gecici, s) }
-                        durum = if (ok) 2 else 3
-                        if (ok) model.tara()
+                        val yeniId = withContext(Dispatchers.IO) { muzigeYaz(ctx, gecici, s) }
+                        durum = if (yeniId != null) 2 else 3
+                        if (yeniId != null) model.tara()
                     }
                 }
 

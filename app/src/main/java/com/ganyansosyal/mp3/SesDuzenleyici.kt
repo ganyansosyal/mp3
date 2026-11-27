@@ -1,0 +1,565 @@
+@file:OptIn(UnstableApi::class)
+
+package com.ganyansosyal.mp3
+
+import android.content.ContentUris
+import android.content.Context
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.ProgressHolder
+import androidx.media3.transformer.Transformer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import java.io.File
+import kotlin.coroutines.resume
+import kotlin.math.abs
+import kotlin.math.min
+
+private const val EN_AZ_MS = 1000f
+
+// Üstte saniye balonlarına ayrılan yükseklik
+private val BalonAlani = 30.dp
+
+/**
+ * "Şarkıyı Kırp & Zil Sesi Yap" tam ekran düzenleyicisi.
+ * Renkler sabit değil: kapaktan gelen [LocalTon] ve [MaterialTheme.colorScheme] kullanılır.
+ */
+@Composable
+fun SesDuzenleyiciSayfasi(model: Mp3Model, s: Sarki, kapat: () -> Unit) {
+    val ctx = LocalContext.current
+    val toplam = s.sure.coerceAtLeast(2000L).toFloat()
+    // Varsayılan seçim: 30 sn (zil sesi için ideal)
+    var bas by remember { mutableFloatStateOf(0f) }
+    var bit by remember { mutableFloatStateOf(min(toplam, 30000f)) }
+    var oynuyor by remember { mutableStateOf(false) }
+    var konum by remember { mutableLongStateOf(0L) }
+    var secimAcik by remember { mutableStateOf(false) }
+    var ilerleme by remember { mutableFloatStateOf(0f) }
+
+    val dalga by produceState<FloatArray?>(null, s.id) { value = dalgaCikar(ctx, s.uri) }
+
+    val oynatici = remember {
+        ExoPlayer.Builder(ctx).build().apply {
+            setMediaItem(MediaItem.fromUri(s.uri))
+            prepare()
+            playWhenReady = false
+        }
+    }
+    LaunchedEffect(Unit) { model.duraklat() }
+    DisposableEffect(oynatici) {
+        val dinleyici = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                oynuyor = isPlaying
+            }
+        }
+        oynatici.addListener(dinleyici)
+        onDispose {
+            oynatici.removeListener(dinleyici)
+            oynatici.release()
+        }
+    }
+
+    fun git(ms: Long) {
+        oynatici.seekTo(ms)
+        konum = ms
+    }
+
+    // Canlı playhead: çalarken her karede konumu okur; seçili aralıkta döner. Durunca kare üretmez.
+    LaunchedEffect(oynatici) {
+        while (true) {
+            if (oynuyor) {
+                withFrameNanos { }
+                val p = oynatici.currentPosition
+                if (p >= bit) git(bas.toLong()) else konum = p
+            } else {
+                delay(100)
+            }
+        }
+    }
+
+    fun basAyarla(ms: Float) {
+        bas = ms.coerceIn(0f, bit - EN_AZ_MS)
+        git(bas.toLong())
+    }
+
+    fun bitAyarla(ms: Float) {
+        bit = ms.coerceIn(bas + EN_AZ_MS, toplam)
+        git((bit - 2000f).coerceAtLeast(bas).toLong())
+    }
+
+    // null = tüm şarkı
+    fun sureSec(ms: Float?) {
+        if (ms == null) {
+            bas = 0f
+            bit = toplam
+        } else {
+            val d = min(ms, toplam)
+            val b = if (bas + d > toplam) toplam - d else bas
+            bas = b
+            bit = b + d
+        }
+        git(bas.toLong())
+    }
+
+    fun oynatDuraklat() {
+        if (oynuyor) {
+            oynatici.pause()
+        } else {
+            if (oynatici.currentPosition < bas || oynatici.currentPosition >= bit) git(bas.toLong())
+            oynatici.play()
+        }
+    }
+
+    val ton = LocalTon.current()
+    val zemin = MaterialTheme.colorScheme.background
+    val yazi = MaterialTheme.colorScheme.onSurface
+    val vurgu = MaterialTheme.colorScheme.primary
+    val vurguYazi = MaterialTheme.colorScheme.onPrimary
+
+    Dialog(
+        onDismissRequest = { if (!secimAcik) kapat() },
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnClickOutside = false)
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(zemin)
+                .drawBehind {
+                    drawRect(Brush.verticalGradient(listOf(ton, altTon(ton))))
+                    yuvarlaklar(ton)
+                }
+        ) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SimgeDugme(Ikon.Geri, { kapat() }, yazi)
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        stringResource(R.string.sd_baslik),
+                        color = yazi,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    s.baslik,
+                    color = yazi.copy(alpha = 0.65f),
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+                )
+                Spacer(Modifier.height(16.dp))
+
+                DalgaAlani(
+                    dalga = dalga,
+                    toplam = toplam,
+                    bas = bas,
+                    bit = bit,
+                    konum = { konum },
+                    onBas = ::basAyarla,
+                    onBit = ::bitAyarla,
+                    onTik = { ms -> if (ms in bas..bit) git(ms.toLong()) },
+                    modifier = Modifier.fillMaxWidth().height(200.dp)
+                )
+
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    stringResource(R.string.kirp_sure) + " " + videoSure((bit - bas).toLong()),
+                    color = vurgu,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(12.dp))
+
+                // Saniye saniye hassas ayar (tutamaç parmakla kaba, bunlar ince ayar)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AyarKarti(
+                        stringResource(R.string.kirp_baslangic),
+                        videoSure(bas.toLong()),
+                        { basAyarla(bas - 1000f) },
+                        { basAyarla(bas + 1000f) },
+                        Modifier.weight(1f)
+                    )
+                    AyarKarti(
+                        stringResource(R.string.kirp_bitis),
+                        videoSure(bit.toLong()),
+                        { bitAyarla(bit - 1000f) },
+                        { bitAyarla(bit + 1000f) },
+                        Modifier.weight(1f)
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+
+                // Hızlı süre hapları
+                val haplar = listOf<Pair<Float?, Int>>(
+                    15000f to R.string.sd_15,
+                    30000f to R.string.sd_30,
+                    45000f to R.string.sd_45,
+                    null to R.string.sd_tumu
+                ).filter { (ms, _) -> ms == null || ms < toplam - 500f }
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    haplar.forEach { (ms, etiket) ->
+                        val secili = if (ms == null) bas <= 0f && bit >= toplam - 60f else abs((bit - bas) - ms) < 60f
+                        SureHapi(stringResource(etiket), secili) { sureSec(ms) }
+                    }
+                }
+                Spacer(Modifier.height(20.dp))
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .size(52.dp)
+                            .clip(CircleShape)
+                            .background(vurgu)
+                            .clickable { oynatDuraklat() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(if (oynuyor) Ikon.Duraklat else Ikon.Oynat, null, tint = vurguYazi, modifier = Modifier.size(28.dp))
+                    }
+                    SarkiKirpDugme(stringResource(R.string.iptal), false, Modifier.weight(1f)) { kapat() }
+                    SarkiKirpDugme(stringResource(R.string.kirp_kaydet), true, Modifier.weight(1.6f)) {
+                        oynatici.pause()
+                        secimAcik = true
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+    }
+
+    if (secimAcik) {
+        ZilSecimSayfasi(
+            baslik = s.baslik,
+            ilerleme = { ilerleme },
+            hazirla = { kirpVeKaydet(ctx, model, s, bas.toLong(), bit.toLong()) { ilerleme = it } },
+            tamam = {
+                secimAcik = false
+                kapat()
+            },
+            kapat = { secimAcik = false }
+        )
+    }
+}
+
+/**
+ * Dalga + seçili aralık + iki tutamaç + saniye balonları + playhead.
+ * İki katman: alttaki (dalga, seçim) yalnız aralık değişince, üstteki (playhead) her karede çizilir.
+ */
+@Composable
+private fun DalgaAlani(
+    dalga: FloatArray?,
+    toplam: Float,
+    bas: Float,
+    bit: Float,
+    konum: () -> Long,
+    onBas: (Float) -> Unit,
+    onBit: (Float) -> Unit,
+    onTik: (Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val ton = LocalTon.current()
+    val vurgu = MaterialTheme.colorScheme.primary
+    val vurguYazi = MaterialTheme.colorScheme.onPrimary
+    val yazi = MaterialTheme.colorScheme.onSurface
+    val panel = lerp(ton, MaterialTheme.colorScheme.background, 0.45f)
+    val olcer = rememberTextMeasurer()
+    val balonStil = TextStyle(color = vurguYazi, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    val haptik = LocalHapticFeedback.current
+
+    // Sürükleme lambdaları bir kez kurulur; güncel değerleri buradan okur
+    val basG by rememberUpdatedState(bas)
+    val bitG by rememberUpdatedState(bit)
+    val onBasG by rememberUpdatedState(onBas)
+    val onBitG by rememberUpdatedState(onBit)
+    val onTikG by rememberUpdatedState(onTik)
+
+    Box(modifier) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(top = BalonAlani)
+                .clip(RoundedCornerShape(18.dp))
+                .background(panel)
+        )
+        Canvas(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(toplam) {
+                    var aktif = 0 // 0 yok, 1 başlangıç, 2 bitiş
+                    var fark = 0f
+                    val yakalama = 32.dp.toPx()
+                    detectDragGestures(
+                        onDragStart = { o ->
+                            val w = size.width.toFloat()
+                            val xb = basG / toplam * w
+                            val xe = bitG / toplam * w
+                            val eb = abs(o.x - xb)
+                            val ee = abs(o.x - xe)
+                            aktif = when {
+                                min(eb, ee) > yakalama -> 0
+                                eb < ee -> 1
+                                eb > ee -> 2
+                                o.x < xb -> 1
+                                else -> 2
+                            }
+                            fark = (if (aktif == 1) xb else xe) - o.x
+                            if (aktif != 0) haptik.performHapticFeedback(HapticFeedbackType.LongPress)
+                        },
+                        onDrag = { degisim, _ ->
+                            if (aktif != 0) {
+                                degisim.consume()
+                                val ms = (degisim.position.x + fark) / size.width * toplam
+                                if (aktif == 1) onBasG(ms) else onBitG(ms)
+                            }
+                        },
+                        onDragEnd = { aktif = 0 },
+                        onDragCancel = { aktif = 0 }
+                    )
+                }
+                .pointerInput(toplam) {
+                    detectTapGestures { o -> onTikG(o.x / size.width * toplam) }
+                }
+        ) {
+            val w = size.width
+            val ust = BalonAlani.toPx()
+            val yuk = size.height - ust
+            val orta = ust + yuk / 2f
+            val xb = bas / toplam * w
+            val xe = bit / toplam * w
+
+            // Seçili aralığın zemini
+            drawRect(vurgu.copy(alpha = 0.14f), Offset(xb, ust), Size(xe - xb, yuk))
+
+            // Dalga çubukları: seçili aralıkta vurgu rengi, dışında soluk
+            val n = dalga?.size ?: 120
+            val adim = w / n
+            val en = 3.dp.toPx()
+            for (i in 0 until n) {
+                val a = dalga?.get(i) ?: 0.06f
+                val h = (a * yuk * 0.9f).coerceAtLeast(en)
+                val x = i * adim + adim * 0.15f
+                val icinde = (x + adim / 2f) in xb..xe
+                drawRoundRect(
+                    color = if (icinde) vurgu else yazi.copy(alpha = 0.28f),
+                    topLeft = Offset(x, orta - h / 2f),
+                    size = Size(adim * 0.7f, h),
+                    cornerRadius = CornerRadius(adim * 0.35f)
+                )
+            }
+
+            // Tutamaçlar: çizgi + tutma topu
+            val kalin = 3.dp.toPx()
+            val balonYuk = ust - 4.dp.toPx()
+            for (x in floatArrayOf(xb, xe)) {
+                drawLine(vurgu, Offset(x, balonYuk), Offset(x, size.height), kalin)
+                drawCircle(vurgu, 11.dp.toPx(), Offset(x, orta))
+                drawCircle(vurguYazi, 3.5.dp.toPx(), Offset(x, orta))
+            }
+
+            // Saniye balonları (çakışırsa ayrılır)
+            val yb = olcer.measure(videoSure(bas.toLong()), balonStil)
+            val ye = olcer.measure(videoSure(bit.toLong()), balonStil)
+            val pad = 8.dp.toPx()
+            val bh = balonYuk
+            val wb = yb.size.width + 2 * pad
+            val we = ye.size.width + 2 * pad
+            var xl = (xb - wb / 2f).coerceIn(0f, w - wb)
+            var xr = (xe - we / 2f).coerceIn(0f, w - we)
+            val bosluk = 4.dp.toPx()
+            if (xl + wb + bosluk > xr) {
+                xl = xr - wb - bosluk
+                if (xl < 0f) {
+                    xl = 0f
+                    xr = wb + bosluk
+                }
+            }
+            val kose = CornerRadius(bh / 2f)
+            drawRoundRect(vurgu, Offset(xl, 0f), Size(wb, bh), kose)
+            drawText(yb, topLeft = Offset(xl + pad, (bh - yb.size.height) / 2f))
+            drawRoundRect(vurgu, Offset(xr, 0f), Size(we, bh), kose)
+            drawText(ye, topLeft = Offset(xr + pad, (bh - ye.size.height) / 2f))
+        }
+
+        // Playhead: sadece bu katman her karede yeniden çizilir
+        Canvas(Modifier.fillMaxSize()) {
+            val p = konum().toFloat()
+            if (p in bas..bit) {
+                val x = p / toplam * size.width
+                val ust = BalonAlani.toPx()
+                drawLine(yazi, Offset(x, ust), Offset(x, size.height), 2.dp.toPx())
+                drawCircle(yazi, 4.dp.toPx(), Offset(x, ust))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SureHapi(yazi: String, secili: Boolean, tikla: () -> Unit) {
+    val renk = MaterialTheme.colorScheme.onSurface
+    Box(
+        Modifier
+            .height(40.dp)
+            .clip(RoundedCornerShape(50))
+            .background(if (secili) MaterialTheme.colorScheme.primary else renk.copy(alpha = 0.12f))
+            .clickable(onClick = tikla)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            yazi,
+            color = if (secili) MaterialTheme.colorScheme.onPrimary else renk,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1
+        )
+    }
+}
+
+/** Seçili aralığı kırpar, Müzik klasörüne yazar ve MediaStore adresini döndürür (null = hata). */
+private suspend fun kirpVeKaydet(
+    ctx: Context,
+    model: Mp3Model,
+    s: Sarki,
+    bas: Long,
+    bit: Long,
+    ilerleme: (Float) -> Unit
+): Uri? {
+    val gecici = File(ctx.cacheDir, "kirp_${System.currentTimeMillis()}.m4a")
+    val tamam = withContext(Dispatchers.Main) { kirp(ctx, s.uri, bas, bit, gecici, ilerleme) }
+    if (!tamam) {
+        gecici.delete()
+        return null
+    }
+    val id = withContext(Dispatchers.IO) { muzigeYaz(ctx, gecici, s) } ?: return null
+    model.tara()
+    return ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+}
+
+/** Media3 Transformer ile [bas]..[bit] aralığını AAC olarak [hedef] dosyasına yazar. Ana iş parçacığında çağır. */
+private suspend fun kirp(ctx: Context, kaynak: Uri, bas: Long, bit: Long, hedef: File, ilerleme: (Float) -> Unit): Boolean =
+    suspendCancellableCoroutine { devam ->
+        val klip = MediaItem.ClippingConfiguration.Builder()
+            .setStartPositionMs(bas)
+            .setEndPositionMs(bit)
+            .build()
+        val oge = MediaItem.Builder().setUri(kaynak).setClippingConfiguration(klip).build()
+        val duzenlenen = EditedMediaItem.Builder(oge).build()
+        val ana = Handler(Looper.getMainLooper())
+        val tutucu = ProgressHolder()
+        val donusturucu = Transformer.Builder(ctx)
+            .setAudioMimeType(MimeTypes.AUDIO_AAC)
+            .addListener(object : Transformer.Listener {
+                override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                    if (devam.isActive) devam.resume(true)
+                }
+
+                override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
+                    if (devam.isActive) devam.resume(false)
+                }
+            })
+            .build()
+        val yoklama = object : Runnable {
+            override fun run() {
+                if (!devam.isActive) return
+                if (donusturucu.getProgress(tutucu) == Transformer.PROGRESS_STATE_AVAILABLE) ilerleme(tutucu.progress / 100f)
+                ana.postDelayed(this, 150)
+            }
+        }
+        devam.invokeOnCancellation {
+            ana.post {
+                ana.removeCallbacks(yoklama)
+                runCatching { donusturucu.cancel() }
+            }
+        }
+        donusturucu.start(duzenlenen, hedef.absolutePath)
+        ana.post(yoklama)
+    }

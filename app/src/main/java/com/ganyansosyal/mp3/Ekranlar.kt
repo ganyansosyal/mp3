@@ -215,7 +215,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
             }) { oynatilanVideo = null }
         }
         kirpilanVideo?.let { v -> KirpEkrani(v, ustRenk, { model.videoTara() }) { kirpilanVideo = null } }
-        kirpilanSarki?.let { s -> SarkiKirpSayfasi(model, s) { kirpilanSarki = null } }
+        kirpilanSarki?.let { s -> SesDuzenleyiciSayfasi(model, s) { kirpilanSarki = null } }
         if (ekoAcik) EkolayzerEkrani({ ustRenk }) { ekoAcik = false }
         eklenecek?.let { s -> ListeSecDialog(model, s) { eklenecek = null } }
         if (menuUyku) UykuDialog { menuUyku = false }
