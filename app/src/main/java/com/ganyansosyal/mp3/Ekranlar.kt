@@ -122,6 +122,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     var eklenecek by remember { mutableStateOf<Sarki?>(null) }
     var menuUyku by remember { mutableStateOf(false) }
     var menuWifi by remember { mutableStateOf(false) }
+    var menuSpektrum by remember { mutableStateOf(false) }
     var menuGuc by remember { mutableStateOf(false) }
     var ekoAcik by remember { mutableStateOf(false) }
     val cekmece = rememberDrawerState(DrawerValue.Closed)
@@ -182,7 +183,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
-                UstBar(sekme, favSayi, model.aramaAcik, model.caliyor, { kapsam.launch { cekmece.open() } }, { model.aramaDegistir() }) {
+                UstBar(sekme, favSayi, model.aramaAcik, model.caliyor, { kapsam.launch { cekmece.open() } }, { model.aramaDegistir() }, { menuSpektrum = true }) {
                     if (model.aramaAcik) model.aramaDegistir()
                     sekme = it
                     acikListe = null
@@ -227,6 +228,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
         eklenecek?.let { s -> ListeSecDialog(model, s) { eklenecek = null } }
         if (menuUyku) UykuDialog { menuUyku = false }
         if (menuWifi) WifiAktarimDialogu { menuWifi = false }
+        if (menuSpektrum) SpektrumVideoDialogu({ model.videoTara() }) { menuSpektrum = false }
         if (menuGuc) GuclendirDialog(model) { menuGuc = false }
     }
     }
@@ -234,7 +236,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
 }
 
 @Composable
-fun UstBar(secili: Int, favSayi: Int, aramaAcik: Boolean, dans: Boolean, menuAc: () -> Unit, aramaDegistir: () -> Unit, sec: (Int) -> Unit) {
+fun UstBar(secili: Int, favSayi: Int, aramaAcik: Boolean, dans: Boolean, menuAc: () -> Unit, aramaDegistir: () -> Unit, spektrum: () -> Unit, sec: (Int) -> Unit) {
     val ton = LocalTon.current
     Column(Modifier.statusBarsPadding()) {
         Row(
@@ -263,6 +265,7 @@ fun UstBar(secili: Int, favSayi: Int, aramaAcik: Boolean, dans: Boolean, menuAc:
                     )
                 }
             }
+            UstMenu(spektrum)
         }
         Row(
             Modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
@@ -275,6 +278,26 @@ fun UstBar(secili: Int, favSayi: Int, aramaAcik: Boolean, dans: Boolean, menuAc:
             ) { sec(1) }
             Hap(stringResource(R.string.sekme_liste), secili == 2) { sec(2) }
             Hap(stringResource(R.string.sekme_video), secili == 3) { sec(3) }
+        }
+    }
+}
+
+/** Sağ üstteki üç nokta menüsü: Audio Spectrum Video Oluştur. */
+@Composable
+private fun UstMenu(spektrum: () -> Unit) {
+    var acik by remember { mutableStateOf(false) }
+    val zemin = lerp(LocalTon.current(), Color.Black, 0.55f)
+    Box {
+        SimgeDugme(Ikon.Nokta3, { acik = true }, Color.White, kutu = 40.dp)
+        androidx.compose.material3.DropdownMenu(
+            expanded = acik,
+            onDismissRequest = { acik = false },
+            shape = RoundedCornerShape(30.dp),
+            containerColor = zemin,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp
+        ) {
+            MenuOgesi(Ikon.Esitleyici, stringResource(R.string.sv_menu), MaterialTheme.colorScheme.primary) { acik = false; spektrum() }
         }
     }
 }
