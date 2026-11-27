@@ -86,4 +86,20 @@
     <string name="menu_ad_degistir">Adı değiştir</string>
     <string name="kapak_ayarla">Kapağı ayarla</string>
     <string name="kapak_ipucu">Görünecek alanı sürükleyip yakınlaştırarak seç</string>
+    <string name="sd_baslik">Şarkıyı Kırp &amp; Zil Sesi Yap</string>
+    <string name="sd_15">15 sn</string>
+    <string name="sd_30">30 sn (Zil Sesi)</string>
+    <string name="sd_45">45 sn</string>
+    <string name="sd_tumu">Tümü</string>
+    <string name="sd_secim_baslik">Nasıl kaydedilsin?</string>
+    <string name="sd_zil">Zil Sesi Yap</string>
+    <string name="sd_alarm">Alarm Yap</string>
+    <string name="sd_bildirim">Bildirim Yap</string>
+    <string name="sd_sadece">Sadece müziklere kaydet</string>
+    <string name="zil_izin_metin">Sesi ayarlayabilmek için bu uygulamaya \"Sistem ayarlarını değiştirme\" izni vermelisin. Açılan ekranda izni aç, sonra geri dön; işlem otomatik tamamlanır.</string>
+    <string name="zil_izin_ac">İzin ekranını aç</string>
+    <string name="zil_ok_zil">\"%1$s\" telefon zil sesi olarak ayarlandı</string>
+    <string name="zil_ok_alarm">\"%1$s\" alarm sesi olarak ayarlandı</string>
+    <string name="zil_ok_bildirim">\"%1$s\" bildirim sesi olarak ayarlandı</string>
+    <string name="zil_hata">Ses ayarlanamadı</string>
 </resources>
