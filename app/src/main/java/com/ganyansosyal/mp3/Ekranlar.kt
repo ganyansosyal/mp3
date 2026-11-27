@@ -495,17 +495,30 @@ fun SimgeDugme(
 }
 
 @Composable
-fun SarkiSatiri(s: Sarki, calan: Boolean, caliyor: Boolean, ayirac: Boolean, tikla: () -> Unit, ek: @Composable () -> Unit) {
+fun SarkiSatiri(
+    s: Sarki,
+    calan: Boolean,
+    caliyor: Boolean,
+    ayirac: Boolean,
+    tikla: () -> Unit,
+    // -1: seçim modu kapalı, 0: modda ama seçili değil, 1..: seçili (birleştirme sırası)
+    secimSirasi: Int = -1,
+    ek: @Composable () -> Unit
+) {
     val bilinmeyen = stringResource(R.string.bilinmeyen)
     // Kalın kart: dolu yuvarlak zemin + altında koyu kalınlık şeridi (gerçek gölge yok, yük yok).
     // Zemin kapak tonuna boyalı; şarkı değişince tüm kartlar birlikte yumuşakça renk değiştirir.
-    KalinKart(secili = calan, tikla = tikla) {
+    KalinKart(secili = calan || secimSirasi > 0, tikla = tikla) {
         Row(
             Modifier
                 .fillMaxWidth()
                 .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (secimSirasi >= 0) {
+                SecimRozeti(secimSirasi)
+                Spacer(Modifier.width(10.dp))
+            }
             if (calan) PlakKapak(s.albumId, caliyor, s.id) else Kapak(s.albumId, Modifier.size(56.dp), 28.dp, s.id)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
@@ -600,7 +613,7 @@ fun Bos(yazi: String) {
 
 /** Şarkı satırındaki üç nokta menüsü: Kırp, Listeye ekle, Paylaş, Adı değiştir, Sil. */
 @Composable
-private fun SarkiMenusu(s: Sarki, ekle: () -> Unit, kirp: () -> Unit, adDegistir: () -> Unit, sil: () -> Unit) {
+private fun SarkiMenusu(s: Sarki, ekle: () -> Unit, kirp: () -> Unit, birlestir: () -> Unit, adDegistir: () -> Unit, sil: () -> Unit) {
     val ctx = LocalContext.current
     var acik by remember { mutableStateOf(false) }
     val zemin = lerp(LocalTon.current(), Color.Black, 0.55f)
@@ -615,6 +628,7 @@ private fun SarkiMenusu(s: Sarki, ekle: () -> Unit, kirp: () -> Unit, adDegistir
             shadowElevation = 0.dp
         ) {
             MenuOgesi(Ikon.Makas, stringResource(R.string.video_kirp), Vurgu) { acik = false; kirp() }
+            MenuOgesi(Ikon.Karistir, stringResource(R.string.birlestir_menu), MaterialTheme.colorScheme.onSurface) { acik = false; birlestir() }
             MenuOgesi(Ikon.ListeEkle, stringResource(R.string.listeye_ekle), Color.White) { acik = false; ekle() }
             MenuOgesi(Ikon.Paylas, stringResource(R.string.video_paylas), Color.White) {
                 acik = false
@@ -663,6 +677,8 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
     var silinecekSarki by remember { mutableStateOf<Sarki?>(null) }
     var bekleyenSarki by remember { mutableStateOf<Sarki?>(null) }
     var adDegisecek by remember { mutableStateOf<Sarki?>(null) }
+    val birlestirme = rememberBirlestirme(model)
+    BackHandler(enabled = birlestirme.aktif && !birlestirme.calisiyor) { birlestirme.kapat() }
     val silSonucS = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult()
     ) { r ->
@@ -728,6 +744,7 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
             withContext(Dispatchers.IO) { temel.take(60).forEach { KapakOnbellek.al(baglam, it.albumId) } }
         }
         Column(Modifier.fillMaxSize()) {
+            if (birlestirme.aktif) BirlestirUstUyari({ birlestirme.kapat() })
             if (model.aramaAcik) AramaKutusu(model.ara) { model.aramaYaz(it) }
             if (liste.isEmpty()) {
                 Box(Modifier.weight(1f)) { Bos(stringResource(R.string.sonuc_yok)) }
@@ -736,27 +753,45 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                     if (liste.isNotEmpty()) item { OynatSatiri(model, liste) }
                     itemsIndexed(liste, key = { _, s -> s.id }, contentType = { _, _ -> "sarki" }) { i, s ->
                         SarkiSatiri(s, s.id == model.calanId, s.id == model.calanId && model.caliyor, i > 0, {
-                            // Kuyruk sekmedeki tüm şarkılar olsun, arama sadece bulmak için
-                            model.cal(temel, temel.indexOfFirst { it.id == s.id }.coerceAtLeast(0))
-                            if (model.aramaAcik) {
-                                odakYonet.clearFocus()
-                                model.aramaDegistir()
+                            if (birlestirme.aktif) {
+                                // Birleştirme seçim modu: dokunmak şarkıyı seçer/bırakır, çalmaz
+                                birlestirme.degistir(s)
+                            } else {
+                                // Kuyruk sekmedeki tüm şarkılar olsun, arama sadece bulmak için
+                                model.cal(temel, temel.indexOfFirst { it.id == s.id }.coerceAtLeast(0))
+                                if (model.aramaAcik) {
+                                    odakYonet.clearFocus()
+                                    model.aramaDegistir()
+                                }
                             }
-                        }) {
-                            val fav = s.id in model.favoriler
-                            SimgeDugme(
-                                if (fav) Ikon.KalpDolu else Ikon.Kalp,
-                                { model.favoriDegistir(s.id) },
-                                if (fav) Vurgu else Soluk,
-                                kutu = 40.dp,
-                                boyut = 22.dp
-                            )
-                            SarkiMenusu(s, { ekle(s) }, { kirp(s) }, { adDegisecek = s }, { silinecekSarki = s })
+                        }, if (birlestirme.aktif) birlestirme.sira(s.id) else -1) {
+                            // Seçim modunda yanlışlıkla favori/menü açılmasın
+                            if (!birlestirme.aktif) {
+                                val fav = s.id in model.favoriler
+                                SimgeDugme(
+                                    if (fav) Ikon.KalpDolu else Ikon.Kalp,
+                                    { model.favoriDegistir(s.id) },
+                                    if (fav) Vurgu else Soluk,
+                                    kutu = 40.dp,
+                                    boyut = 22.dp
+                                )
+                                SarkiMenusu(s, { ekle(s) }, { kirp(s) }, { birlestirme.baslat(s) }, { adDegisecek = s }, { silinecekSarki = s })
+                            }
                         }
                     }
                 }
             }
+            if (birlestirme.aktif) {
+                // Seçim sırası = birleştirme sırası; arama süzgeci seçimi bozmaz
+                val harita = remember(model.sarkilar) { model.sarkilar.associateBy { it.id } }
+                val secilenler = birlestirme.idler.mapNotNull { harita[it] }
+                BirlestirAltCubugu(secilenler.size, secilenler.sumOf { it.sure }, { birlestirme.birlestir(secilenler) })
+            }
         }
+    }
+
+    if (birlestirme.calisiyor) {
+        BirlestirIlerlemeSayfasi(birlestirme.idler.size, { birlestirme.ilerleme }) { birlestirme.iptalEt() }
     }
 
     silinecekSarki?.let { x ->
