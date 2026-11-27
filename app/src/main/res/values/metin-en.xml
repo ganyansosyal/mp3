@@ -86,4 +86,20 @@
     <string name="menu_ad_degistir">Rename</string>
     <string name="kapak_ayarla">Adjust cover</string>
     <string name="kapak_ipucu">Drag and pinch to choose the visible area</string>
+    <string name="sd_baslik">Trim Song &amp; Set Ringtone</string>
+    <string name="sd_15">15 sec</string>
+    <string name="sd_30">30 sec (Ringtone)</string>
+    <string name="sd_45">45 sec</string>
+    <string name="sd_tumu">All</string>
+    <string name="sd_secim_baslik">How should it be saved?</string>
+    <string name="sd_zil">Set as Ringtone</string>
+    <string name="sd_alarm">Set as Alarm</string>
+    <string name="sd_bildirim">Set as Notification</string>
+    <string name="sd_sadece">Only save to music</string>
+    <string name="zil_izin_metin">To set the sound, this app needs the \"Modify system settings\" permission. Turn it on in the screen that opens, then come back; the action will finish automatically.</string>
+    <string name="zil_izin_ac">Open permission screen</string>
+    <string name="zil_ok_zil">\"%1$s\" was set as your phone ringtone</string>
+    <string name="zil_ok_alarm">\"%1$s\" was set as your alarm sound</string>
+    <string name="zil_ok_bildirim">\"%1$s\" was set as your notification sound</string>
+    <string name="zil_hata">Could not set the sound</string>
 </resources>
