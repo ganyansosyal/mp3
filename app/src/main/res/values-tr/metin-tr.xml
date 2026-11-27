@@ -113,4 +113,34 @@
     <string name="birlestir_ad">Mix - %1$s (+%2$d)</string>
     <string name="birlestir_hazir">Mix kaydedildi: %1$s</string>
     <string name="birlestir_hata">Şarkılar birleştirilemedi</string>
+
+    <string name="wifi_baslik">Wi-Fi Müzik Aktarımı</string>
+    <string name="wifi_alt">Bilgisayardan kablosuz yükle</string>
+    <string name="wifi_sunucu">Sunucu</string>
+    <string name="wifi_acik">Açık</string>
+    <string name="wifi_kapali">Kapalı</string>
+    <string name="wifi_baslatiliyor">Başlatılıyor…</string>
+    <string name="wifi_kapali_metin">Başlatmak için anahtarı aç</string>
+    <string name="wifi_hata_baglanti">Wi-Fi ağına bağlı değilsiniz</string>
+    <string name="wifi_hata_port">Sunucu başlatılamadı (port kullanımda)</string>
+    <string name="wifi_durdur">Durdur</string>
+    <string name="wifi_kod">Erişim kodu</string>
+    <string name="wifi_kopyala">Kopyala</string>
+    <string name="wifi_kopyalandi">Adres kopyalandı</string>
+    <string name="wifi_bilgi">Bilgisayarınızdan bu adrese girip sürükle-bırak ile müzik atabilirsiniz</string>
+    <string name="wifi_ayni_ag">Telefon ve bilgisayar aynı Wi-Fi ağında olmalı.</string>
+    <string name="wifi_gelen">%1$d dosya alındı</string>
+    <string name="wifi_son">Son: %1$s</string>
+    <string name="wifi_web_kod">Telefonda görünen erişim kodunu gir</string>
+    <string name="wifi_web_giris">Giriş</string>
+    <string name="wifi_web_birak">Müzik dosyalarını buraya sürükleyip bırak</string>
+    <string name="wifi_web_sec">Dosya seç</string>
+    <string name="wifi_web_bekliyor">Bekliyor</string>
+    <string name="wifi_web_yukleniyor">Yükleniyor…</string>
+    <string name="wifi_web_tamam">Tamam ✓</string>
+    <string name="wifi_web_hata">Hata</string>
+    <string name="wifi_web_kod_yanlis">Kod yanlış</string>
+    <string name="wifi_web_cok_deneme">Çok fazla deneme, 1 dakika bekle</string>
+    <string name="wifi_web_format">Desteklenmeyen biçim</string>
+    <string name="wifi_web_buyuk">Dosya çok büyük veya yer yok</string>
 </resources>
