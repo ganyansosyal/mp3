@@ -158,4 +158,6 @@
     <string name="sv_bekle">İşlem sürerken bu ekrandan çıkma, ekran açık kalır.</string>
     <string name="sv_hata">Video oluşturulamadı. Başka bir dosya veya 720p dene.</string>
     <string name="sv_kaydedildi">Video galeriye kaydedildi</string>
+    <string name="sv_sarki_sec">Şarkı seç</string>
+    <string name="sv_dosyadan">Dosyalardan seç</string>
 </resources>
