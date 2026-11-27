@@ -158,4 +158,6 @@
     <string name="sv_bekle">Stay on this screen while it works; the screen stays on.</string>
     <string name="sv_hata">Could not create the video. Try another file or 720p.</string>
     <string name="sv_kaydedildi">Video saved to gallery</string>
+    <string name="sv_sarki_sec">Choose a song</string>
+    <string name="sv_dosyadan">Choose from files</string>
 </resources>
