@@ -160,4 +160,27 @@
     <string name="sv_kaydedildi">Video galeriye kaydedildi</string>
     <string name="sv_sarki_sec">Şarkı seç</string>
     <string name="sv_dosyadan">Dosyalardan seç</string>
+    <string name="sv_kaydet">Kaydet</string>
+    <string name="sv_analiz_suruyor">Müzik hâlâ analiz ediliyor, biraz bekle</string>
+    <string name="sv_analiz_yuzde">Analiz ediliyor %1$d%%</string>
+    <string name="sv_uzun">Müziğin ilk 10 dakikası işlenir</string>
+    <string name="sv_arka_yok">Seçilmedi (düz renk)</string>
+    <string name="sv_arka_kaldir">Arka planı kaldır</string>
+    <string name="sv_onizleme_not">Önizlemede videonun ilk karesi görünür; kayıtta video oynar.</string>
+    <string name="sv_tab_sarki">Şarkı</string>
+    <string name="sv_tab_arka">Arka plan</string>
+    <string name="sv_tab_spektrum">Spektrum</string>
+    <string name="sv_tab_kalite">Kalite</string>
+    <string name="sv_sablon">Şablonlar</string>
+    <string name="sv_sablon_klasik">Klasik Çubuklar</string>
+    <string name="sv_sablon_alt">Müzikle hareket eden çubuklar</string>
+    <string name="sv_ekle">Ekle</string>
+    <string name="sv_eklendi">Eklendi</string>
+    <string name="sv_renk">Renk</string>
+    <string name="sv_boyut">Boyut</string>
+    <string name="sv_konum">Konum</string>
+    <string name="sv_cubuk">Çubuk sayısı</string>
+    <string name="sv_kalinlik">Çubuk kalınlığı</string>
+    <string name="sv_yansima">Yansıma</string>
+    <string name="sv_kaldir">Spektrumu kaldır</string>
 </resources>
