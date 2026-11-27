@@ -1,1 +1,167 @@
+<!doctype html>
+<html lang="{{DIL}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{BASLIK}}</title>
+<style>
+/* Renkler telefondaki uygulamanın temasından gelir ({{DEGISKENLER}}) */
+:root{ {{DEGISKENLER}} color-scheme: dark; }
+*{ box-sizing:border-box }
+body{ margin:0; min-height:100vh; display:flex; justify-content:center; padding:24px 16px; background:var(--zemin); color:var(--yazi); font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif }
+main{ width:100%; max-width:560px }
+h1{ font-size:1.5rem; margin:8px 0 20px }
+.kart{ background:var(--kart); border-radius:20px; padding:20px }
+.kart p{ margin:0 0 14px; opacity:.8 }
+input[type=text]{ width:100%; padding:14px 16px; font-size:1.5rem; letter-spacing:.35em; text-align:center; border-radius:14px; border:2px solid transparent; background:var(--zemin); color:var(--yazi) }
+input[type=text]:focus{ outline:none; border-color:var(--vurgu) }
+button, .dugme{ display:inline-block; cursor:pointer; border:0; border-radius:50px; padding:13px 22px; font:inherit; font-weight:700; background:var(--vurgu); color:var(--vurgu-yazi) }
+#kodForm{ display:flex; flex-direction:column; gap:12px }
+.hata{ color:var(--vurgu); margin:12px 0 0; font-weight:600 }
+#birak{ display:flex; flex-direction:column; align-items:center; gap:12px; text-align:center; padding:36px 16px; border:2px dashed var(--vurgu); border-radius:20px; cursor:pointer; transition:background .15s }
+#birak.uzerinde{ background:var(--kart) }
+#birak span{ opacity:.85 }
+#dosya{ display:none }
+ul{ list-style:none; margin:20px 0 0; padding:0; display:flex; flex-direction:column; gap:10px }
+li{ background:var(--kart); border-radius:14px; padding:12px 14px }
+.ad{ display:flex; justify-content:space-between; gap:12px; font-size:.95rem }
+.ad b{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600 }
+.ad em{ font-style:normal; opacity:.75; white-space:nowrap }
+.cubuk{ height:6px; border-radius:6px; background:var(--zemin); margin-top:10px; overflow:hidden }
+.cubuk i{ display:block; height:100%; width:0; background:var(--vurgu); transition:width .1s }
+li.tamam .ad em{ color:var(--vurgu); opacity:1; font-weight:700 }
+li.hata-satir .ad em{ opacity:1; font-weight:700; text-decoration:underline }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="baslik"></h1>
 
+  <section id="kapi" class="kart">
+    <p id="kodEtiket"></p>
+    <form id="kodForm" autocomplete="off">
+      <input id="kod" type="text" inputmode="numeric" maxlength="6" autocomplete="off" aria-labelledby="kodEtiket">
+      <button id="giris" type="submit"></button>
+    </form>
+    <p id="kodHata" class="hata" role="alert" hidden></p>
+  </section>
+
+  <section id="yukleme" hidden>
+    <label id="birak" for="dosya">
+      <span id="birakYazi"></span>
+      <span id="sec" class="dugme"></span>
+    </label>
+    <input id="dosya" type="file" multiple accept="audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus">
+    <ul id="liste"></ul>
+  </section>
+</main>
+
+<script>
+const T = {{METINLER}};
+const $ = id => document.getElementById(id);
+$('baslik').textContent = T.baslik;
+$('kodEtiket').textContent = T.kodEtiket;
+$('giris').textContent = T.giris;
+$('birakYazi').textContent = T.birak;
+$('sec').textContent = T.sec;
+
+let kod = '';
+const izinli = /\.(mp3|m4a|aac|wav|flac|ogg|opus)$/i;
+
+async function dogrula(k) {
+  try {
+    const r = await fetch('/dogrula', { headers: { 'X-Kod': k } });
+    return r.status;
+  } catch (e) { return 0; }
+}
+
+$('kodForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const k = $('kod').value.trim();
+  const durum = await dogrula(k);
+  if (durum === 204) {
+    kod = k;
+    $('kapi').hidden = true;
+    $('yukleme').hidden = false;
+  } else {
+    $('kodHata').textContent = durum === 429 ? T.cokDeneme : (durum === 0 ? T.hata : T.kodYanlis);
+    $('kodHata').hidden = false;
+  }
+});
+
+const kuyruk = [];
+let calisiyor = false;
+
+function ekle(dosyalar) {
+  for (const f of dosyalar) kuyruk.push(f);
+  isle();
+}
+
+async function isle() {
+  if (calisiyor) return;
+  calisiyor = true;
+  while (kuyruk.length) await gonder(kuyruk.shift());
+  calisiyor = false;
+}
+
+function satir(ad) {
+  const li = document.createElement('li');
+  const ust = document.createElement('div'); ust.className = 'ad';
+  const b = document.createElement('b'); b.textContent = ad;      // dosya adı metin olarak yazılır (HTML değil)
+  const em = document.createElement('em'); em.textContent = T.bekliyor;
+  ust.append(b, em);
+  const cubuk = document.createElement('div'); cubuk.className = 'cubuk';
+  const dolgu = document.createElement('i'); cubuk.append(dolgu);
+  li.append(ust, cubuk);
+  $('liste').prepend(li);
+  return { li, em, dolgu };
+}
+
+function bitir(s, sinif, metin) {
+  s.li.className = sinif;
+  s.em.textContent = metin;
+  if (sinif === 'tamam') s.dolgu.style.width = '100%';
+}
+
+function gonder(f) {
+  return new Promise(bitti => {
+    const s = satir(f.name);
+    if (!izinli.test(f.name)) { bitir(s, 'hata-satir', T.format); return bitti(); }
+    const x = new XMLHttpRequest();
+    x.open('POST', '/yukle');
+    x.setRequestHeader('X-Kod', kod);
+    x.setRequestHeader('X-Ad', encodeURIComponent(f.name));
+    s.em.textContent = T.yukleniyor;
+    x.upload.onprogress = e => {
+      if (e.lengthComputable) {
+        const y = Math.round(e.loaded / e.total * 100);
+        s.dolgu.style.width = y + '%';
+        s.em.textContent = '%' + y;
+      }
+    };
+    x.onload = () => {
+      if (x.status === 200) bitir(s, 'tamam', T.tamam);
+      else if (x.status === 403 || x.status === 429) bitir(s, 'hata-satir', T.kodYanlis);
+      else if (x.status === 413 || x.status === 507) bitir(s, 'hata-satir', T.buyuk);
+      else if (x.status === 415) bitir(s, 'hata-satir', T.format);
+      else bitir(s, 'hata-satir', T.hata);
+      bitti();
+    };
+    x.onerror = () => { bitir(s, 'hata-satir', T.hata); bitti(); };
+    x.send(f);
+  });
+}
+
+$('dosya').addEventListener('change', e => { ekle(e.target.files); e.target.value = ''; });
+
+// Sayfanın herhangi bir yerine bırakılan dosya tarayıcıda açılmasın, yüklensin
+window.addEventListener('dragover', e => { e.preventDefault(); $('birak').classList.add('uzerinde'); });
+window.addEventListener('dragleave', e => { if (!e.relatedTarget) $('birak').classList.remove('uzerinde'); });
+window.addEventListener('drop', e => {
+  e.preventDefault();
+  $('birak').classList.remove('uzerinde');
+  if (!$('yukleme').hidden && e.dataTransfer && e.dataTransfer.files.length) ekle(e.dataTransfer.files);
+});
+</script>
+</body>
+</html>
