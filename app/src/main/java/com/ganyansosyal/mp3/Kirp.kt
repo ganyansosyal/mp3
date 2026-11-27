@@ -84,7 +84,7 @@ import java.io.File
 
 /** Kırpılan geçici dosyayı galeriye (Movies klasörü) yazar. */
 @Suppress("DEPRECATION")
-private fun galeriyeYaz(ctx: Context, dosya: File, video: Video): Boolean {
+internal fun galeriyeYaz(ctx: Context, dosya: File, video: Video): Boolean {
     return try {
         val ad = video.baslik.substringBeforeLast('.') + "_kirpildi"
         val deger = ContentValues().apply {
