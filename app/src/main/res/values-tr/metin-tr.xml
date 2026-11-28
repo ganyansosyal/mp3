@@ -182,7 +182,7 @@
     <string name="sv_cubuk">Çubuk sayısı</string>
     <string name="sv_kalinlik">Çubuk kalınlığı</string>
     <string name="sv_yansima">Yansıma</string>
-    <string name="sv_kaldir">Spektrumu kaldır</string>
+    <string name="sv_kaldir">Kaldır</string>
     <string name="sv_bicim">Video biçimi</string>
     <string name="sv_bicim_orijinal">Orijinal (arka plana göre)</string>
     <string name="sv_bicim_dikey">9:16 · TikTok, Reels, Shorts</string>
@@ -194,14 +194,18 @@
     <string name="sv_jest">Önizlemede sürükle: taşı · iki parmakla: büyüt / küçült</string>
     <string name="sv_genislik">Genişlik</string>
     <string name="sv_yatay">Yatay konum</string>
-    <string name="sv_karartma">Arka plan karartma (birden fazla seçebilirsin)</string>
+    <string name="sv_karartma">Arka plan karartma</string>
     <string name="sv_k_tumu">Tümü</string>
     <string name="sv_k_ust">Üst</string>
     <string name="sv_k_alt">Alt</string>
     <string name="sv_k_sol">Sol</string>
     <string name="sv_k_sag">Sağ</string>
     <string name="sv_k_orta">Orta</string>
-    <string name="sv_k_kenar">Kenarlar</string>
+    <string name="sv_k_kenar">Kenar</string>
     <string name="sv_yogunluk">Yoğunluk</string>
     <string name="sv_alan">Alan</string>
+    <string name="sv_k_yok">Yok</string>
+    <string name="sv_resim_ayar">Resmi ayarla</string>
+    <string name="sv_resim_jest">Önizlemede sürükle: kaydır · iki parmakla: büyüt / küçült</string>
+    <string name="sv_sifirla">Sıfırla</string>
 </resources>
