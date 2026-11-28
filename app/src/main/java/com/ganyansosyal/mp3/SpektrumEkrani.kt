@@ -5,7 +5,10 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,12 +23,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.ui.platform.LocalDensity
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import android.app.Activity
-import android.content.ContextWrapper
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.plus
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.tappableElement
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -67,8 +73,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -278,28 +282,13 @@ fun SpektrumStudyosu(model: Mp3Model, ilk: Sarki, yenile: () -> Unit, kapat: () 
         }
     }
 
-    Dialog(
-        onDismissRequest = { if (!kaydediliyor && !sarkiListesi && !disaAktarAcik) kapat() },
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnClickOutside = false)
-    ) {
-        // Dialog'da Compose inset'leri bazı cihazlarda (MIUI vb.) eksik gelir; alt boşlukta gerçek pencere değeri de okunur.
-        val yogunluk = LocalDensity.current
-        val aktivite = remember(ctx) {
-            var c: Context? = ctx
-            while (c is ContextWrapper && c !is Activity) c = c.baseContext
-            c as? Activity
-        }
-        val kokAlt = aktivite?.window?.decorView?.let { ViewCompat.getRootWindowInsets(it) }
-            ?.let { i ->
-                maxOf(
-                    i.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom,
-                    i.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom
-                )
-            } ?: 0
-        val ekAlt = with(yogunluk) {
-            (kokAlt - WindowInsets.navigationBars.getBottom(this)).coerceAtLeast(0).toDp()
-        }
-
+    // Uygulamanın kendi penceresinde tam ekran katman (Dialog değil): sistem çubuğu inset'leri ana ekranlardakiyle aynı ve güvenilir.
+    BackHandler(enabled = !kaydediliyor && !sarkiListesi && !disaAktarAcik) { kapat() }
+    // Cihazdan bağımsız alt boşluk: sistem çubuğu ve dokunulabilir alan (tappable) büyüğü
+    val altInset = with(LocalDensity.current) {
+        WindowInsets.systemBars.union(WindowInsets.tappableElement).getBottom(this).toDp()
+    }
+    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
         Scaffold(
             modifier = Modifier
                 .fillMaxSize()
@@ -309,24 +298,11 @@ fun SpektrumStudyosu(model: Mp3Model, ilk: Sarki, yenile: () -> Unit, kapat: () 
                     yuvarlaklar(ton)
                 },
             containerColor = Color.Transparent,
-            contentWindowInsets = WindowInsets.statusBars,
-            bottomBar = {
-                // Sabit 4 sekmeli dock: sistem tuşlarının her zaman üstünde
-                StudyoSekmeler(
-                    sekme, { sekme = it },
-                    Modifier
-                        .padding(horizontal = 16.dp)
-                        .navigationBarsPadding()
-                        .padding(bottom = ekAlt)
-                )
-            }
+            // Üst: durum çubuğu + çentik/delik; yanlar: yatay çentik. Alt inset'i kart kendi içinde (kaydırma payı olarak) alır.
+            contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
         ) { ic ->
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .padding(ic)
-                    .padding(horizontal = 16.dp)
-            ) {
+            Column(Modifier.fillMaxSize().padding(ic)) {
+            Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)) {
                 // 1) Üst bar (kompakt, en çok 52dp): geri · başlık · Dışa Aktar
                 Row(
                     Modifier.fillMaxWidth().height(52.dp),
@@ -381,10 +357,12 @@ fun SpektrumStudyosu(model: Mp3Model, ilk: Sarki, yenile: () -> Unit, kapat: () 
                     )
                 }
 
+            }
+
                 Spacer(Modifier.height(6.dp))
 
-                // 4) Ayar kartı: ferah, içeriğe göre yükselir (en çok 230dp, sonra kayar)
-                StudyoPanel {
+                // 4) Alt kart: sekmeler kartın üstünde, içerik kayar, kart ekranın altına kadar uzanır
+                StudyoKart(sekme, { sekme = it }, altInset) {
                     when (sekme) {
                         0 -> MedyaPaneli(
                             muzikAd = muzikAd,
@@ -411,9 +389,6 @@ fun SpektrumStudyosu(model: Mp3Model, ilk: Sarki, yenile: () -> Unit, kapat: () 
                         else -> FormatPaneli(bicim, { bicim = it }, kalite, { kalite = it })
                     }
                 }
-
-                // Kart ile dock arasında net 8dp
-                Spacer(Modifier.height(8.dp))
             }
         }
     }

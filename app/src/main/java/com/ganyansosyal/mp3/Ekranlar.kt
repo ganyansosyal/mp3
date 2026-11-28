@@ -118,6 +118,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     var oynatilanVideo by remember { mutableStateOf<Int?>(null) }
     var kirpilanVideo by remember { mutableStateOf<Video?>(null) }
     var kirpilanSarki by remember { mutableStateOf<Sarki?>(null) }
+    var spektrumSarki by remember { mutableStateOf<Sarki?>(null) }
     val favSayi = remember(model.sarkilar, model.favoriler) { model.sarkilar.count { it.id in model.favoriler } }
     var eklenecek by remember { mutableStateOf<Sarki?>(null) }
     var menuUyku by remember { mutableStateOf(false) }
@@ -198,8 +199,8 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
             ) {
                 // Sekme değişimi animasyonsuz: anında geçer
                 when (sekme) {
-                    0 -> MuzikEkrani(model, false, izinIste, { eklenecek = it }) { kirpilanSarki = it }
-                    1 -> MuzikEkrani(model, true, izinIste, { eklenecek = it }) { kirpilanSarki = it }
+                    0 -> MuzikEkrani(model, false, izinIste, { eklenecek = it }, { kirpilanSarki = it }) { spektrumSarki = it }
+                    1 -> MuzikEkrani(model, true, izinIste, { eklenecek = it }, { kirpilanSarki = it }) { spektrumSarki = it }
                     2 -> ListeEkrani(model, acikListe) { acikListe = it }
                     else -> VideoEkrani(model, izinIste, { i -> kirpilanVideo = model.videolar.getOrNull(i) }) { i ->
                         model.duraklat()
@@ -223,6 +224,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
         }
         kirpilanVideo?.let { v -> VideoDuzenleyiciSayfasi(v, { model.videoTara() }) { kirpilanVideo = null } }
         kirpilanSarki?.let { s -> SesDuzenleyiciSayfasi(model, s) { kirpilanSarki = null } }
+        spektrumSarki?.let { x -> SpektrumStudyosu(model, x, { model.videoTara() }) { spektrumSarki = null } }
         if (ekoAcik) EkolayzerEkrani({ ustRenk }) { ekoAcik = false }
         eklenecek?.let { s -> ListeSecDialog(model, s) { eklenecek = null } }
         if (menuUyku) UykuDialog { menuUyku = false }
@@ -680,13 +682,12 @@ private fun MenuOgesi(simge: androidx.compose.ui.graphics.vector.ImageVector, ya
 }
 
 @Composable
-fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (Sarki) -> Unit, kirp: (Sarki) -> Unit) {
+fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (Sarki) -> Unit, kirp: (Sarki) -> Unit, spektrumAc: (Sarki) -> Unit) {
     val odakYonet = LocalFocusManager.current
     val ctxS = LocalContext.current
     var silinecekSarki by remember { mutableStateOf<Sarki?>(null) }
     var bekleyenSarki by remember { mutableStateOf<Sarki?>(null) }
     var adDegisecek by remember { mutableStateOf<Sarki?>(null) }
-    var spektrumSarki by remember { mutableStateOf<Sarki?>(null) }
     val birlestirme = rememberBirlestirme(model)
     BackHandler(enabled = birlestirme.aktif && !birlestirme.calisiyor) { birlestirme.kapat() }
     val silSonucS = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -785,7 +786,7 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                                     kutu = 40.dp,
                                     boyut = 22.dp
                                 )
-                                SarkiMenusu(s, { ekle(s) }, { kirp(s) }, { birlestirme.baslat(s) }, { spektrumSarki = s }, { adDegisecek = s }, { silinecekSarki = s })
+                                SarkiMenusu(s, { ekle(s) }, { kirp(s) }, { birlestirme.baslat(s) }, { spektrumAc(s) }, { adDegisecek = s }, { silinecekSarki = s })
                             }
                         }
                     }
@@ -818,7 +819,6 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
             }
         }
     }
-    spektrumSarki?.let { x -> SpektrumStudyosu(model, x, { model.videoTara() }) { spektrumSarki = null } }
     adDegisecek?.let { x ->
         SarkiAdSayfasi(x.baslik, { yeni -> model.adDegistir(x.id, yeni); adDegisecek = null }) { adDegisecek = null }
     }

@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.coerceAtMost
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -82,26 +84,49 @@ internal fun SpektrumAyar.yerlestir(s: YerSablonu, oran: Float): SpektrumAyar {
     )
 }
 
-private val PANEL_MAKS_YUKSEKLIK = 230.dp
+private val KART_ICERIK_MAKS = 190.dp
+private val KART_KAYDIRMA_PAYI = 24.dp
 
-/** Seçili sekmenin içeriği: koyu kart, ferah iç boşluk; içerik uzarsa kendi içinde kayar. */
+/**
+ * Alt kart: üstte 4 sekme, altında kayan içerik. Kart ekranın altına kadar uzanır (kenardan kenara),
+ * dokunulacak hiçbir şey ekranın en altında durmaz. İçeriğin sonunda [altBosluk] + 24dp kaydırma payı vardır:
+ * telefon alt çubuğu yanlış bildirse bile son satır yukarı çekilip erişilebilir.
+ */
 @Composable
-internal fun StudyoPanel(panel: @Composable ColumnScope.() -> Unit) {
+internal fun StudyoKart(
+    sekme: Int,
+    degis: (Int) -> Unit,
+    altBosluk: Dp,
+    panel: @Composable ColumnScope.() -> Unit
+) {
     val ton = LocalTon.current
-    Box(Modifier.fillMaxWidth().padding(bottom = 3.dp)) {
+    val r = 22.dp
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .drawBehind {
+                // Alt köşeler düz: kart ekranın alt kenarına yapışır
+                val rp = r.toPx()
+                drawRect(yuzeyZemin(ton()), Offset(0f, size.height - rp), Size(size.width, rp))
+            }
+            .kalinYuzey({ yuzeyZemin(ton()) }, r, 3.dp)
+    ) {
+        StudyoSekmeler(sekme, degis, Modifier.padding(horizontal = 8.dp).padding(top = 8.dp, bottom = 2.dp))
         Column(
             Modifier
                 .fillMaxWidth()
-                .heightIn(max = PANEL_MAKS_YUKSEKLIK)
-                .kalinYuzey({ yuzeyZemin(ton()) }, 22.dp, 3.dp)
+                .heightIn(max = KART_ICERIK_MAKS + altBosluk)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            content = panel
-        )
+                .padding(horizontal = 16.dp)
+                .padding(top = 8.dp)
+        ) {
+            panel()
+            Spacer(Modifier.height(altBosluk + KART_KAYDIRMA_PAYI))
+        }
     }
 }
 
-/** Sabit 4 ikonlu sekme çubuğu (Medya, Spektrum, Yerleşim, Format); Scaffold.bottomBar içinde kullanılır. */
+/** Sabit 4 ikonlu sekme çubuğu (Medya, Spektrum, Yerleşim, Format); StudyoKart içinde kullanılır. */
 @Composable
 internal fun StudyoSekmeler(sekme: Int, degis: (Int) -> Unit, modifier: Modifier = Modifier) {
     val sekmeler = listOf(
