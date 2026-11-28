@@ -82,38 +82,37 @@ internal fun SpektrumAyar.yerlestir(s: YerSablonu, oran: Float): SpektrumAyar {
     )
 }
 
-private val PANEL_YUKSEKLIK = 172.dp
+private val PANEL_MAKS_YUKSEKLIK = 230.dp
 
-/**
- * Sade alt panel: üstte seçili sekmenin içeriği (kaydırılabilir koyu kart), altında 4 ikonlu sekme.
- * Renkler tema ve kapak tonundan gelir.
- */
+/** Seçili sekmenin içeriği: koyu kart, ferah iç boşluk; içerik uzarsa kendi içinde kayar. */
 @Composable
-internal fun StudyoDock(sekme: Int, degis: (Int) -> Unit, panel: @Composable ColumnScope.() -> Unit) {
+internal fun StudyoPanel(panel: @Composable ColumnScope.() -> Unit) {
     val ton = LocalTon.current
+    Box(Modifier.fillMaxWidth().padding(bottom = 3.dp)) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = PANEL_MAKS_YUKSEKLIK)
+                .kalinYuzey({ yuzeyZemin(ton()) }, 22.dp, 3.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            content = panel
+        )
+    }
+}
+
+/** Sabit 4 ikonlu sekme çubuğu (Medya, Spektrum, Yerleşim, Format); Scaffold.bottomBar içinde kullanılır. */
+@Composable
+internal fun StudyoSekmeler(sekme: Int, degis: (Int) -> Unit, modifier: Modifier = Modifier) {
     val sekmeler = listOf(
         Triple(Ikon.ResimEkle, R.string.vk_tab_medya, 0),
         Triple(Ikon.Esitleyici, R.string.vk_tab_spektrum, 1),
         Triple(Ikon.Yerlesim, R.string.vk_tab_yerlesim, 2),
         Triple(Ikon.Oran, R.string.vk_tab_format, 3)
     )
-    Column(Modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth().padding(bottom = 3.dp)) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = PANEL_YUKSEKLIK)
-                    .kalinYuzey({ yuzeyZemin(ton()) }, 22.dp, 3.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(12.dp),
-                content = panel
-            )
-        }
-        Spacer(Modifier.height(4.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            for ((simge, ad, i) in sekmeler) {
-                DockSekme(simge, stringResource(ad), sekme == i, Modifier.weight(1f)) { degis(i) }
-            }
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+        for ((simge, ad, i) in sekmeler) {
+            DockSekme(simge, stringResource(ad), sekme == i, Modifier.weight(1f)) { degis(i) }
         }
     }
 }

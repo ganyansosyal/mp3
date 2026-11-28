@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -146,6 +148,36 @@ internal fun StudyoOnizleme(
                     }
                 }
 
+                // Arka plan jesti (her arka plan türünde): tek parmak = kaydır, iki parmak = yakınlaştır/uzaklaştır,
+                // çift dokunuş = sıfırla. Spektrum çerçevesi sahnenin dışında/üstünde olduğundan kendi jestleri öncelikli kalır.
+                val guncelAyar by rememberUpdatedState(ayar)
+                val guncelDegistir by rememberUpdatedState(degistir)
+                val genPx = with(LocalDensity.current) { gen.toPx() }
+                val yukPx = with(LocalDensity.current) { yuk.toPx() }
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .pointerInput(genPx, yukPx) {
+                            detectTransformGestures { _, pan, zoom, _ ->
+                                val a = guncelAyar
+                                val yakin = (a.arkaYakin * zoom).coerceIn(1f, ARKA_EN_COK_YAKIN)
+                                val sinir = (yakin - 1f) / 2f
+                                guncelDegistir(
+                                    a.copy(
+                                        arkaYakin = yakin,
+                                        arkaX = (a.arkaX + pan.x / genPx).coerceIn(-sinir, sinir),
+                                        arkaY = (a.arkaY + pan.y / yukPx).coerceIn(-sinir, sinir)
+                                    )
+                                )
+                            }
+                        }
+                        .pointerInput(Unit) {
+                            detectTapGestures(onDoubleTap = {
+                                guncelDegistir(guncelAyar.copy(arkaYakin = 1f, arkaX = 0f, arkaY = 0f))
+                            })
+                        }
+                )
+
                 if (spektrum == null) {
                     Text(
                         stringResource(R.string.sv_analiz_yuzde, (analiz * 100).toInt()),
@@ -207,6 +239,8 @@ private fun VideoZemini(
 // ---------------------------------------------------------------------------------------------
 // Seçim çerçevesi: taşı, köşelerden orantılı, kenarlardan bağımsız boyutlandır, X ile kaldır
 // ---------------------------------------------------------------------------------------------
+
+private const val ARKA_EN_COK_YAKIN = 4f
 
 private enum class CerceveKenar { SOL, SAG, UST, ALT }
 

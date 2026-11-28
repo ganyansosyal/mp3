@@ -35,12 +35,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -62,8 +62,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.WindowCompat
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -284,45 +282,56 @@ fun SpektrumStudyosu(model: Mp3Model, ilk: Sarki, yenile: () -> Unit, kapat: () 
         onDismissRequest = { if (!kaydediliyor && !sarkiListesi && !disaAktarAcik) kapat() },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnClickOutside = false)
     ) {
-        // Dialog penceresini kenardan kenara yap: sistem çubuğu inset'leri Dialog içinde de doğru gelsin
-        val dialogGorunum = LocalView.current
-        // Dialog'da inset'ler 0 gelebiliyor; Activity penceresindeki gerçek sistem çubuğu yüksekliğini de oku, büyük olanı kullan
+        // Dialog'da Compose inset'leri bazı cihazlarda (MIUI vb.) eksik gelir; alt boşlukta gerçek pencere değeri de okunur.
         val yogunluk = LocalDensity.current
         val aktivite = remember(ctx) {
             var c: Context? = ctx
             while (c is ContextWrapper && c !is Activity) c = c.baseContext
             c as? Activity
         }
-        val kok = aktivite?.window?.decorView?.let { ViewCompat.getRootWindowInsets(it) }
-            ?.getInsets(WindowInsetsCompat.Type.systemBars())
-        val ustInset = with(yogunluk) {
-            maxOf(WindowInsets.statusBars.getTop(this), kok?.top ?: 0).toDp()
+        val kokAlt = aktivite?.window?.decorView?.let { ViewCompat.getRootWindowInsets(it) }
+            ?.let { i ->
+                maxOf(
+                    i.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom,
+                    i.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom
+                )
+            } ?: 0
+        val ekAlt = with(yogunluk) {
+            (kokAlt - WindowInsets.navigationBars.getBottom(this)).coerceAtLeast(0).toDp()
         }
-        val altInset = with(yogunluk) {
-            maxOf(WindowInsets.navigationBars.getBottom(this), kok?.bottom ?: 0).toDp()
-        }
-        SideEffect {
-            (dialogGorunum.parent as? DialogWindowProvider)?.window?.let { w ->
-                WindowCompat.setDecorFitsSystemWindows(w, false)
-            }
-        }
-        Box(
-            Modifier
+
+        Scaffold(
+            modifier = Modifier
                 .fillMaxSize()
                 .background(zemin)
                 .drawBehind {
                     drawRect(Brush.verticalGradient(listOf(ton, altTon(ton))))
                     yuvarlaklar(ton)
-                }
-        ) {
+                },
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets.statusBars,
+            bottomBar = {
+                // Sabit 4 sekmeli dock: sistem tuşlarının her zaman üstünde
+                StudyoSekmeler(
+                    sekme, { sekme = it },
+                    Modifier
+                        .padding(horizontal = 16.dp)
+                        .navigationBarsPadding()
+                        .padding(bottom = ekAlt)
+                )
+            }
+        ) { ic ->
             Column(
                 Modifier
                     .fillMaxSize()
-                    .padding(top = ustInset, bottom = altInset)
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .padding(ic)
+                    .padding(horizontal = 16.dp)
             ) {
-                // 1) Üst bar: geri · başlık · Dışa Aktar
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // 1) Üst bar (kompakt, en çok 52dp): geri · başlık · Dışa Aktar
+                Row(
+                    Modifier.fillMaxWidth().height(52.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     SimgeDugme(Ikon.Geri, { if (!kaydediliyor) kapat() }, yazi)
                     Spacer(Modifier.width(6.dp))
                     Text(
@@ -335,7 +344,7 @@ fun SpektrumStudyosu(model: Mp3Model, ilk: Sarki, yenile: () -> Unit, kapat: () 
                     }
                 }
 
-                // 2) Orta önizleme sahnesi + serbest dönüşüm çerçevesi
+                // 2) Orta önizleme sahnesi: kalan tüm alanı alır, dikey boşluk yok
                 StudyoOnizleme(
                     oran = oran,
                     ayar = ayar,
@@ -349,18 +358,18 @@ fun SpektrumStudyosu(model: Mp3Model, ilk: Sarki, yenile: () -> Unit, kapat: () 
                     ton = ton,
                     videoOynatici = videoOyn,
                     renk = renk,
-                    modifier = Modifier.weight(1f).padding(vertical = 10.dp)
+                    modifier = Modifier.weight(1f)
                 )
 
-                // 3) Zaman çizelgesi: oynat/duraklat + süre + ilerleme çubuğu
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                // 3) Zaman çizelgesi: tek ince satır (40dp), önizlemenin hemen altında
+                Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        Modifier.size(44.dp).clip(CircleShape).background(vurgu).clickable {
+                        Modifier.size(36.dp).clip(CircleShape).background(vurgu).clickable {
                             if (oynuyor) oynatici.pause() else oynatici.play()
                         },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(if (oynuyor) Ikon.Duraklat else Ikon.Oynat, null, tint = cs.onPrimary, modifier = Modifier.size(26.dp))
+                        Icon(if (oynuyor) Ikon.Duraklat else Ikon.Oynat, null, tint = cs.onPrimary, modifier = Modifier.size(22.dp))
                     }
                     Spacer(Modifier.width(10.dp))
                     Text(videoSure(konum) + " / " + videoSure(sure), color = yazi.copy(alpha = 0.8f), fontSize = 12.sp)
@@ -372,8 +381,10 @@ fun SpektrumStudyosu(model: Mp3Model, ilk: Sarki, yenile: () -> Unit, kapat: () 
                     )
                 }
 
-                // 4) Alt kontrol paneli: 4 ikonlu sade dock
-                StudyoDock(sekme, { sekme = it }) {
+                Spacer(Modifier.height(6.dp))
+
+                // 4) Ayar kartı: ferah, içeriğe göre yükselir (en çok 230dp, sonra kayar)
+                StudyoPanel {
                     when (sekme) {
                         0 -> MedyaPaneli(
                             muzikAd = muzikAd,
@@ -400,6 +411,9 @@ fun SpektrumStudyosu(model: Mp3Model, ilk: Sarki, yenile: () -> Unit, kapat: () 
                         else -> FormatPaneli(bicim, { bicim = it }, kalite, { kalite = it })
                     }
                 }
+
+                // Kart ile dock arasında net 8dp
+                Spacer(Modifier.height(8.dp))
             }
         }
     }
