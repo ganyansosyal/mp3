@@ -48,6 +48,11 @@ data class SpektrumAyar(
     val yansima: Boolean = true,
     /** Arka planın bas vuruşlarıyla yakınlaşıp açılma şiddeti (0 kapalı). */
     val ritim: Float = 0.4f,
+    /** Arka plan büyütme (1 = kareyi tam doldurur). */
+    val arkaYakin: Float = 1f,
+    /** Arka plan kaydırma, kare genişliği/yüksekliğine oran; sınır: ±(arkaYakin-1)/2. */
+    val arkaX: Float = 0f,
+    val arkaY: Float = 0f,
     /** [Karartma] bit maskesi; 0 = karartma yok. */
     val karartmaYon: Int = 0,
     /** Karartmanın en koyu noktadaki şiddeti (0..1). */

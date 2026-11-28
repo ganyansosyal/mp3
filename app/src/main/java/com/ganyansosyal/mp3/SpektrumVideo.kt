@@ -99,12 +99,19 @@ internal class SpektrumKatmani(
     }
 }
 
-/** Arka planı bas vuruşlarıyla hafifçe yakınlaştırır (ritim hareketi). Önizleme aynı formülü kullanır. */
+/**
+ * Arka planı kullanıcının büyütme/kaydırma ayarına göre yerleştirir ve bas vuruşlarıyla hafifçe yakınlaştırır.
+ * Önizleme aynı formülü kullanır. Sunum (kırpma) efektinden SONRA çalışır; yani oranlar hedef kareye göredir.
+ * NDC'de kare -1..1 olduğundan kaydırma kare oranının 2 katıdır; y ekseni yukarı doğrudur.
+ */
 @UnstableApi
-internal class RitimEfekti(private val spektrum: Spektrum, private val siddet: Float) : MatrixTransformation {
+internal class ArkaEfekti(private val spektrum: Spektrum, private val a: SpektrumAyar) : MatrixTransformation {
     override fun getMatrix(presentationTimeUs: Long): Matrix {
-        val s = 1f + RITIM_ORANI * siddet * spektrum.bas(presentationTimeUs)
-        return Matrix().apply { setScale(s, s) }
+        val s = a.arkaYakin * (1f + RITIM_ORANI * a.ritim * spektrum.bas(presentationTimeUs))
+        return Matrix().apply {
+            setScale(s, s)
+            postTranslate(2f * a.arkaX, -2f * a.arkaY)
+        }
     }
 }
 
@@ -160,9 +167,9 @@ private suspend fun isle(
     val oran = bicim.oran(bilgi.en.toFloat() / bilgi.boy)
     val (cw, ch) = cikisBoyutu(kalite.yukseklik, oran)
     val efektler = mutableListOf<androidx.media3.common.Effect>()
-    if (ayar.ritim > 0f) efektler += RitimEfekti(spektrum, ayar.ritim)
     // Arka plan kareyi doldurur, taşan kısım ortadan kırpılır
     efektler += Presentation.createForWidthAndHeight(cw, ch, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP)
+    if (ayar.ritim > 0f || ayar.arkaYakin > 1.001f) efektler += ArkaEfekti(spektrum, ayar)
     // Spektrum da karartma da yoksa video yalnızca arka plan + müzik olur
     if (ayar.katmanVar) efektler += OverlayEffect(ImmutableList.of(SpektrumKatmani(spektrum, cw, ch, ayar, renk)))
     val gorsel = Effects(emptyList(), efektler)

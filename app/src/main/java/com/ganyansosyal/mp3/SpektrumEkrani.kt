@@ -294,8 +294,8 @@ fun SpektrumStudyosu(model: Mp3Model, ilk: Sarki, yenile: () -> Unit, kapat: () 
                 Spacer(Modifier.height(8.dp))
 
                 // Canlı önizleme: kayıtta kullanılan çizimin aynısı
-                BoxWithConstraints(Modifier.fillMaxWidth().height(210.dp), contentAlignment = Alignment.Center) {
-                    val gen = minOf(maxWidth, 210.dp * oran)
+                BoxWithConstraints(Modifier.fillMaxWidth().height(190.dp), contentAlignment = Alignment.Center) {
+                    val gen = minOf(maxWidth, 190.dp * oran)
                     Canvas(
                         Modifier
                             .size(gen, gen / oran)
@@ -304,7 +304,16 @@ fun SpektrumStudyosu(model: Mp3Model, ilk: Sarki, yenile: () -> Unit, kapat: () 
                             .pointerInput(Unit) {
                                 detectTransformGestures { _, pan, zoom, _ ->
                                     val a = ayar
-                                    if (a.acik) {
+                                    if (sekme == 1) {
+                                        // Arka plan sekmesinde: sürükle = resmi kaydır, iki parmak = büyüt/küçült
+                                        val y = (a.arkaYakin * zoom).coerceIn(1f, 4f)
+                                        val sinir = (y - 1f) / 2f
+                                        ayar = a.copy(
+                                            arkaYakin = y,
+                                            arkaX = (a.arkaX + pan.x / size.width).coerceIn(-sinir, sinir),
+                                            arkaY = (a.arkaY + pan.y / size.height).coerceIn(-sinir, sinir)
+                                        )
+                                    } else if (a.acik) {
                                         ayar = a.copy(
                                             x = (a.x + pan.x / size.width).coerceIn(0f, 1f),
                                             konum = (a.konum + pan.y / size.height).coerceIn(0.1f, 1f),
@@ -317,8 +326,11 @@ fun SpektrumStudyosu(model: Mp3Model, ilk: Sarki, yenile: () -> Unit, kapat: () 
                     ) {
                         val r = arkaResim
                         // Arka plan ritimle (bas vuruşunda) hafifçe yakınlaşır; videodaki efektle aynı formül
-                        val yakin = 1f + RITIM_ORANI * ayar.ritim * (spektrum?.bas(konum * 1000L) ?: 0f)
-                        withTransform({ scale(yakin, yakin, center) }) {
+                        val yakin = ayar.arkaYakin * (1f + RITIM_ORANI * ayar.ritim * (spektrum?.bas(konum * 1000L) ?: 0f))
+                        withTransform({
+                            translate(ayar.arkaX * size.width, ayar.arkaY * size.height)
+                            scale(yakin, yakin, center)
+                        }) {
                             if (r != null) {
                                 // Kareyi dolduracak şekilde ortadan kırp (videodaki "sığdır ve kırp" ile aynı)
                                 val hedefOran = size.width / size.height
@@ -375,7 +387,7 @@ fun SpektrumStudyosu(model: Mp3Model, ilk: Sarki, yenile: () -> Unit, kapat: () 
                     adlar.forEachIndexed { i, ad -> SekmeHap(stringResource(ad), sekme == i, Modifier.weight(1f)) { sekme = i } }
                 }
 
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
                     when (sekme) {
                         0 -> {
                             SecimKarti(Ikon.Nota, stringResource(R.string.sv_sarki), muzikAd) { sarkiListesi = true }
@@ -391,7 +403,7 @@ fun SpektrumStudyosu(model: Mp3Model, ilk: Sarki, yenile: () -> Unit, kapat: () 
                             ) { arkaSec.launch(arrayOf("video/*", "image/*")) }
                             if (arka != null) {
                                 Spacer(Modifier.height(6.dp))
-                                SarkiKirpDugme(stringResource(R.string.sv_arka_kaldir), false, Modifier.fillMaxWidth()) {
+                                SarkiKirpDugme(stringResource(R.string.sv_arka_kaldir), false, Modifier.width(180.dp)) {
                                     arka = null; arkaAd = null; arkaVideo = false
                                 }
                             }
@@ -399,30 +411,57 @@ fun SpektrumStudyosu(model: Mp3Model, ilk: Sarki, yenile: () -> Unit, kapat: () 
                                 Spacer(Modifier.height(6.dp))
                                 Text(stringResource(R.string.sv_onizleme_not), color = yazi.copy(alpha = 0.65f), fontSize = 12.sp)
                             }
-                            Spacer(Modifier.height(12.dp))
-                            Text(stringResource(R.string.sv_karartma), color = yazi.copy(alpha = 0.7f), fontSize = 13.sp)
-                            Spacer(Modifier.height(6.dp))
-                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                val yonler = listOf(
-                                    Karartma.TUMU to R.string.sv_k_tumu, Karartma.UST to R.string.sv_k_ust,
-                                    Karartma.ALT to R.string.sv_k_alt, Karartma.SOL to R.string.sv_k_sol,
-                                    Karartma.SAG to R.string.sv_k_sag, Karartma.ORTA to R.string.sv_k_orta,
-                                    Karartma.KENAR to R.string.sv_k_kenar
+                            Spacer(Modifier.height(14.dp))
+                            Text(stringResource(R.string.sv_resim_ayar), color = yazi, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.sv_resim_jest), color = yazi.copy(alpha = 0.6f), fontSize = 12.sp)
+                            AyarSlider(stringResource(R.string.sv_boyut), ayar.arkaYakin, 1f..4f) { y ->
+                                val sinir = (y - 1f) / 2f
+                                ayar = ayar.copy(
+                                    arkaYakin = y,
+                                    arkaX = ayar.arkaX.coerceIn(-sinir, sinir),
+                                    arkaY = ayar.arkaY.coerceIn(-sinir, sinir)
                                 )
-                                for ((bit, ad) in yonler) {
-                                    SekmeHap(stringResource(ad), ayar.karartmaYon and bit != 0, Modifier.width(78.dp)) {
-                                        ayar = ayar.copy(karartmaYon = ayar.karartmaYon xor bit)
+                            }
+                            if (ayar.arkaYakin > 1.02f) {
+                                val sinir = (ayar.arkaYakin - 1f) / 2f
+                                AyarSlider(stringResource(R.string.sv_yatay), ayar.arkaX, -sinir..sinir) { ayar = ayar.copy(arkaX = it) }
+                                AyarSlider(stringResource(R.string.sv_konum), ayar.arkaY, -sinir..sinir) { ayar = ayar.copy(arkaY = it) }
+                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                                    SarkiKirpDugme(stringResource(R.string.sv_sifirla), false, Modifier.width(150.dp)) {
+                                        ayar = ayar.copy(arkaYakin = 1f, arkaX = 0f, arkaY = 0f)
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(14.dp))
+                            Text(stringResource(R.string.sv_karartma), color = yazi, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.height(8.dp))
+                            // Tek seçim: seçilen yön ötekinin yerini alır. Hepsi ekranda, kaydırma yok.
+                            val yonler = listOf(
+                                0 to R.string.sv_k_yok, Karartma.TUMU to R.string.sv_k_tumu,
+                                Karartma.UST to R.string.sv_k_ust, Karartma.ALT to R.string.sv_k_alt,
+                                Karartma.SOL to R.string.sv_k_sol, Karartma.SAG to R.string.sv_k_sag,
+                                Karartma.ORTA to R.string.sv_k_orta, Karartma.KENAR to R.string.sv_k_kenar
+                            )
+                            for (satir in yonler.chunked(4)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    for ((bit, ad) in satir) {
+                                        SekmeHap(stringResource(ad), ayar.karartmaYon == bit, Modifier.weight(1f)) {
+                                            ayar = ayar.copy(karartmaYon = bit)
+                                        }
                                     }
                                 }
                             }
                             if (ayar.karartmaYon != 0) {
-                                Spacer(Modifier.height(4.dp))
                                 AyarSlider(stringResource(R.string.sv_yogunluk), ayar.karartma, 0f..1f) { ayar = ayar.copy(karartma = it) }
-                                AyarSlider(stringResource(R.string.sv_alan), ayar.karartmaAlan, 0.1f..1f) { ayar = ayar.copy(karartmaAlan = it) }
+                                if (ayar.karartmaYon != Karartma.TUMU) {
+                                    AyarSlider(stringResource(R.string.sv_alan), ayar.karartmaAlan, 0.1f..1f) { ayar = ayar.copy(karartmaAlan = it) }
+                                }
                             }
-                            Spacer(Modifier.height(10.dp))
-                            AyarSlider(stringResource(R.string.sv_ritim), ayar.ritim, 0f..1f) { ayar = ayar.copy(ritim = it) }
+                            Spacer(Modifier.height(14.dp))
+                            Text(stringResource(R.string.sv_ritim), color = yazi, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.height(2.dp))
                             Text(stringResource(R.string.sv_ritim_not), color = yazi.copy(alpha = 0.6f), fontSize = 12.sp)
+                            Slider(value = ayar.ritim, onValueChange = { ayar = ayar.copy(ritim = it) }, valueRange = 0f..1f)
                         }
                         2 -> SpektrumSekmesi(ayar, palet) { ayar = it }
                         else -> {
@@ -520,12 +559,13 @@ private fun SpektrumSekmesi(ayar: SpektrumAyar, palet: List<Color>, degis: (Spek
     AyarSlider(stringResource(R.string.sv_konum), ayar.konum, 0.1f..1f) { degis(ayar.copy(konum = it)) }
     AyarSlider(stringResource(R.string.sv_cubuk), ayar.bant.toFloat(), 16f..64f) { degis(ayar.copy(bant = it.toInt())) }
     AyarSlider(stringResource(R.string.sv_kalinlik), ayar.kalinlik, 0.3f..0.9f) { degis(ayar.copy(kalinlik = it)) }
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.sv_yansima), color = yazi, fontSize = 14.sp, modifier = Modifier.weight(1f))
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.sv_yansima), color = yazi, fontSize = 14.sp)
+        Spacer(Modifier.width(10.dp))
         Switch(checked = ayar.yansima, onCheckedChange = { degis(ayar.copy(yansima = it)) })
+        Spacer(Modifier.weight(1f))
+        SarkiKirpDugme(stringResource(R.string.sv_kaldir), false, Modifier.width(170.dp)) { degis(ayar.copy(acik = false)) }
     }
-    Spacer(Modifier.height(6.dp))
-    SarkiKirpDugme(stringResource(R.string.sv_kaldir), false, Modifier.fillMaxWidth()) { degis(ayar.copy(acik = false)) }
 }
 
 @Composable
