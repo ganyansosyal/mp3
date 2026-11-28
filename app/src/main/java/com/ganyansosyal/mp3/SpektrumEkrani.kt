@@ -12,6 +12,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -64,16 +66,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -146,6 +151,7 @@ fun SpektrumStudyosu(model: Mp3Model, ilk: Sarki, yenile: () -> Unit, kapat: () 
     var arkaAd by remember { mutableStateOf<String?>(null) }
     var arkaVideo by remember { mutableStateOf(false) }
     var kalite by remember { mutableStateOf(SpektrumKalite.HD) }
+    var bicim by remember { mutableStateOf(SpektrumBicim.ORIJINAL) }
     var ayar by remember { mutableStateOf(SpektrumAyar()) }
     var sekme by remember { mutableIntStateOf(0) }
     var sarkiListesi by remember { mutableStateOf(false) }
@@ -209,7 +215,7 @@ fun SpektrumStudyosu(model: Mp3Model, ilk: Sarki, yenile: () -> Unit, kapat: () 
         val u = arka
         value = if (u == null) null else withContext(Dispatchers.IO) { arkaYukle(ctx, u, arkaVideo) }
     }
-    val oran = arkaResim?.let { it.width.toFloat() / it.height } ?: (16f / 9f)
+    val oran = bicim.oran(arkaResim?.let { it.width.toFloat() / it.height } ?: (16f / 9f))
     val cizici = remember { SpektrumCizici() }
 
     // Kaydederken ekran kapanmasın
@@ -242,7 +248,7 @@ fun SpektrumStudyosu(model: Mp3Model, ilk: Sarki, yenile: () -> Unit, kapat: () 
                 Toast.makeText(ctx, ctx.getString(R.string.sv_hata), Toast.LENGTH_LONG).show()
                 return@launch
             }
-            val ok = spektrumVideoUret(ctx, muzik, hazir.first, hazir.second, kalite, renk, ayarSon, sp) { ilerleme = it }
+            val ok = spektrumVideoUret(ctx, muzik, hazir.first, hazir.second, kalite, bicim, renk, ayarSon, sp) { ilerleme = it }
             kaydediliyor = false
             if (ok) {
                 yenile()
@@ -288,14 +294,46 @@ fun SpektrumStudyosu(model: Mp3Model, ilk: Sarki, yenile: () -> Unit, kapat: () 
                 Spacer(Modifier.height(8.dp))
 
                 // Canlı önizleme: kayıtta kullanılan çizimin aynısı
-                BoxWithConstraints(Modifier.fillMaxWidth().height(240.dp), contentAlignment = Alignment.Center) {
-                    val gen = minOf(maxWidth, 240.dp * oran)
-                    Canvas(Modifier.size(gen, gen / oran).clip(RoundedCornerShape(14.dp))) {
+                BoxWithConstraints(Modifier.fillMaxWidth().height(210.dp), contentAlignment = Alignment.Center) {
+                    val gen = minOf(maxWidth, 210.dp * oran)
+                    Canvas(
+                        Modifier
+                            .size(gen, gen / oran)
+                            .clip(RoundedCornerShape(14.dp))
+                            // Parmakla sürükle: spektrumu taşı; iki parmakla: büyüt / küçült
+                            .pointerInput(Unit) {
+                                detectTransformGestures { _, pan, zoom, _ ->
+                                    val a = ayar
+                                    if (a.acik) {
+                                        ayar = a.copy(
+                                            x = (a.x + pan.x / size.width).coerceIn(0f, 1f),
+                                            konum = (a.konum + pan.y / size.height).coerceIn(0.1f, 1f),
+                                            genislik = (a.genislik * zoom).coerceIn(0.2f, 1.2f),
+                                            yukseklik = (a.yukseklik * zoom).coerceIn(0.05f, 0.8f)
+                                        )
+                                    }
+                                }
+                            }
+                    ) {
                         val r = arkaResim
-                        if (r != null) {
-                            drawImage(r, dstSize = IntSize(size.width.toInt(), size.height.toInt()))
-                        } else {
-                            drawRect(Brush.verticalGradient(listOf(ton, altTon(ton))))
+                        // Arka plan ritimle (bas vuruşunda) hafifçe yakınlaşır; videodaki efektle aynı formül
+                        val yakin = 1f + RITIM_ORANI * ayar.ritim * (spektrum?.bas(konum * 1000L) ?: 0f)
+                        withTransform({ scale(yakin, yakin, center) }) {
+                            if (r != null) {
+                                // Kareyi dolduracak şekilde ortadan kırp (videodaki "sığdır ve kırp" ile aynı)
+                                val hedefOran = size.width / size.height
+                                val kaynakOran = r.width.toFloat() / r.height
+                                val sw = if (kaynakOran > hedefOran) (r.height * hedefOran).toInt() else r.width
+                                val sh = if (kaynakOran > hedefOran) r.height else (r.width / hedefOran).toInt()
+                                drawImage(
+                                    r,
+                                    srcOffset = IntOffset((r.width - sw) / 2, (r.height - sh) / 2),
+                                    srcSize = IntSize(sw, sh),
+                                    dstSize = IntSize(size.width.toInt(), size.height.toInt())
+                                )
+                            } else {
+                                drawRect(Brush.verticalGradient(listOf(ton, altTon(ton))))
+                            }
                         }
                         val renk = palet[ayar.renkNo.coerceIn(0, palet.lastIndex)].toArgb()
                         drawIntoCanvas {
@@ -337,7 +375,7 @@ fun SpektrumStudyosu(model: Mp3Model, ilk: Sarki, yenile: () -> Unit, kapat: () 
                     adlar.forEachIndexed { i, ad -> SekmeHap(stringResource(ad), sekme == i, Modifier.weight(1f)) { sekme = i } }
                 }
 
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 28.dp)) {
                     when (sekme) {
                         0 -> {
                             SecimKarti(Ikon.Nota, stringResource(R.string.sv_sarki), muzikAd) { sarkiListesi = true }
@@ -361,9 +399,43 @@ fun SpektrumStudyosu(model: Mp3Model, ilk: Sarki, yenile: () -> Unit, kapat: () 
                                 Spacer(Modifier.height(6.dp))
                                 Text(stringResource(R.string.sv_onizleme_not), color = yazi.copy(alpha = 0.65f), fontSize = 12.sp)
                             }
+                            Spacer(Modifier.height(12.dp))
+                            Text(stringResource(R.string.sv_karartma), color = yazi.copy(alpha = 0.7f), fontSize = 13.sp)
+                            Spacer(Modifier.height(6.dp))
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                val yonler = listOf(
+                                    Karartma.TUMU to R.string.sv_k_tumu, Karartma.UST to R.string.sv_k_ust,
+                                    Karartma.ALT to R.string.sv_k_alt, Karartma.SOL to R.string.sv_k_sol,
+                                    Karartma.SAG to R.string.sv_k_sag, Karartma.ORTA to R.string.sv_k_orta,
+                                    Karartma.KENAR to R.string.sv_k_kenar
+                                )
+                                for ((bit, ad) in yonler) {
+                                    SekmeHap(stringResource(ad), ayar.karartmaYon and bit != 0, Modifier.width(78.dp)) {
+                                        ayar = ayar.copy(karartmaYon = ayar.karartmaYon xor bit)
+                                    }
+                                }
+                            }
+                            if (ayar.karartmaYon != 0) {
+                                Spacer(Modifier.height(4.dp))
+                                AyarSlider(stringResource(R.string.sv_yogunluk), ayar.karartma, 0f..1f) { ayar = ayar.copy(karartma = it) }
+                                AyarSlider(stringResource(R.string.sv_alan), ayar.karartmaAlan, 0.1f..1f) { ayar = ayar.copy(karartmaAlan = it) }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            AyarSlider(stringResource(R.string.sv_ritim), ayar.ritim, 0f..1f) { ayar = ayar.copy(ritim = it) }
+                            Text(stringResource(R.string.sv_ritim_not), color = yazi.copy(alpha = 0.6f), fontSize = 12.sp)
                         }
                         2 -> SpektrumSekmesi(ayar, palet) { ayar = it }
                         else -> {
+                            Text(stringResource(R.string.sv_bicim), color = yazi.copy(alpha = 0.7f), fontSize = 13.sp)
+                            Spacer(Modifier.height(6.dp))
+                            val bicimAdlari = listOf(
+                                R.string.sv_bicim_orijinal, R.string.sv_bicim_dikey, R.string.sv_bicim_kare,
+                                R.string.sv_bicim_portre, R.string.sv_bicim_yatay
+                            )
+                            SpektrumBicim.values().forEachIndexed { i, b ->
+                                KaliteSecenegi(stringResource(bicimAdlari[i]), bicim == b, Modifier.fillMaxWidth()) { bicim = b }
+                            }
+                            Spacer(Modifier.height(10.dp))
                             Text(stringResource(R.string.sv_kalite), color = yazi.copy(alpha = 0.7f), fontSize = 13.sp)
                             Spacer(Modifier.height(6.dp))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -440,8 +512,12 @@ private fun SpektrumSekmesi(ayar: SpektrumAyar, palet: List<Color>, degis: (Spek
         }
     }
     Spacer(Modifier.height(10.dp))
-    AyarSlider(stringResource(R.string.sv_boyut), ayar.yukseklik, 0.1f..0.6f) { degis(ayar.copy(yukseklik = it)) }
-    AyarSlider(stringResource(R.string.sv_konum), ayar.konum, 0.3f..0.95f) { degis(ayar.copy(konum = it)) }
+    Text(stringResource(R.string.sv_jest), color = yazi.copy(alpha = 0.6f), fontSize = 12.sp)
+    Spacer(Modifier.height(4.dp))
+    AyarSlider(stringResource(R.string.sv_boyut), ayar.yukseklik, 0.05f..0.8f) { degis(ayar.copy(yukseklik = it)) }
+    AyarSlider(stringResource(R.string.sv_genislik), ayar.genislik, 0.2f..1.2f) { degis(ayar.copy(genislik = it)) }
+    AyarSlider(stringResource(R.string.sv_yatay), ayar.x, 0f..1f) { degis(ayar.copy(x = it)) }
+    AyarSlider(stringResource(R.string.sv_konum), ayar.konum, 0.1f..1f) { degis(ayar.copy(konum = it)) }
     AyarSlider(stringResource(R.string.sv_cubuk), ayar.bant.toFloat(), 16f..64f) { degis(ayar.copy(bant = it.toInt())) }
     AyarSlider(stringResource(R.string.sv_kalinlik), ayar.kalinlik, 0.3f..0.9f) { degis(ayar.copy(kalinlik = it)) }
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -455,8 +531,10 @@ private fun SpektrumSekmesi(ayar: SpektrumAyar, palet: List<Color>, degis: (Spek
 @Composable
 private fun AyarSlider(etiket: String, deger: Float, aralik: ClosedFloatingPointRange<Float>, degis: (Float) -> Unit) {
     val yazi = MaterialTheme.colorScheme.onSurface
-    Text(etiket, color = yazi.copy(alpha = 0.7f), fontSize = 13.sp)
-    Slider(value = deger.coerceIn(aralik), onValueChange = degis, valueRange = aralik)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(etiket, color = yazi.copy(alpha = 0.7f), fontSize = 13.sp, modifier = Modifier.width(104.dp))
+        Slider(value = deger.coerceIn(aralik), onValueChange = degis, valueRange = aralik, modifier = Modifier.weight(1f))
+    }
 }
 
 /** Şablon kartı: küçük çubuk resmi ve ad. Dokununca katman eklenir. */

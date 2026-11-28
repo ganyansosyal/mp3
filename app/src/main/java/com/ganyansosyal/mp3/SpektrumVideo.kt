@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Shader
 import android.media.MediaMetadataRetriever
@@ -19,6 +20,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BitmapOverlay
+import androidx.media3.effect.MatrixTransformation
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
@@ -37,7 +39,6 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.coroutines.resume
-import kotlin.math.roundToInt
 
 /** Çıkış kalitesi: kısa kenar yüksekliği ve hedef bit hızı. */
 enum class SpektrumKalite(val yukseklik: Int, val bitHizi: Int, val etiket: String) {
@@ -81,13 +82,34 @@ internal class SpektrumKatmani(
 ) : BitmapOverlay() {
     private val cizici = SpektrumCizici()
 
+    // Katman çıkış karesiyle AYNI boyutta olmalı (Media3 katmanı piksel boyutuyla yerleştirir; küçük olursa ortada küçük kalır).
+    // GL katmanı aynı Bitmap nesnesini tekrar yüklemez; bu yüzden iki bitmap sırayla kullanılır (her karede nesne farklı).
+    private val bitmapler = arrayOf(
+        Bitmap.createBitmap(en, boy, Bitmap.Config.ARGB_8888),
+        Bitmap.createBitmap(en, boy, Bitmap.Config.ARGB_8888)
+    )
+    private var sira = 0
+
     override fun getBitmap(presentationTimeUs: Long): Bitmap {
-        // GL katmanı aynı Bitmap nesnesini tekrar yüklemez; bu yüzden her karede yeni nesne üretilir
-        val bmp = Bitmap.createBitmap(en, boy, Bitmap.Config.ARGB_8888)
+        sira = 1 - sira
+        val bmp = bitmapler[sira]
+        bmp.eraseColor(android.graphics.Color.TRANSPARENT)
         cizici.ciz(Canvas(bmp), en, boy, spektrum, presentationTimeUs, ayar, renk)
         return bmp
     }
 }
+
+/** Arka planı bas vuruşlarıyla hafifçe yakınlaştırır (ritim hareketi). Önizleme aynı formülü kullanır. */
+@UnstableApi
+internal class RitimEfekti(private val spektrum: Spektrum, private val siddet: Float) : MatrixTransformation {
+    override fun getMatrix(presentationTimeUs: Long): Matrix {
+        val s = 1f + RITIM_ORANI * siddet * spektrum.bas(presentationTimeUs)
+        return Matrix().apply { setScale(s, s) }
+    }
+}
+
+/** Ritim hareketinde en fazla yakınlaşma (siddet 1 iken %12). */
+internal const val RITIM_ORANI = 0.12f
 
 /** Arka plan seçilmediyse tema renklerinden 1280x720 düz gradyan görsel üretir. */
 internal fun gradyanArka(ctx: Context, ust: Int, alt: Int): Pair<Uri, ArkaBilgi> {
@@ -112,6 +134,7 @@ internal suspend fun spektrumVideoUret(
     arka: Uri,
     arkaBilgi: ArkaBilgi,
     kalite: SpektrumKalite,
+    bicim: SpektrumBicim,
     renk: Int,
     ayar: SpektrumAyar,
     spektrum: Spektrum,
@@ -119,7 +142,7 @@ internal suspend fun spektrumVideoUret(
 ): Boolean {
     val gecici = File(ctx.cacheDir, "spektrum_${System.currentTimeMillis()}.mp4")
     try {
-        val tamam = withContext(Dispatchers.Main) { isle(ctx, muzik, arka, arkaBilgi, kalite, renk, ayar, spektrum, gecici, ilerleme) }
+        val tamam = withContext(Dispatchers.Main) { isle(ctx, muzik, arka, arkaBilgi, kalite, bicim, renk, ayar, spektrum, gecici, ilerleme) }
         if (!tamam) return false
         return withContext(Dispatchers.IO) { galeriyeKaydet(ctx, gecici) }
     } finally {
@@ -129,16 +152,19 @@ internal suspend fun spektrumVideoUret(
 
 @UnstableApi
 private suspend fun isle(
-    ctx: Context, muzik: Uri, arka: Uri, bilgi: ArkaBilgi, kalite: SpektrumKalite,
+    ctx: Context, muzik: Uri, arka: Uri, bilgi: ArkaBilgi, kalite: SpektrumKalite, bicim: SpektrumBicim,
     renk: Int, ayar: SpektrumAyar, spektrum: Spektrum, hedef: File, ilerleme: (Float) -> Unit
 ): Boolean = suspendCancellableCoroutine { devam ->
     val sureMs = spektrum.sureUs / 1000L
-    // Katman çözünürlüğü düşük tutulur (hızlı); sahneye gerilir. En-boy oranı arka planla aynı
-    val kw = 720
-    val kh = ((kw.toFloat() * bilgi.boy / bilgi.en) / 2f).roundToInt() * 2
-    val efektler = mutableListOf<androidx.media3.common.Effect>(Presentation.createForHeight(kalite.yukseklik))
-    // Spektrum katmanı eklenmediyse video yalnızca arka plan + müzik olur
-    if (ayar.acik) efektler += OverlayEffect(ImmutableList.of(SpektrumKatmani(spektrum, kw, kh.coerceAtLeast(2), ayar, renk)))
+    // Seçilen biçime (9:16, 1:1, 4:5, 16:9 veya orijinal) göre çıkış boyutu; kalite kısa kenarı belirler
+    val oran = bicim.oran(bilgi.en.toFloat() / bilgi.boy)
+    val (cw, ch) = cikisBoyutu(kalite.yukseklik, oran)
+    val efektler = mutableListOf<androidx.media3.common.Effect>()
+    if (ayar.ritim > 0f) efektler += RitimEfekti(spektrum, ayar.ritim)
+    // Arka plan kareyi doldurur, taşan kısım ortadan kırpılır
+    efektler += Presentation.createForWidthAndHeight(cw, ch, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP)
+    // Spektrum da karartma da yoksa video yalnızca arka plan + müzik olur
+    if (ayar.katmanVar) efektler += OverlayEffect(ImmutableList.of(SpektrumKatmani(spektrum, cw, ch, ayar, renk)))
     val gorsel = Effects(emptyList(), efektler)
 
     val kirpma = MediaItem.ClippingConfiguration.Builder().setEndPositionMs(sureMs).build()
