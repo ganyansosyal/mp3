@@ -84,7 +84,6 @@ internal fun SpektrumAyar.yerlestir(s: YerSablonu, oran: Float): SpektrumAyar {
     )
 }
 
-private val KART_ICERIK_MAKS = 190.dp
 private val KART_KAYDIRMA_PAYI = 24.dp
 
 /**
@@ -97,6 +96,7 @@ internal fun StudyoKart(
     sekme: Int,
     degis: (Int) -> Unit,
     altBosluk: Dp,
+    icerikMaks: Dp,
     panel: @Composable ColumnScope.() -> Unit
 ) {
     val ton = LocalTon.current
@@ -111,14 +111,18 @@ internal fun StudyoKart(
             }
             .kalinYuzey({ yuzeyZemin(ton()) }, r, 3.dp)
     ) {
-        StudyoSekmeler(sekme, degis, Modifier.padding(horizontal = 8.dp).padding(top = 8.dp, bottom = 2.dp))
+        StudyoSekmeler(sekme, degis, Modifier.padding(horizontal = 8.dp).padding(top = 8.dp, bottom = 6.dp))
+        Box(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.5.dp)
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
+        )
         Column(
             Modifier
                 .fillMaxWidth()
-                .heightIn(max = KART_ICERIK_MAKS + altBosluk)
+                .heightIn(max = icerikMaks)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
-                .padding(top = 8.dp)
+                .padding(top = 10.dp)
         ) {
             panel()
             Spacer(Modifier.height(altBosluk + KART_KAYDIRMA_PAYI))
@@ -187,9 +191,7 @@ internal fun MedyaPaneli(
     if (uzunMuzik) {
         Text(stringResource(R.string.sv_uzun), color = yazi.copy(alpha = 0.6f), fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
     }
-    Spacer(Modifier.height(8.dp))
-    Text(stringResource(R.string.vk_arka_baslik), color = yazi.copy(alpha = 0.7f), fontSize = 12.sp)
-    Spacer(Modifier.height(4.dp))
+    Spacer(Modifier.height(6.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         StudyoHap(stringResource(R.string.vk_arka_video), arkaTur == StudyoArka.VIDEO, Modifier.weight(1f), videoSec)
         StudyoHap(stringResource(R.string.vk_arka_gorsel), arkaTur == StudyoArka.GORSEL, Modifier.weight(1f), gorselSec)
@@ -202,13 +204,13 @@ internal fun MedyaPaneli(
         )
     }
     if (arkaTur == StudyoArka.DUZ) {
-        Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Spacer(Modifier.height(4.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             DuzRenkler.forEachIndexed { i, c ->
                 val secili = duzRenkNo == i
                 Box(
                     Modifier
-                        .size(34.dp)
+                        .size(28.dp)
                         .clip(CircleShape)
                         .background(if (c != null) Brush.linearGradient(listOf(c, c)) else Brush.verticalGradient(listOf(ton, altTon(ton))))
                         .border(if (secili) 3.dp else 1.dp, if (secili) yazi else yazi.copy(alpha = 0.3f), CircleShape)
@@ -218,8 +220,34 @@ internal fun MedyaPaneli(
         }
     }
     Spacer(Modifier.height(6.dp))
-    AnahtarSatiri(stringResource(R.string.vk_karartma), stringResource(R.string.vk_karartma_alt), karartma, karartmaDegis)
-    AnahtarSatiri(stringResource(R.string.vk_ritim), stringResource(R.string.vk_ritim_alt), ritim, ritimDegis)
+    // İki ayar yan yana kompakt kutu: açıklama yazısı yok, yükseklik yaklaşık yarıya iner
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        AnahtarKutusu(stringResource(R.string.vk_karartma), karartma, karartmaDegis, Modifier.weight(1f))
+        AnahtarKutusu(stringResource(R.string.vk_ritim), ritim, ritimDegis, Modifier.weight(1f))
+    }
+}
+
+/** Yan yana iki ayar için kompakt kutu: üstte başlık (en çok 2 satır), altta anahtar. */
+@Composable
+private fun AnahtarKutusu(baslik: String, acik: Boolean, degis: (Boolean) -> Unit, modifier: Modifier) {
+    val ton = LocalTon.current
+    val cs = MaterialTheme.colorScheme
+    Box(modifier.padding(bottom = 3.dp)) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .kalinYuzey({ lerp(ton(), Color.White, 0.08f) }, 16.dp, 3.dp)
+                .clickable { degis(!acik) }
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+        ) {
+            Text(
+                baslik, color = cs.onSurface, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                lineHeight = 15.sp, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(4.dp))
+            Switch(checked = acik, onCheckedChange = degis)
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------------

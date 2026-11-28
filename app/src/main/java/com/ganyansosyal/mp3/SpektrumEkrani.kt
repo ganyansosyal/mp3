@@ -13,6 +13,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -300,7 +301,10 @@ fun SpektrumStudyosu(model: Mp3Model, ilk: Sarki, yenile: () -> Unit, kapat: () 
             // Üst: durum çubuğu + çentik/delik; yanlar: yatay çentik. Alt inset'i kart kendi içinde (kaydırma payı olarak) alır.
             contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
         ) { ic ->
-            Column(Modifier.fillMaxSize().padding(ic)) {
+            BoxWithConstraints(Modifier.fillMaxSize().padding(ic)) {
+            // Alt kart en çok alanın ~%52'sini alır (içerik kısaysa daha az); kalan alan önizlemeye gider, video küçülür
+            val icerikMaks = (maxHeight * 0.52f - 66.dp).coerceAtLeast(120.dp)
+            Column(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)) {
                 // 1) Üst bar (kompakt, en çok 52dp): geri · başlık · Dışa Aktar
                 Row(
@@ -361,7 +365,7 @@ fun SpektrumStudyosu(model: Mp3Model, ilk: Sarki, yenile: () -> Unit, kapat: () 
                 Spacer(Modifier.height(6.dp))
 
                 // 4) Alt kart: sekmeler kartın üstünde, içerik kayar, kart ekranın altına kadar uzanır
-                StudyoKart(sekme, { sekme = it }, altInset) {
+                StudyoKart(sekme, { sekme = it }, altInset, icerikMaks) {
                     when (sekme) {
                         0 -> MedyaPaneli(
                             muzikAd = muzikAd,
@@ -388,6 +392,7 @@ fun SpektrumStudyosu(model: Mp3Model, ilk: Sarki, yenile: () -> Unit, kapat: () 
                         else -> FormatPaneli(bicim, { bicim = it }, kalite, { kalite = it })
                     }
                 }
+            }
             }
         }
     }
