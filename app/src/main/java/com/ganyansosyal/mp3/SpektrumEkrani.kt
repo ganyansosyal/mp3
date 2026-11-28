@@ -18,6 +18,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.ui.platform.LocalDensity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import android.app.Activity
+import android.content.ContextWrapper
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -278,6 +286,21 @@ fun SpektrumStudyosu(model: Mp3Model, ilk: Sarki, yenile: () -> Unit, kapat: () 
     ) {
         // Dialog penceresini kenardan kenara yap: sistem çubuğu inset'leri Dialog içinde de doğru gelsin
         val dialogGorunum = LocalView.current
+        // Dialog'da inset'ler 0 gelebiliyor; Activity penceresindeki gerçek sistem çubuğu yüksekliğini de oku, büyük olanı kullan
+        val yogunluk = LocalDensity.current
+        val aktivite = remember(ctx) {
+            var c: Context? = ctx
+            while (c is ContextWrapper && c !is Activity) c = c.baseContext
+            c as? Activity
+        }
+        val kok = aktivite?.window?.decorView?.let { ViewCompat.getRootWindowInsets(it) }
+            ?.getInsets(WindowInsetsCompat.Type.systemBars())
+        val ustInset = with(yogunluk) {
+            maxOf(WindowInsets.statusBars.getTop(this), kok?.top ?: 0).toDp()
+        }
+        val altInset = with(yogunluk) {
+            maxOf(WindowInsets.navigationBars.getBottom(this), kok?.bottom ?: 0).toDp()
+        }
         SideEffect {
             (dialogGorunum.parent as? DialogWindowProvider)?.window?.let { w ->
                 WindowCompat.setDecorFitsSystemWindows(w, false)
@@ -295,8 +318,7 @@ fun SpektrumStudyosu(model: Mp3Model, ilk: Sarki, yenile: () -> Unit, kapat: () 
             Column(
                 Modifier
                     .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
+                    .padding(top = ustInset, bottom = altInset)
                     .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
                 // 1) Üst bar: geri · başlık · Dışa Aktar
@@ -327,7 +349,7 @@ fun SpektrumStudyosu(model: Mp3Model, ilk: Sarki, yenile: () -> Unit, kapat: () 
                     ton = ton,
                     videoOynatici = videoOyn,
                     renk = renk,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).padding(vertical = 10.dp)
                 )
 
                 // 3) Zaman çizelgesi: oynat/duraklat + süre + ilerleme çubuğu
