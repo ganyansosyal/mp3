@@ -145,7 +145,7 @@
     <string name="wifi_web_buyuk">File too large or no space</string>
 
     <string name="sv_menu">Create Audio Spectrum Video</string>
-    <string name="sv_baslik">Audio Spectrum Video</string>
+    <string name="sv_baslik">Audio Spectrum</string>
     <string name="sv_sarki">Song (MP3)</string>
     <string name="sv_sec">Choose a song</string>
     <string name="sv_arka">Background (video / image)</string>
@@ -170,7 +170,7 @@
     <string name="sv_tab_sarki">Song</string>
     <string name="sv_tab_arka">Background</string>
     <string name="sv_tab_spektrum">Spectrum</string>
-    <string name="sv_tab_kalite">Quality</string>
+    <string name="sv_tab_kalite">Format</string>
     <string name="sv_sablon">Templates</string>
     <string name="sv_sablon_klasik">Classic Bars</string>
     <string name="sv_sablon_alt">Bars that move with the music</string>
@@ -178,9 +178,30 @@
     <string name="sv_eklendi">Added</string>
     <string name="sv_renk">Color</string>
     <string name="sv_boyut">Size</string>
-    <string name="sv_konum">Position</string>
+    <string name="sv_konum">Vertical</string>
     <string name="sv_cubuk">Bar count</string>
     <string name="sv_kalinlik">Bar thickness</string>
     <string name="sv_yansima">Reflection</string>
     <string name="sv_kaldir">Remove spectrum</string>
+    <string name="sv_bicim">Video format</string>
+    <string name="sv_bicim_orijinal">Original (follows background)</string>
+    <string name="sv_bicim_dikey">9:16 · TikTok, Reels, Shorts</string>
+    <string name="sv_bicim_kare">1:1 · Instagram, Facebook post</string>
+    <string name="sv_bicim_portre">4:5 · Instagram portrait</string>
+    <string name="sv_bicim_yatay">16:9 · YouTube, Facebook</string>
+    <string name="sv_ritim">Beat motion</string>
+    <string name="sv_ritim_not">Background zooms slightly on bass hits. 0 = off.</string>
+    <string name="sv_jest">Drag on preview to move · pinch to resize</string>
+    <string name="sv_genislik">Width</string>
+    <string name="sv_yatay">Horizontal</string>
+    <string name="sv_karartma">Darken background (pick any)</string>
+    <string name="sv_k_tumu">All</string>
+    <string name="sv_k_ust">Top</string>
+    <string name="sv_k_alt">Bottom</string>
+    <string name="sv_k_sol">Left</string>
+    <string name="sv_k_sag">Right</string>
+    <string name="sv_k_orta">Center</string>
+    <string name="sv_k_kenar">Edges</string>
+    <string name="sv_yogunluk">Intensity</string>
+    <string name="sv_alan">Area</string>
 </resources>
