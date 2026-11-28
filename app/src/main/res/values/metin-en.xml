@@ -182,7 +182,7 @@
     <string name="sv_cubuk">Bar count</string>
     <string name="sv_kalinlik">Bar thickness</string>
     <string name="sv_yansima">Reflection</string>
-    <string name="sv_kaldir">Remove spectrum</string>
+    <string name="sv_kaldir">Remove</string>
     <string name="sv_bicim">Video format</string>
     <string name="sv_bicim_orijinal">Original (follows background)</string>
     <string name="sv_bicim_dikey">9:16 · TikTok, Reels, Shorts</string>
@@ -194,7 +194,7 @@
     <string name="sv_jest">Drag on preview to move · pinch to resize</string>
     <string name="sv_genislik">Width</string>
     <string name="sv_yatay">Horizontal</string>
-    <string name="sv_karartma">Darken background (pick any)</string>
+    <string name="sv_karartma">Darken background</string>
     <string name="sv_k_tumu">All</string>
     <string name="sv_k_ust">Top</string>
     <string name="sv_k_alt">Bottom</string>
@@ -204,4 +204,8 @@
     <string name="sv_k_kenar">Edges</string>
     <string name="sv_yogunluk">Intensity</string>
     <string name="sv_alan">Area</string>
+    <string name="sv_k_yok">None</string>
+    <string name="sv_resim_ayar">Adjust image</string>
+    <string name="sv_resim_jest">Drag on preview to move · pinch to zoom</string>
+    <string name="sv_sifirla">Reset</string>
 </resources>
