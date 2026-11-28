@@ -4,12 +4,18 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import androidx.compose.runtime.Immutable
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** Karartma yönleri; [SpektrumAyar.karartmaYon] içinde bit maskesi olarak birleştirilir. */
@@ -23,31 +29,39 @@ object Karartma {
     const val KENAR = 64
 }
 
+/** Spektrum görünüm stilleri. */
+enum class SpektrumStil { KLASIK, NEON_DALGA, HALKA, AYNA }
+
 /**
  * Spektrum katmanının ve arka planın kullanıcı ayarları. Önizleme ve dışa aktarılan video aynı [SpektrumCizici]'yi
  * bu ayarlarla kullanır; ekranda gördüğün birebir videoya işlenir.
+ *
+ * Spektrum, bir ÇERÇEVE (kutu) içine çizilir: [x]/[merkezY] kutunun merkezi, [genislik]/[yukseklik] boyutudur.
+ * En ve boy birbirinden bağımsızdır (ince şerit, küçük blok, kare halka... hepsi mümkün).
  * Tüm konum/boyutlar kare boyutuna oranla (0..1) tutulur, bu yüzden 720p ve 1080p aynı görünür.
  */
 @Immutable
 data class SpektrumAyar(
-    /** Spektrum katmanı eklendi mi (şablon seçildi mi). */
+    /** Spektrum katmanı sahnede mi. Kapalıysa yalnızca arka plan + ses işlenir. */
     val acik: Boolean = false,
-    /** Tema renk paletindeki sıra (bkz. SpektrumEkrani: primary, secondary, tertiary, onSurface). */
+    val stil: SpektrumStil = SpektrumStil.KLASIK,
+    /** Renk paletindeki sıra (bkz. SpektrumEkrani). */
     val renkNo: Int = 0,
-    /** Çubukların en fazla yüksekliği (kare yüksekliğine oran). */
-    val yukseklik: Float = 0.30f,
-    /** Taban çizgisinin dikey konumu (0 üst, 1 alt). */
-    val konum: Float = 0.85f,
-    /** Spektrumun yatay merkezi (0 sol, 1 sağ). */
+    /** Çerçevenin yatay merkezi (0 sol, 1 sağ). */
     val x: Float = 0.5f,
-    /** Spektrum genişliği (kare genişliğine oran). */
-    val genislik: Float = 0.86f,
+    /** Çerçevenin dikey merkezi (0 üst, 1 alt). */
+    val merkezY: Float = 0.88f,
+    /** Çerçeve genişliği (kare genişliğine oran). */
+    val genislik: Float = 0.94f,
+    /** Çerçeve yüksekliği (kare yüksekliğine oran). */
+    val yukseklik: Float = 0.18f,
     val bant: Int = 48,
     /** Çubuk genişliğinin yuvaya oranı. */
     val kalinlik: Float = 0.62f,
+    /** Klasik barlarda alt yansıma. */
     val yansima: Boolean = true,
     /** Arka planın bas vuruşlarıyla yakınlaşıp açılma şiddeti (0 kapalı). */
-    val ritim: Float = 0.4f,
+    val ritim: Float = 0f,
     /** Arka plan büyütme (1 = kareyi tam doldurur). */
     val arkaYakin: Float = 1f,
     /** Arka plan kaydırma, kare genişliği/yüksekliğine oran; sınır: ±(arkaYakin-1)/2. */
@@ -90,12 +104,22 @@ internal fun Spektrum.bas(zamanUs: Long): Float {
     return v * v
 }
 
+/** Neon dalga ışıma katmanları: (çizgi kalınlığı çarpanı, saydamlık). */
+private val ISIMA = arrayOf(4.5f to 38, 2.4f to 90, 1f to 255)
+
 /** Önizlemedeki ve videodaki karartma + spektrum çizimi. Tek örnek bir iş parçacığında kullanılmalı. */
 internal class SpektrumCizici {
     private val boya = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val cizgi = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
     private val kutu = RectF()
+    private val yol = Path()
     private val perde = Paint()
     private var perdeAnahtar = ""
+    private var degerler = FloatArray(0)
 
     // Karartma boyaları: ayar/boyut değişmedikçe yeniden üretilmez
     private val karartmaBoyalari = ArrayList<Pair<Paint, RectF>>()
@@ -110,32 +134,53 @@ internal class SpektrumCizici {
         karart(c, en, boy, a)
         if (!a.acik) return
 
-        val taban = boy * a.konum
-        // Okunurluk için spektrumun çevresinde hafif karartma (yukarıdan ve aşağıdan sönümlenir)
-        val perdeUst = (taban - boy * a.yukseklik - boy * 0.06f).coerceAtLeast(0f)
-        val perdeAlt = (taban + boy * 0.12f).coerceAtMost(boy.toFloat())
-        val anahtar = "$perdeUst/$perdeAlt/$taban"
-        if (anahtar != perdeAnahtar) {
-            perdeAnahtar = anahtar
-            val orta = ((taban - perdeUst) / max(1f, perdeAlt - perdeUst)).coerceIn(0.01f, 0.99f)
-            perde.shader = LinearGradient(
-                0f, perdeUst, 0f, perdeAlt,
-                intArrayOf(Color.TRANSPARENT, Color.argb(130, 0, 0, 0), Color.TRANSPARENT),
-                floatArrayOf(0f, orta, 1f), Shader.TileMode.CLAMP
-            )
-        }
-        c.drawRect(0f, perdeUst, en.toFloat(), perdeAlt, perde)
+        val w = en.toFloat()
+        val h = boy.toFloat()
+        val kw = max(2f, w * a.genislik)
+        val kh = max(2f, h * a.yukseklik)
+        val sol = w * a.x - kw / 2f
+        val ust = h * a.merkezY - kh / 2f
 
         val n = a.bant.coerceAtLeast(4)
-        val toplamEn = en * a.genislik
-        val sol = en * a.x - toplamEn / 2f
-        val yuva = toplamEn / n
-        val cubuk = yuva * a.kalinlik
-        val enYuksek = boy * a.yukseklik
+        if (degerler.size != n) degerler = FloatArray(n)
+        for (i in 0 until n) degerler[i] = deger(sp, zamanUs, i, n)
+
+        when (a.stil) {
+            SpektrumStil.KLASIK -> klasik(c, w, h, sol, ust, kw, kh, n, a, renk)
+            SpektrumStil.NEON_DALGA -> neonDalga(c, w, sol, ust, kw, kh, n, renk)
+            SpektrumStil.HALKA -> halka(c, sol, ust, kw, kh, n, renk)
+            SpektrumStil.AYNA -> ayna(c, sol, ust, kw, kh, n, a, renk)
+        }
+    }
+
+    /** Klasik barlar: çerçevenin altından yukarı doğru; yansıma açıksa alttaki %28 yansımaya ayrılır. */
+    private fun klasik(c: Canvas, w: Float, h: Float, sol: Float, ust: Float, kw: Float, kh: Float, n: Int, a: SpektrumAyar, renk: Int) {
+        val yansimaPay = if (a.yansima) 0.28f else 0f
+        val enYuksek = kh * (1f - yansimaPay)
+        val taban = ust + enYuksek
+
+        // Okunurluk için geniş şeritlerde spektrumun çevresinde hafif karartma (yukarıdan ve aşağıdan sönümlenir)
+        if (kw > w * 0.6f) {
+            val perdeUst = (ust - h * 0.06f).coerceAtLeast(0f)
+            val perdeAlt = (ust + kh + h * 0.04f).coerceAtMost(h)
+            val anahtar = "$perdeUst/$perdeAlt/$taban"
+            if (anahtar != perdeAnahtar) {
+                perdeAnahtar = anahtar
+                val orta = ((taban - perdeUst) / max(1f, perdeAlt - perdeUst)).coerceIn(0.01f, 0.99f)
+                perde.shader = LinearGradient(
+                    0f, perdeUst, 0f, perdeAlt,
+                    intArrayOf(Color.TRANSPARENT, Color.argb(130, 0, 0, 0), Color.TRANSPARENT),
+                    floatArrayOf(0f, orta, 1f), Shader.TileMode.CLAMP
+                )
+            }
+            c.drawRect(0f, perdeUst, w, perdeAlt, perde)
+        }
+
+        val yuva = kw / n
+        val cubuk = max(1.5f, yuva * a.kalinlik)
         boya.color = renk
         for (i in 0 until n) {
-            val v = deger(sp, zamanUs, i, n)
-            val yuk = max(cubuk, v * enYuksek)
+            val yuk = max(cubuk, degerler[i] * enYuksek)
             val x = sol + i * yuva + (yuva - cubuk) / 2f
             boya.alpha = 240
             kutu.set(x, taban - yuk, x + cubuk, taban)
@@ -146,6 +191,79 @@ internal class SpektrumCizici {
                 kutu.set(x, y0, x + cubuk, y0 + yuk * 0.3f)
                 c.drawRoundRect(kutu, cubuk / 2f, cubuk / 2f, boya)
             }
+        }
+    }
+
+    /** Neon dalga: orta çizgiye göre yukarı ve aşağı simetrik iki yumuşak eğri, ışımalı çizgi. */
+    private fun neonDalga(c: Canvas, en: Float, sol: Float, ust: Float, kw: Float, kh: Float, n: Int, renk: Int) {
+        val cy = ust + kh / 2f
+        val genlik = kh / 2f * 0.92f
+        val temel = max(kh * 0.035f, en * 0.004f)
+        val adim = kw / (n - 1)
+        for (yon in intArrayOf(-1, 1)) {
+            yol.reset()
+            for (i in 0 until n) {
+                val x = sol + adim * i
+                val y = cy + yon * max(0.03f, degerler[i]) * genlik
+                if (i == 0) {
+                    yol.moveTo(x, y)
+                } else {
+                    val px = sol + adim * (i - 1)
+                    val py = cy + yon * max(0.03f, degerler[i - 1]) * genlik
+                    yol.quadTo(px, py, (px + x) / 2f, (py + y) / 2f)
+                }
+            }
+            yol.lineTo(sol + kw, cy + yon * max(0.03f, degerler[n - 1]) * genlik)
+            for ((katsayi, alfa) in ISIMA) {
+                cizgi.color = renk
+                cizgi.alpha = alfa
+                cizgi.strokeWidth = temel * katsayi
+                c.drawPath(yol, cizgi)
+            }
+        }
+    }
+
+    /** Dairesel halka: çerçevenin kısa kenarına sığan, merkezden dışa ışınlanan simetrik çubuklar. */
+    private fun halka(c: Canvas, sol: Float, ust: Float, kw: Float, kh: Float, n: Int, renk: Int) {
+        val cx = sol + kw / 2f
+        val cy = ust + kh / 2f
+        val r = min(kw, kh) / 2f
+        val ic = r * 0.52f
+        val enUzun = r - ic
+        val kal = max(1.5f, (2f * PI.toFloat() * ic / n) * 0.55f)
+        cizgi.color = renk
+        cizgi.strokeWidth = kal
+        for (i in 0 until n) {
+            // Sol ve sağ yarı aynalanır; bas tepede buluşur
+            val b = min(i, n - 1 - i)
+            val v = degerler[min(n - 1, b * 2)]
+            val aci = (-PI / 2.0 + 2.0 * PI * i / n).toFloat()
+            val uz = max(kal, v * enUzun)
+            val ca = cos(aci)
+            val sa = sin(aci)
+            cizgi.alpha = 240
+            c.drawLine(cx + ca * ic, cy + sa * ic, cx + ca * (ic + uz), cy + sa * (ic + uz), cizgi)
+        }
+        cizgi.strokeWidth = max(1.5f, kal * 0.5f)
+        cizgi.alpha = 120
+        c.drawCircle(cx, cy, ic * 0.9f, cizgi)
+    }
+
+    /** Çift ayna: orta çizgiden hem yukarı hem aşağı büyüyen, bas ortada olacak şekilde yatayda da simetrik çubuklar. */
+    private fun ayna(c: Canvas, sol: Float, ust: Float, kw: Float, kh: Float, n: Int, a: SpektrumAyar, renk: Int) {
+        val cy = ust + kh / 2f
+        val yuva = kw / n
+        val cubuk = max(1.5f, yuva * a.kalinlik)
+        val orta = (n - 1) / 2f
+        boya.color = renk
+        for (j in 0 until n) {
+            val uzak = abs(j - orta) / max(orta, 0.5f)
+            val b = (uzak * (n - 1)).roundToInt().coerceIn(0, n - 1)
+            val yar = max(cubuk / 2f, degerler[b] * kh / 2f)
+            val x = sol + j * yuva + (yuva - cubuk) / 2f
+            boya.alpha = 240
+            kutu.set(x, cy - yar, x + cubuk, cy + yar)
+            c.drawRoundRect(kutu, cubuk / 2f, cubuk / 2f, boya)
         }
     }
 
