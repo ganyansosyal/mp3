@@ -129,19 +129,19 @@ fun Penguen(boyut: Dp, dans: Boolean = false, modifier: Modifier = Modifier, zip
  */
 @Composable
 fun PenguenKapak(modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) { penguenCiz(0f, 1f, 0f, 0f, 0f) }
+    Canvas(modifier = modifier) { penguenCiz(0f, 1f, 0f, 0f, 0f, kare = true) }
 }
 
 /** 96x96'lık tasarım birimlerinde çizer; boyuta göre ölçeklenir. */
-private fun DrawScope.penguenCiz(v: Float, goz: Float, bakis: Float, faz: Float, notaGor: Float) {
+private fun DrawScope.penguenCiz(v: Float, goz: Float, bakis: Float, faz: Float, notaGor: Float, kare: Boolean = false) {
     val s = size.minDimension / 96f
 
     fun elips(cx: Float, cy: Float, rx: Float, ry: Float, c: Color) {
         drawOval(c, Offset((cx - rx) * s, (cy - ry) * s), Size(2f * rx * s, 2f * ry * s))
     }
 
-    // Beyaz yuvarlak zemin
-    drawCircle(PngBeyaz)
+    // Beyaz zemin: normalde yuvarlak; kapak olarak kullanılırken tüm alanı (kare) doldurur
+    if (kare) drawRect(PngBeyaz) else drawCircle(PngBeyaz)
 
     // Gövde grubu: ritimle zıplar, ayaklardan ezilip uzar
     withTransform({

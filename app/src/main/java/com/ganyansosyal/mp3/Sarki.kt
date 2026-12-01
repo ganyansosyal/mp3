@@ -101,14 +101,17 @@ object KapakOnbellek {
     private val onbellek = object : LruCache<Long, Bitmap>((Runtime.getRuntime().maxMemory() / 8).toInt()) {
         override fun sizeOf(key: Long, value: Bitmap): Int = value.byteCount
     }
-    // Başarısız denemeler KALICI değil: 30 sn sonra tekrar denenir (geçici hata yüzünden kapak sonsuza dek kaybolmasın)
+    // Başarısız denemeler KALICI değil: 10 dk sonra tekrar denenir (geçici hata yüzünden kapak sonsuza dek kaybolmasın)
     private val yok = HashMap<Long, Long>()
     private val kilit = Any()
     // Aynı kapak için aynı anda tek çözme yapılsın
     private val cozulen = HashSet<Long>()
     // albumId -> o albümden bir şarkının id'si (albumart adresi çalışmazsa şarkının kendi kapağı okunur)
     private val sarkiIdleri = HashMap<Long, Long>()
-    private const val YOK_SURESI = 30_000L
+    private const val YOK_SURESI = 10 * 60_000L // kapaksız şarkılar sık sık yeniden aranmasın
+
+    /** Şarkı listesi değişince (yeni dosya/etiket) kapaksızlar tekrar denenebilsin. */
+    fun yokTemizle() { synchronized(kilit) { yok.clear() } }
 
     fun sarkiKaydet(albumId: Long, sarkiId: Long) {
         synchronized(kilit) { if (albumId >= 0 && !sarkiIdleri.containsKey(albumId)) sarkiIdleri[albumId] = sarkiId }

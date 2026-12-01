@@ -446,6 +446,17 @@ private fun tonHesapla(b: Bitmap): Color {
     return Color(android.graphics.Color.HSVToColor(hsv))
 }
 
+private var maskotTonuOnbellek: Color? = null
+
+/** Kapağı olmayan şarkılarda kapak yerine maskot gösterildiği için arka plan tonu da maskottan alınır. */
+private fun maskotTonu(context: android.content.Context): Color {
+    maskotTonuOnbellek?.let { return it }
+    val bm = android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.ic_launcher)
+    val t = if (bm != null) tonHesapla(bm) else VarsayilanTon
+    maskotTonuOnbellek = t
+    return t
+}
+
 /**
  * Kapağın HAM (animasyonsuz) tonu. Albüm başına (özel kapak varsa şarkı başına) bir kez hesaplanır ve önbelleğe alınır.
  * Animasyon yalnızca Ana'da, tek yerde yapılır (LocalTon). Önbellekteyse ilk karede doğru renk gelir.
@@ -482,7 +493,9 @@ fun hamTon(albumId: Long, sarkiId: Long = -1L): Color {
             deneme++
         }
         val bm = b
-        val t = if (bm != null) withContext(Dispatchers.IO) { tonHesapla(bm) } else VarsayilanTon
+        val t = if (bm != null) withContext(Dispatchers.IO) { tonHesapla(bm) }
+            else if (KapakOnbellek.yokMu(albumId)) withContext(Dispatchers.IO) { maskotTonu(context) } // kapak yok: maskotun tonu
+            else VarsayilanTon
         if (bm != null || KapakOnbellek.yokMu(albumId)) TonOnbellek.koy(albumId, t)
         value = t
         SonTon.kaydet(context, t)
@@ -747,10 +760,15 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
         Bos(stringResource(R.string.bos_favori))
     } else {
         val q = duzle(model.ara.trim())
-        val liste = remember(temel, q) {
-            if (q.isEmpty()) temel
-            else temel.filter { duzle(it.baslik).contains(q) || duzle(it.sanatci).contains(q) }
+        // Arama: yazmayı bırakınca (0,25 sn) ve ana iş parçacığı dışında süzülür; boş aramada anında tam liste
+        val aranan by produceState(temel, temel, q) {
+            if (q.isEmpty()) return@produceState
+            delay(250)
+            value = withContext(Dispatchers.Default) {
+                temel.filter { duzle(it.baslik).contains(q) || duzle(it.sanatci).contains(q) }
+            }
         }
+        val liste = if (q.isEmpty()) temel else aranan
         val baglam = LocalContext.current
         LaunchedEffect(temel) {
             withContext(Dispatchers.IO) { temel.take(60).forEach { KapakOnbellek.al(baglam, it.albumId) } }

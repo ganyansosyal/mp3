@@ -158,6 +158,7 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
             if (sonuc != sarkilar) {
                 sarkilar = sonuc
                 harita = sonuc.associateBy { it.id }
+                KapakOnbellek.yokTemizle()
                 onbellegeYaz(sonuc)
                 kapaklariIsit(sonuc)
             }
@@ -176,14 +177,17 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
     }
 
     private fun onbellegeYaz(liste: List<Sarki>) {
-        val dizi = JSONArray()
-        liste.forEach {
-            dizi.put(
-                JSONObject().put("i", it.id).put("b", it.baslik).put("s", it.sanatci)
-                    .put("d", it.sure).put("a", it.albumId)
-            )
+        // JSON hazırlama arka planda: büyük kütüphanede ana iş parçacığını tutmasın
+        viewModelScope.launch(Dispatchers.IO) {
+            val dizi = JSONArray()
+            liste.forEach {
+                dizi.put(
+                    JSONObject().put("i", it.id).put("b", it.baslik).put("s", it.sanatci)
+                        .put("d", it.sure).put("a", it.albumId)
+                )
+            }
+            prefs.edit().putString("onbellek", dizi.toString()).apply()
         }
-        prefs.edit().putString("onbellek", dizi.toString()).apply()
     }
 
     private fun onbellekten() {
