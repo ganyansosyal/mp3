@@ -123,6 +123,15 @@ fun Penguen(boyut: Dp, dans: Boolean = false, modifier: Modifier = Modifier, zip
     }
 }
 
+/**
+ * Kapağı olmayan şarkılar için sabit (animasyonsuz) maskot. Listede onlarca kopya olabilir,
+ * bu yüzden göz kırpma/dans döngüleri yok; verilen alanı (kare) doldurur.
+ */
+@Composable
+fun PenguenKapak(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) { penguenCiz(0f, 1f, 0f, 0f, 0f) }
+}
+
 /** 96x96'lık tasarım birimlerinde çizer; boyuta göre ölçeklenir. */
 private fun DrawScope.penguenCiz(v: Float, goz: Float, bakis: Float, faz: Float, notaGor: Float) {
     val s = size.minDimension / 96f

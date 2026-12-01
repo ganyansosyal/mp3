@@ -3,6 +3,9 @@ package com.ganyansosyal.mp3
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.net.Uri
 import androidx.media3.common.util.BitmapLoader
 import androidx.media3.datasource.DataSourceBitmapLoader
@@ -19,6 +22,18 @@ class KapakYukleyici(private val context: Context) : BitmapLoader {
     private val yurutucu = MoreExecutors.listeningDecorator(Executors.newFixedThreadPool(2))
     private val varsayilan = DataSourceBitmapLoader(context)
 
+    /** Kapağı olmayan şarkılar için bildirim/kilit ekranı kapağı: beyaz yuvarlak zeminde maskot (bir kez üretilir). */
+    private val maskot: Bitmap by lazy {
+        val boy = 512
+        val cikti = Bitmap.createBitmap(boy, boy, Bitmap.Config.ARGB_8888)
+        val tuval = Canvas(cikti)
+        tuval.drawCircle(boy / 2f, boy / 2f, boy / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
+        BitmapFactory.decodeResource(context.resources, R.drawable.ic_launcher)?.let {
+            tuval.drawBitmap(it, null, android.graphics.RectF(0f, 0f, boy.toFloat(), boy.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG))
+        }
+        cikti
+    }
+
     override fun supportsMimeType(mimeType: String): Boolean = varsayilan.supportsMimeType(mimeType)
 
     override fun decodeBitmap(data: ByteArray): ListenableFuture<Bitmap> =
@@ -30,7 +45,7 @@ class KapakYukleyici(private val context: Context) : BitmapLoader {
         if (uri.scheme == "ozelkapak") {
             val sarkiId = uri.pathSegments.firstOrNull()?.toLongOrNull()
             return yurutucu.submit<Bitmap> {
-                (sarkiId?.let { OzelKapak.oku(context, it) }) ?: throw IllegalStateException("özel kapak yok")
+                (sarkiId?.let { OzelKapak.oku(context, it) }) ?: maskot
             }
         }
         val yol = uri.toString()
@@ -46,7 +61,7 @@ class KapakYukleyici(private val context: Context) : BitmapLoader {
                 if (b != null || KapakOnbellek.yokMu(albumId)) break
                 Thread.sleep(100); deneme++
             }
-            b ?: throw IllegalStateException("kapak yok")
+            b ?: maskot
         }
     }
 }

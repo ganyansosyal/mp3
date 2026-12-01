@@ -366,6 +366,8 @@ fun Kapak(albumId: Long, modifier: Modifier, koseler: Dp = 6.dp, sarkiId: Long =
     }
     val context = LocalContext.current
     val ilk = remember(albumId) { KapakOnbellek.hazir(albumId) }
+    // Arama bitmeden maskot gösterilmesin (yüklenirken kapak yerine maskot yanıp sönmesin)
+    var arandi by remember(albumId) { mutableStateOf(ilk != null) }
     val bitmap by produceState<Bitmap?>(initialValue = ilk, albumId) {
         var b = KapakOnbellek.hazir(albumId)
         var deneme = 0
@@ -376,6 +378,7 @@ fun Kapak(albumId: Long, modifier: Modifier, koseler: Dp = 6.dp, sarkiId: Long =
             delay(100); deneme++
         }
         value = b
+        arandi = true
     }
     val gorsel = remember(bitmap) { bitmap?.asImageBitmap() }
     Box(
@@ -389,8 +392,9 @@ fun Kapak(albumId: Long, modifier: Modifier, koseler: Dp = 6.dp, sarkiId: Long =
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
-        } else {
-            Icon(Ikon.Nota, null, tint = Soluk, modifier = Modifier.fillMaxSize(0.4f))
+        } else if (arandi) {
+            // Kapak yok: maskot (kullanıcı istediği zaman özel kapak ekleyip değiştirebilir)
+            PenguenKapak(Modifier.fillMaxSize())
         }
     }
 }
