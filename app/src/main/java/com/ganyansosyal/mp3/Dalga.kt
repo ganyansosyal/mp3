@@ -8,6 +8,8 @@ import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlin.math.max
@@ -18,7 +20,36 @@ import kotlin.math.sqrt
  * Tüm şarkı tek geçişte, PCM'i bellekte tutmadan taranır; arka plan iş parçacığında çalışır,
  * coroutine iptal edilince durur. Çözülemezse null döner (ekran düz çizgiyle devam eder).
  */
-suspend fun dalgaCikar(ctx: Context, uri: Uri, kova: Int = 200): FloatArray? = withContext(Dispatchers.Default) {
+private fun dalgaDosyasi(ctx: Context, uri: Uri, kova: Int) =
+    File(File(ctx.cacheDir, "dalga"), "${uri.toString().hashCode()}_$kova.bin")
+
+private fun dalgaOku(f: File, kova: Int): FloatArray? = try {
+    if (f.length() != kova * 4L) null
+    else {
+        val b = ByteBuffer.wrap(f.readBytes()).asFloatBuffer()
+        FloatArray(kova) { b.get(it) }
+    }
+} catch (e: Exception) { null }
+
+private fun dalgaYaz(f: File, d: FloatArray) {
+    try {
+        f.parentFile?.mkdirs()
+        val b = ByteBuffer.allocate(d.size * 4)
+        d.forEach { b.putFloat(it) }
+        f.writeBytes(b.array())
+    } catch (e: Exception) { }
+}
+
+/** Dalga diskte önbelleklenir: aynı şarkı ikinci açılışta anında gelir. */
+suspend fun dalgaCikar(ctx: Context, uri: Uri, kova: Int = 200): FloatArray? = withContext(Dispatchers.IO) {
+    val dosya = dalgaDosyasi(ctx, uri, kova)
+    dalgaOku(dosya, kova)?.let { return@withContext it }
+    val sonuc = dalgaHesapla(ctx, uri, kova)
+    if (sonuc != null) dalgaYaz(dosya, sonuc)
+    sonuc
+}
+
+private suspend fun dalgaHesapla(ctx: Context, uri: Uri, kova: Int): FloatArray? = withContext(Dispatchers.Default) {
     val ayirici = MediaExtractor()
     var kodek: MediaCodec? = null
     try {
