@@ -1090,7 +1090,8 @@ fun MiniOynatici(model: Mp3Model, ac: () -> Unit) {
         ) {
             Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
                 CalanKapak(model, s, Modifier.size(36.dp), 50.dp)
-                Canvas(Modifier.fillMaxSize()) {
+                // Kendi katmanı: saniyede bir yenilenen halka tüm ekranı değil yalnızca kendini çizer
+                Canvas(Modifier.fillMaxSize().graphicsLayer()) {
                     val oran = if (model.sure > 0) (model.konum.toFloat() / model.sure).coerceIn(0f, 1f) else 0f
                     val kalin = 2.dp.toPx()
                     val yer = androidx.compose.ui.geometry.Offset(kalin / 2f, kalin / 2f)
@@ -1189,11 +1190,8 @@ fun TamOynatici(model: Mp3Model, ekoAc: () -> Unit, kapat: () -> Unit) {
     val s = model.calan
     val bilinmeyen = stringResource(R.string.bilinmeyen)
     val ton = LocalTon.current
-    var surukle by remember { mutableStateOf<Float?>(null) }
     var uykuDialog by remember { mutableStateOf(false) }
     var gucDialog by remember { mutableStateOf(false) }
-    val enFazla = if (model.sure > 0) model.sure.toFloat() else 1f
-    val simdi = (surukle ?: model.konum.toFloat()).coerceIn(0f, enFazla)
 
     Column(
         Modifier
@@ -1297,19 +1295,7 @@ fun TamOynatici(model: Mp3Model, ekoAc: () -> Unit, kapat: () -> Unit) {
             }
         }
         Spacer(Modifier.height(16.dp))
-        Cubuk(
-            deger = simdi,
-            enFazla = enFazla,
-            surukleniyor = { surukle = it },
-            birak = {
-                model.git(it.toLong())
-                surukle = null
-            }
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(sureYaz(simdi.toLong()), color = Soluk, fontSize = 12.sp)
-            Text(sureYaz(model.sure), color = Soluk, fontSize = 12.sp)
-        }
+        OynatmaCubugu(model)
         Spacer(Modifier.height(12.dp))
         Row(
             Modifier.fillMaxWidth(),
@@ -1368,6 +1354,27 @@ fun TamOynatici(model: Mp3Model, ekoAc: () -> Unit, kapat: () -> Unit) {
         }
         if (gucDialog) GuclendirDialog(model) { gucDialog = false }
         Spacer(Modifier.weight(1f))
+    }
+}
+
+/** Çubuk ve süre yazıları: konum her güncellendiğinde yalnızca bu parça yeniden çizilir, tüm oynatıcı değil. */
+@Composable
+private fun OynatmaCubugu(model: Mp3Model) {
+    var surukle by remember { mutableStateOf<Float?>(null) }
+    val enFazla = if (model.sure > 0) model.sure.toFloat() else 1f
+    val simdi = (surukle ?: model.konum.toFloat()).coerceIn(0f, enFazla)
+    Cubuk(
+        deger = simdi,
+        enFazla = enFazla,
+        surukleniyor = { surukle = it },
+        birak = {
+            model.git(it.toLong())
+            surukle = null
+        }
+    )
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(sureYaz(simdi.toLong()), color = Soluk, fontSize = 12.sp)
+        Text(sureYaz(model.sure), color = Soluk, fontSize = 12.sp)
     }
 }
 

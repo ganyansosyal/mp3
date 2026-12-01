@@ -17,6 +17,7 @@ object Gecis {
     private val el = Handler(Looper.getMainLooper())
     private var oynatici: Player? = null
     private var girisAktif = false
+    private var sonSes = -1f
 
     private val dinleyici = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -30,6 +31,7 @@ object Gecis {
             } else {
                 girisAktif = false
                 oynatici?.volume = 1f
+                sonSes = 1f
             }
         }
     }
@@ -53,8 +55,15 @@ object Gecis {
                 girisAktif = false
             }
             val egri = ses.coerceIn(0f, 1f)
-            p.volume = egri * egri
-            el.postDelayed(this, 100)
+            val hedef = egri * egri
+            // Ses değişmediyse oynatıcıya dokunma (her 100 ms'de gereksiz çağrı yapmasın)
+            if (hedef != sonSes) {
+                p.volume = hedef
+                sonSes = hedef
+            }
+            // Şarkının ortasında geçiş yok: seyrek kontrol; baş/son 4 sn'de sık kontrol
+            val kenarda = sure <= EN_KISA_SARKI || konum < YARIM + 1500 || sure - konum < YARIM + 1500 || girisAktif
+            el.postDelayed(this, if (kenarda) 100 else 500)
         }
     }
 
@@ -73,5 +82,6 @@ object Gecis {
         }
         oynatici = null
         girisAktif = false
+        sonSes = -1f
     }
 }
