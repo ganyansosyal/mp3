@@ -36,7 +36,12 @@ fun sarkilariTara(context: Context): List<Sarki> {
         MediaStore.Audio.Media.DISPLAY_NAME,
         MediaStore.Audio.Media.DATE_ADDED
     )
-    val secim = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} > 30000"
+    // Kırpılan şarkılar süresi kısa olsa da listede görünsün; diğerleri için 30 sn sınırı kalır
+    val kirpilanIdler = context.getSharedPreferences("kirpilan", Context.MODE_PRIVATE)
+        .all.keys.filter { it.startsWith("s") }.mapNotNull { it.drop(1).toLongOrNull() }
+    val idListesi = kirpilanIdler.joinToString(",")
+    val secim = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND (${MediaStore.Audio.Media.DURATION} > 30000" +
+        (if (idListesi.isNotEmpty()) " OR ${MediaStore.Audio.Media._ID} IN ($idListesi)" else "") + ")"
     context.contentResolver.query(
         MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
         sutunlar,
