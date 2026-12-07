@@ -37,6 +37,7 @@ class AkisAramaModel : ViewModel() {
                 hata = null
                 try {
                     sonuclar = AkisDeposu.ara(q)
+                    AkisDeposu.onYukle(sonuclar.take(8))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

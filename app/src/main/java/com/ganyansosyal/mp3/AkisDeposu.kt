@@ -17,7 +17,13 @@ import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 /** url: arama sonucunda videonun sayfa adresi; çalmadan önce AkisDeposu.sesUrl ile gerçek ses adresine çevrilir. */
 @Keep
@@ -74,9 +80,23 @@ object AkisDeposu {
             sorgu, listOf(YoutubeSearchQueryHandlerFactory.VIDEOS), ""
         )
         kaynak.fetchPage()
-        kaynak.initialPage.items
-            .filterIsInstance<StreamInfoItem>()
-            .take(25)
+        val tumu = ArrayList<StreamInfoItem>()
+        var sayfa = kaynak.initialPage
+        tumu += sayfa.items.filterIsInstance<StreamInfoItem>()
+        // 50 sonuca ulaşana kadar (en fazla 4 sayfa) sıradaki sayfaları çek; sonraki sayfa hatası sonuçları bozmaz
+        var deneme = 0
+        while (tumu.size < 50 && sayfa.hasNextPage() && deneme < 4) {
+            deneme++
+            try {
+                sayfa = kaynak.getPage(sayfa.nextPage)
+                tumu += sayfa.items.filterIsInstance<StreamInfoItem>()
+            } catch (e: Exception) {
+                break
+            }
+        }
+        tumu
+            .distinctBy { it.url }
+            .take(50)
             .map { o ->
                 AkisParca(
                     id = o.url,
@@ -89,9 +109,30 @@ object AkisDeposu {
             }
     }
 
+    // Çözülen ses adresleri 30 dk saklanır: indir/çal düğmesine basınca bekleme olmaz
+    private val sesOnbellek = ConcurrentHashMap<String, Pair<String, Long>>()
+    private const val OMUR = 30L * 60_000L
+    private val arkaKapsam = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val onYukKapi = Semaphore(3)
+
+    /** Arama sonuçlarının ses adreslerini arka planda önceden çözer (en fazla 3 eşzamanlı). */
+    fun onYukle(parcalar: List<AkisParca>) {
+        for (p in parcalar) {
+            if (sesOnbellek[p.url]?.let { System.currentTimeMillis() - it.second < OMUR } == true) continue
+            arkaKapsam.launch { onYukKapi.withPermit { sesUrl(p.url) } }
+        }
+    }
+
     /** Video adresinden doğrudan çalınabilir ses adresini bulur; bulunamazsa null. */
     suspend fun sesUrl(videoUrl: String): String? = withContext(Dispatchers.IO) {
-        try {
+        sesOnbellek[videoUrl]?.let { if (System.currentTimeMillis() - it.second < OMUR) return@withContext it.first }
+        val sonuc = sesUrlCoz(videoUrl)
+        if (sonuc != null) sesOnbellek[videoUrl] = sonuc to System.currentTimeMillis()
+        sonuc
+    }
+
+    private fun sesUrlCoz(videoUrl: String): String? {
+        return try {
             check(hazir)
             val bilgi = StreamInfo.getInfo(ServiceList.YouTube, videoUrl)
             val sesler: List<AudioStream> = bilgi.audioStreams

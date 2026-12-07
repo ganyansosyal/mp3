@@ -818,45 +818,7 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                 Box(Modifier.weight(1f)) { Bos(stringResource(R.string.sonuc_yok)) }
             } else {
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 8.dp)) {
-                    if (liste.isNotEmpty()) item { OynatSatiri(model, liste) }
-                    itemsIndexed(liste, key = { _, s -> s.id }, contentType = { _, _ -> "sarki" }) { i, s ->
-                        SarkiSatiri(s, s.id == model.calanId, s.id == model.calanId && model.caliyor, i > 0, {
-                            if (birlestirme.aktif) {
-                                // Birleştirme seçim modu: dokunmak şarkıyı seçer/bırakır, çalmaz
-                                birlestirme.degistir(s)
-                            } else {
-                                // Kuyruk sekmedeki tüm şarkılar olsun, arama sadece bulmak için
-                                model.cal(temel, temel.indexOfFirst { it.id == s.id }.coerceAtLeast(0))
-                                if (model.aramaAcik) {
-                                    odakYonet.clearFocus()
-                                    model.aramaDegistir()
-                                }
-                            }
-                        }, if (birlestirme.aktif) birlestirme.sira(s.id) else -1) {
-                            // Seçim modunda yanlışlıkla favori/menü açılmasın
-                            if (!birlestirme.aktif) {
-                                val fav = s.id in model.favoriler
-                                SimgeDugme(
-                                    if (fav) Ikon.KalpDolu else Ikon.Kalp,
-                                    { model.favoriDegistir(s.id) },
-                                    if (fav) Vurgu else Soluk,
-                                    kutu = 40.dp,
-                                    boyut = 22.dp
-                                )
-                                SarkiMenusu(s, { ekle(s) }, { kirp(s) }, { birlestirme.baslat(s) }, { adDegisecek = s }, { silinecekSarki = s })
-                            }
-                        }
-                    }
                     if (internetAra) {
-                        item(key = "internet_baslik") {
-                            Text(
-                                "İnternet",
-                                color = Vurgu,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 6.dp)
-                            )
-                        }
                         if (akis.yukleniyor) {
                             item(key = "internet_yukleniyor") {
                                 Text("Aranıyor...", color = Soluk, fontSize = 14.sp, modifier = Modifier.padding(start = 16.dp, top = 4.dp))
@@ -913,6 +875,35 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                                         IndirDugmesi(p)
                                     }
                                 }
+                            }
+                        }
+                    }
+                    if (liste.isNotEmpty()) item { OynatSatiri(model, liste) }
+                    itemsIndexed(liste, key = { _, s -> s.id }, contentType = { _, _ -> "sarki" }) { i, s ->
+                        SarkiSatiri(s, s.id == model.calanId, s.id == model.calanId && model.caliyor, i > 0, {
+                            if (birlestirme.aktif) {
+                                // Birleştirme seçim modu: dokunmak şarkıyı seçer/bırakır, çalmaz
+                                birlestirme.degistir(s)
+                            } else {
+                                // Kuyruk sekmedeki tüm şarkılar olsun, arama sadece bulmak için
+                                model.cal(temel, temel.indexOfFirst { it.id == s.id }.coerceAtLeast(0))
+                                if (model.aramaAcik) {
+                                    odakYonet.clearFocus()
+                                    model.aramaDegistir()
+                                }
+                            }
+                        }, if (birlestirme.aktif) birlestirme.sira(s.id) else -1) {
+                            // Seçim modunda yanlışlıkla favori/menü açılmasın
+                            if (!birlestirme.aktif) {
+                                val fav = s.id in model.favoriler
+                                SimgeDugme(
+                                    if (fav) Ikon.KalpDolu else Ikon.Kalp,
+                                    { model.favoriDegistir(s.id) },
+                                    if (fav) Vurgu else Soluk,
+                                    kutu = 40.dp,
+                                    boyut = 22.dp
+                                )
+                                SarkiMenusu(s, { ekle(s) }, { kirp(s) }, { birlestirme.baslat(s) }, { adDegisecek = s }, { silinecekSarki = s })
                             }
                         }
                     }

@@ -20,8 +20,8 @@ import java.util.concurrent.atomic.AtomicLong
  * Sunucu Range desteklemezse tek akışla indirir.
  */
 object ParcaliIndirici {
-    private const val PARCA = 4L * 1024 * 1024
-    private const val ISCI = 3
+    private const val PARCA = 1L * 1024 * 1024
+    private const val ISCI = 8
     private const val DENEME = 3
     private const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0"
 
@@ -93,10 +93,17 @@ object ParcaliIndirici {
         return i.id
     }
 
+    // YouTube adresi hangi istemciyle üretildiyse o istemci gibi bağlanmak hız kısmayı azaltır
+    private fun ua(url: String): String = when {
+        url.contains("c=ANDROID") -> "com.google.android.youtube/19.09.37 (Linux; U; Android 14) gzip"
+        url.contains("c=IOS") -> "com.google.ios.youtube/19.09.3 (iPhone16,2; U; CPU iOS 17_4 like Mac OS X)"
+        else -> UA
+    }
+
     private fun istek(url: String, bas: Long, son: Long): okhttp3.Response =
         istemci.newCall(
             Request.Builder().url(url)
-                .header("User-Agent", UA)
+                .header("User-Agent", ua(url))
                 .header("Range", "bytes=$bas-$son")
                 .build()
         ).execute()
@@ -112,20 +119,13 @@ object ParcaliIndirici {
         RandomAccessFile(dosya, "rw").use { raf ->
             val kanal = raf.channel
             val ham = ByteArray(64 * 1024)
-            // 1) İlk parça: boyutu da buradan öğreniriz
-            istek(url, 0, PARCA - 1).use { r ->
+            // 1) Küçük yoklama: boyutu öğren, hemen ardından tüm parçaları paralel indir
+            istek(url, 0, 0).use { r ->
                 when {
                     r.code == 206 -> {
                         val cr = r.header("Content-Range") ?: throw IOException("boyut yok")
                         i.toplam = cr.substringAfter('/').trim().toLongOrNull() ?: throw IOException("boyut yok")
                         raf.setLength(i.toplam)
-                        var konum = 0L
-                        val g = r.body?.byteStream() ?: throw IOException("gövde yok")
-                        while (true) {
-                            if (i.iptal) return
-                            val n = g.read(ham); if (n < 0) break
-                            yaz(kanal, ham, n, konum); konum += n; i.inen.addAndGet(n.toLong())
-                        }
                     }
                     r.code == 200 -> {
                         // Sunucu Range'i yok saydı: tek akışla indir
@@ -142,12 +142,12 @@ object ParcaliIndirici {
                     else -> throw IOException("HTTP ${r.code}")
                 }
             }
-            // 2) Kalan parçalar: 3 paralel işçi
+            // 2) Tüm parçalar: 8 paralel işçi
             val toplam = i.toplam
-            if (toplam > PARCA) {
-                val sira = AtomicLong(PARCA)
+            if (toplam > 0) {
+                val sira = AtomicLong(0L)
                 val hata = java.util.concurrent.atomic.AtomicReference<Exception?>(null)
-                val iscilar = (1..ISCI).map {
+                val iscilar = (1..minOf(ISCI.toLong(), (toplam + PARCA - 1) / PARCA).toInt()).map {
                     Thread {
                         val tmp = ByteArray(64 * 1024)
                         while (hata.get() == null && !i.iptal) {
