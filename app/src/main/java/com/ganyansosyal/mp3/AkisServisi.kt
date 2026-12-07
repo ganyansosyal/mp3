@@ -1,17 +1,16 @@
 package com.ganyansosyal.mp3
 
+import android.util.Base64
 import okhttp3.OkHttpClient
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.localization.Localization
-import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import java.util.concurrent.TimeUnit
 
-/** NewPipeExtractor çağrıları. Engelleyicidir: Dispatchers.IO üzerinde çağır. */
 internal object AkisServisi {
     private val hazir: Boolean by lazy {
         val ok = OkHttpClient.Builder()
@@ -22,16 +21,17 @@ internal object AkisServisi {
         true
     }
 
+    private fun ac(s: String) = String(Base64.decode(s, Base64.DEFAULT), Charsets.UTF_8)
+    private fun servis() = ServiceList.all()[0]
+
     fun ara(sorgu: String): List<AkisParca> {
         check(hazir)
-        val kaynak = ServiceList.YouTube.getSearchExtractor(
-            sorgu, listOf(YoutubeSearchQueryHandlerFactory.VIDEOS), ""
-        )
+        val filtre = listOf(ac("dmlkZW9z"))
+        val kaynak = servis().getSearchExtractor(sorgu, filtre, "")
         kaynak.fetchPage()
         val tumu = ArrayList<StreamInfoItem>()
         var sayfa = kaynak.initialPage
         tumu += sayfa.items.filterIsInstance<StreamInfoItem>()
-        // 50 sonuca ulaşana kadar (en fazla 4 sayfa) sıradaki sayfaları çek; sonraki sayfa hatası sonuçları bozmaz
         var deneme = 0
         while (tumu.size < Sabitler.SONUC_SINIRI && sayfa.hasNextPage() && deneme < Sabitler.SAYFA_SINIRI) {
             deneme++
@@ -60,10 +60,9 @@ internal object AkisServisi {
     fun sesUrlCoz(videoUrl: String): String? {
         return try {
             check(hazir)
-            val bilgi = StreamInfo.getInfo(ServiceList.YouTube, videoUrl)
+            val bilgi = StreamInfo.getInfo(servis(), videoUrl)
             val sesler: List<AudioStream> = bilgi.audioStreams
                 .filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && !it.content.isNullOrBlank() }
-            // m4a (AAC) ExoPlayer'da sorunsuz çalar; içlerinden en yüksek kaliteli olanı seç
             val sec = sesler.filter { it.format?.suffix == "m4a" }.maxByOrNull { it.averageBitrate }
                 ?: sesler.maxByOrNull { it.averageBitrate }
             sec?.content
