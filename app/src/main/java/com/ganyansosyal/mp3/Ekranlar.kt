@@ -821,12 +821,12 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                     if (internetAra) {
                         if (akis.yukleniyor) {
                             item(key = "internet_yukleniyor") {
-                                Text("Aranıyor...", color = Soluk, fontSize = 14.sp, modifier = Modifier.padding(start = 16.dp, top = 4.dp))
+                                Text(Sabitler.ARANIYOR, color = Soluk, fontSize = 14.sp, modifier = Modifier.padding(start = 16.dp, top = 4.dp))
                             }
                         } else if (akis.sonuclar.isEmpty()) {
                             item(key = "internet_bos") {
                                 Text(
-                                    akis.hata ?: "İnternette sonuç bulunamadı",
+                                    akis.hata ?: Sabitler.INTERNET_SONUC_YOK,
                                     color = Soluk, fontSize = 14.sp,
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                                 )
@@ -844,7 +844,7 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                                                 odakYonet.clearFocus()
                                                 model.aramaDegistir()
                                             } else {
-                                                android.widget.Toast.makeText(ctxS, "Bu şarkı çalınamadı", android.widget.Toast.LENGTH_SHORT).show()
+                                                android.widget.Toast.makeText(ctxS, Sabitler.CALINAMADI, android.widget.Toast.LENGTH_SHORT).show()
                                             }
                                         }
                                     }

@@ -94,7 +94,7 @@ object CevrimdisiIndir {
             // Yedek: eski yöntem (DownloadManager)
             val istek = DownloadManager.Request(Uri.parse(sesUrl))
                 .setTitle(baslik)
-                .setDescription(sanatci.ifBlank { "Çevrimdışı kayıt" })
+                .setDescription(sanatci.ifBlank { Sabitler.CEVRIMDISI_KAYIT })
                 .setMimeType("audio/mpeg")
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setAllowedOverMetered(true)
@@ -116,7 +116,7 @@ object CevrimdisiIndir {
 
     /** Parçanın sayfa adresini (gerekirse) gerçek ses adresine çevirip indirmeyi başlatır. */
     suspend fun parcaIndir(context: Context, parca: AkisParca): Long? {
-        val dogrudan = !parca.url.contains("youtube.com") && !parca.url.contains("youtu.be")
+        val dogrudan = !KaynakDogrulayici.youtubeMu(parca.url)
         val sesUrl = if (dogrudan) parca.url else AkisDeposu.sesUrl(parca.url)
         if (sesUrl.isNullOrBlank()) return null
         return withContext(Dispatchers.IO) { kuyrugaAl(context, sesUrl, parca.baslik, parca.sanatci, parca.kapak) }
@@ -260,7 +260,7 @@ fun IndirDugmesi(parca: AkisParca, modifier: Modifier = Modifier) {
             durum = d
             if (d is IndirmeDurumu.Bitti || d is IndirmeDurumu.Hata || d is IndirmeDurumu.Yok) {
                 if (d is IndirmeDurumu.Hata) {
-                    Toast.makeText(context, "İndirme başarısız: " + ParcaliIndirici.sonHata, Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, Sabitler.INDIRME_HATASI + ParcaliIndirici.sonHata, Toast.LENGTH_LONG).show()
                 }
                 break
             }
@@ -278,7 +278,7 @@ fun IndirDugmesi(parca: AkisParca, modifier: Modifier = Modifier) {
                         val id = CevrimdisiIndir.parcaIndir(context, parca)
                         if (id == null) {
                             durum = IndirmeDurumu.Hata
-                            Toast.makeText(context, "İndirme başlatılamadı", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, Sabitler.INDIRME_BASLAMADI, Toast.LENGTH_SHORT).show()
                         } else indirmeId = id
                     }
                 }
@@ -299,8 +299,8 @@ fun IndirDugmesi(parca: AkisParca, modifier: Modifier = Modifier) {
             is IndirmeDurumu.Suruyor ->
                 if (d.yuzde != null) CircularProgressIndicator(progress = { d.yuzde / 100f }, modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = Color(0xFF1ED760))
                 else CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = Color(0xFF1ED760))
-            is IndirmeDurumu.Bitti -> Icon(TamamIkonu, contentDescription = "İndirildi", tint = Color(0xFF1ED760))
-            else -> Icon(IndirIkonu, contentDescription = "İndir", tint = Color.White)
+            is IndirmeDurumu.Bitti -> Icon(TamamIkonu, contentDescription = Sabitler.INDIRILDI, tint = Color(0xFF1ED760))
+            else -> Icon(IndirIkonu, contentDescription = Sabitler.INDIR, tint = Color.White)
         }
     }
 }

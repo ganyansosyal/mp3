@@ -23,7 +23,6 @@ object ParcaliIndirici {
     private const val PARCA = 1L * 1024 * 1024
     private const val ISCI = 8
     private const val DENEME = 3
-    private const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0"
 
     private class Is(val id: Long) {
         val inen = AtomicLong(0)
@@ -95,9 +94,9 @@ object ParcaliIndirici {
 
     // YouTube adresi hangi istemciyle üretildiyse o istemci gibi bağlanmak hız kısmayı azaltır
     private fun ua(url: String): String = when {
-        url.contains("c=ANDROID") -> "com.google.android.youtube/19.09.37 (Linux; U; Android 14) gzip"
-        url.contains("c=IOS") -> "com.google.ios.youtube/19.09.3 (iPhone16,2; U; CPU iOS 17_4 like Mac OS X)"
-        else -> UA
+        url.contains("c=ANDROID") -> Sabitler.UA_ANDROID
+        url.contains("c=IOS") -> Sabitler.UA_IOS
+        else -> Sabitler.UA
     }
 
     private fun istek(url: String, bas: Long, son: Long): okhttp3.Response =

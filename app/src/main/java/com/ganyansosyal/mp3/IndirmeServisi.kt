@@ -29,11 +29,11 @@ class IndirmeServisi : Service() {
             val kanal = "indirme"
             if (Build.VERSION.SDK_INT >= 26) {
                 val nm = getSystemService(NotificationManager::class.java)
-                nm.createNotificationChannel(NotificationChannel(kanal, "İndirmeler", NotificationManager.IMPORTANCE_LOW))
+                nm.createNotificationChannel(NotificationChannel(kanal, Sabitler.INDIRMELER, NotificationManager.IMPORTANCE_LOW))
             }
             val bildirim: Notification = NotificationCompat.Builder(this, kanal)
                 .setSmallIcon(android.R.drawable.stat_sys_download)
-                .setContentTitle("İndiriliyor")
+                .setContentTitle(Sabitler.INDIRILIYOR)
                 .setProgress(0, 0, true)
                 .setOngoing(true)
                 .build()
