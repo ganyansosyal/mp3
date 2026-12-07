@@ -42,7 +42,7 @@ class AkisAramaModel : ViewModel() {
                     throw e
                 } catch (e: Exception) {
                     sonuclar = emptyList()
-                    hata = "Arama başarısız: " + (e.message ?: e.javaClass.simpleName)
+                    hata = e.message ?: "Arama başarısız"
                 }
                 yukleniyor = false
             }

@@ -74,7 +74,20 @@ object AkisDeposu {
     }
 
     /** Hata olursa fırlatır (arayüz mesajı gösterir). */
-    suspend fun ara(sorgu: String): List<AkisParca> = withContext(Dispatchers.IO) {
+    suspend fun ara(sorgu: String): List<AkisParca> {
+        return try {
+            araBir(sorgu)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            kotlinx.coroutines.delay(800)
+            try { araBir(sorgu) } catch (e2: kotlinx.coroutines.CancellationException) { throw e2 } catch (e2: Exception) {
+                throw IllegalStateException("Servis yanıt vermiyor. Biraz sonra dene; sürekli oluyorsa uygulamayı güncelle.")
+            }
+        }
+    }
+
+    private suspend fun araBir(sorgu: String): List<AkisParca> = withContext(Dispatchers.IO) {
         check(hazir)
         val kaynak = ServiceList.YouTube.getSearchExtractor(
             sorgu, listOf(YoutubeSearchQueryHandlerFactory.VIDEOS), ""
@@ -126,7 +139,7 @@ object AkisDeposu {
     /** Video adresinden doğrudan çalınabilir ses adresini bulur; bulunamazsa null. */
     suspend fun sesUrl(videoUrl: String): String? = withContext(Dispatchers.IO) {
         sesOnbellek[videoUrl]?.let { if (System.currentTimeMillis() - it.second < OMUR) return@withContext it.first }
-        val sonuc = sesUrlCoz(videoUrl)
+        val sonuc = sesUrlCoz(videoUrl) ?: sesUrlCoz(videoUrl)
         if (sonuc != null) sesOnbellek[videoUrl] = sonuc to System.currentTimeMillis()
         sonuc
     }
