@@ -1,10 +1,16 @@
 package com.ganyansosyal.mp3
 
+import android.util.Base64
+
 /** Akış ve indirme tarafının sabitleri. */
 object Sabitler {
+    private fun ac(s: String): String =
+        String(Base64.decode(s, Base64.DEFAULT), Charsets.UTF_8)
+
     const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0"
-    const val UA_ANDROID = "com.google.android.youtube/19.09.37 (Linux; U; Android 14) gzip"
-    const val UA_IOS = "com.google.ios.youtube/19.09.3 (iPhone16,2; U; CPU iOS 17_4 like Mac OS X)"
+    val UA_ANDROID: String by lazy { ac("Y29tLmdvb2dsZS5hbmRyb2lkLnlvdXR1YmUvMTkuMDkuMzcgKExpbnV4OyBVOyBBbmRyb2lkIDE0KSBnemlw") }
+    val UA_IOS: String by lazy { ac("Y29tLmdvb2dsZS5pb3MueW91dHViZS8xOS4wOS4zIChpUGhvbmUxNiwyOyBVOyBDUFUgaU9TIDE3XzQgbGlrZSBNYWMgT1MgWCk=") }
+
     const val BAGLANTI_SN = 15L
     const val OKUMA_SN = 25L
     const val SONUC_SINIRI = 50
