@@ -66,8 +66,16 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
         private set
     var videoIzin by mutableStateOf(true)
 
+    /** İnternetten (akış) çalan parça; mini oynatıcıda göstermek için. */
+    var akisParca by mutableStateOf<AkisParca?>(null)
+        private set
+    var akisMi by mutableStateOf(false)
+        private set
+
     val calan: Sarki?
-        get() = harita[calanId]
+        get() = harita[calanId] ?: akisParca?.takeIf { akisMi }?.let {
+            Sarki(-2L, it.baslik, it.sanatci, it.sureSn * 1000L, -1L)
+        }
 
     private var kontrol: MediaController? = null
     private val prefs = app.getSharedPreferences("listeler", Context.MODE_PRIVATE)
@@ -89,7 +97,21 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // İndirme bitince (ekran açık olmasa da, uygulama çalışırken) listeyi yeniler
+    private val indirmeAlici = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: android.content.Intent) {
+            val id = intent.getLongExtra(android.app.DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
+            if (id != -1L) CevrimdisiIndir.tamamla(context, id)
+        }
+    }
+
     init {
+        CevrimdisiIndir.yenile = { tara() }
+        ContextCompat.registerReceiver(
+            app, indirmeAlici,
+            android.content.IntentFilter(android.app.DownloadManager.ACTION_DOWNLOAD_COMPLETE),
+            ContextCompat.RECEIVER_EXPORTED
+        )
         guclendirme = prefs.getInt("guc", 0)
         favoriler = prefs.getString("fav", "")?.split(",")?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet()
         SesGuclendirici.ayarla(guclendirme)
@@ -128,6 +150,7 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
 
     private fun durumuGuncelle(p: Player) {
         caliyor = p.isPlaying
+        akisMi = p.currentMediaItem?.mediaId?.startsWith("akis_") == true
         // Kuyruk geri yüklenene kadar boş oynatıcı, açılışta gösterilen son şarkıyı silmesin
         if (p.currentMediaItem != null || geriYuklendi) {
             calanId = p.currentMediaItem?.mediaId?.toLongOrNull() ?: -1L
@@ -226,6 +249,28 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** İnternetten arama sonucunu akış olarak çalar (indirmez). */
+    fun akisCal(liste: List<AkisParca>, bas: Int) {
+        val k = kontrol ?: return
+        akisParca = liste.getOrNull(bas)
+        val ogeler = liste.map { p ->
+            MediaItem.Builder()
+                .setMediaId("akis_" + p.id)
+                .setUri(p.url)
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(p.baslik)
+                        .setArtist(p.sanatci)
+                        .setArtworkUri(p.kapak?.let { android.net.Uri.parse(it) })
+                        .build()
+                )
+                .build()
+        }
+        k.setMediaItems(ogeler, bas, 0L)
+        k.prepare()
+        k.play()
+    }
+
     private fun ogeYap(s: Sarki): MediaItem =
         MediaItem.Builder()
             .setMediaId(s.id.toString())
@@ -248,6 +293,7 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
     private fun durumKaydet(kuyrukDahil: Boolean = true) {
         val k = kontrol ?: return
         if (!geriYuklendi || k.mediaItemCount == 0) return
+        if ((0 until k.mediaItemCount).any { k.getMediaItemAt(it).mediaId.startsWith("akis_") }) return
         val e = durumPrefs.edit()
         if (kuyrukDahil) {
             // Kuyruk sadece değiştiğinde yazılır; konum güncellemelerinde yalnızca sıra ve konum
@@ -393,6 +439,8 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        CevrimdisiIndir.yenile = null
+        try { getApplication<Application>().unregisterReceiver(indirmeAlici) } catch (e: Exception) { }
         durumKaydet()
         kontrol?.removeListener(dinleyici)
         kontrol?.release()

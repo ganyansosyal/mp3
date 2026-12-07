@@ -1,6 +1,7 @@
 package com.ganyansosyal.mp3
 
 import android.graphics.Bitmap
+import coil.imageLoader
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -130,7 +131,10 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     val kayitliTon = remember { SonTon.yukle(baglam); SonTon.renk }
     // TEK renk kaynağı: ham hedef ton burada bir kez alınır, tek animasyonla yumuşatılır ve
     // LocalTon ile tüm ekranlara (arka plan, kartlar, mini/tam oynatıcı, menü, diyalog) dağıtılır.
-    val hedefTon = model.calan?.let { hamTon(it.albumId, it.id) } ?: kayitliTon ?: UstRenk
+    val akisKapakUrl = if (model.akisMi) model.akisParca?.kapak else null
+    val akisTonu = akisTon(akisKapakUrl)
+    val hedefTon = if (akisKapakUrl != null) (akisTonu ?: kayitliTon ?: UstRenk)
+        else model.calan?.let { hamTon(it.albumId, it.id) } ?: kayitliTon ?: UstRenk
     val tonDurum = animateColorAsState(hedefTon, tween(700, easing = FastOutSlowInEasing), label = "ustRenk")
     val ustRenk by tonDurum
     val tonGetir: () -> Color = remember(tonDurum) { { tonDurum.value } }
@@ -299,9 +303,19 @@ fun Hap(yazi: String, secili: Boolean, tikla: () -> Unit) {
 
 // ---------- Ortak parçalar ----------
 
-/** Çalan şarkının albüm kapağı. */
+/** Çalan şarkının albüm kapağı; internetten çalan parçada YouTube kapağı. */
 @Composable
 fun CalanKapak(model: Mp3Model, s: Sarki, modifier: Modifier, koseler: Dp = 6.dp, buyuk: Boolean = false) {
+    val akisUrl = if (s.id == -2L) model.akisParca?.kapak else null
+    if (akisUrl != null) {
+        coil.compose.AsyncImage(
+            model = akisUrl,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.clip(RoundedCornerShape(koseler)).background(Yuzey)
+        )
+        return
+    }
     if (!buyuk) {
         Kapak(s.albumId, modifier, koseler, s.id)
         return
@@ -455,6 +469,25 @@ private fun maskotTonu(context: android.content.Context): Color {
     val t = if (bm != null) tonHesapla(bm) else VarsayilanTon
     maskotTonuOnbellek = t
     return t
+}
+
+/** İnternetten çalan parçanın kapağından ton çıkarır (kapak inene kadar null). */
+@Composable
+fun akisTon(url: String?): Color? {
+    val context = LocalContext.current
+    val ton by produceState<Color?>(null, url) {
+        value = null
+        if (url == null) return@produceState
+        val istek = coil.request.ImageRequest.Builder(context).data(url).allowHardware(false).build()
+        val sonuc = context.imageLoader.execute(istek)
+        val bm = ((sonuc as? coil.request.SuccessResult)?.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+        if (bm != null) {
+            val t = withContext(Dispatchers.IO) { tonHesapla(bm) }
+            value = t
+            SonTon.kaydet(context, t)
+        }
+    }
+    return ton
 }
 
 /**
@@ -776,7 +809,12 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
         Column(Modifier.fillMaxSize()) {
             if (birlestirme.aktif) BirlestirUstUyari({ birlestirme.kapat() })
             if (model.aramaAcik) AramaKutusu(model.ara) { model.aramaYaz(it) }
-            if (liste.isEmpty()) {
+            val akis: AkisAramaModel = androidx.lifecycle.viewmodel.compose.viewModel()
+            val akisKapsam = rememberCoroutineScope()
+            var akisSecilen by remember { mutableStateOf<String?>(null) }
+            val internetAra = !favori && model.aramaAcik && q.length >= 2 && !birlestirme.aktif
+            LaunchedEffect(q, internetAra) { akis.yaz(if (internetAra) model.ara else "") }
+            if (liste.isEmpty() && !internetAra) {
                 Box(Modifier.weight(1f)) { Bos(stringResource(R.string.sonuc_yok)) }
             } else {
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 8.dp)) {
@@ -806,6 +844,75 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                                     boyut = 22.dp
                                 )
                                 SarkiMenusu(s, { ekle(s) }, { kirp(s) }, { birlestirme.baslat(s) }, { adDegisecek = s }, { silinecekSarki = s })
+                            }
+                        }
+                    }
+                    if (internetAra) {
+                        item(key = "internet_baslik") {
+                            Text(
+                                "İnternet",
+                                color = Vurgu,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 6.dp)
+                            )
+                        }
+                        if (akis.yukleniyor) {
+                            item(key = "internet_yukleniyor") {
+                                Text("Aranıyor...", color = Soluk, fontSize = 14.sp, modifier = Modifier.padding(start = 16.dp, top = 4.dp))
+                            }
+                        } else if (akis.sonuclar.isEmpty()) {
+                            item(key = "internet_bos") {
+                                Text(
+                                    akis.hata ?: "İnternette sonuç bulunamadı",
+                                    color = Soluk, fontSize = 14.sp,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                                )
+                            }
+                        } else {
+                            itemsIndexed(akis.sonuclar, key = { _, p -> "akis_" + p.id }) { _, p ->
+                                KalinKart(secili = akisSecilen == p.id || (model.akisMi && model.akisParca?.id == p.id), tikla = {
+                                    if (akisSecilen == null) {
+                                        akisSecilen = p.id
+                                        akisKapsam.launch {
+                                            val ses = AkisDeposu.sesUrl(p.url)
+                                            akisSecilen = null
+                                            if (ses != null) {
+                                                model.akisCal(listOf(p.copy(url = ses)), 0)
+                                                odakYonet.clearFocus()
+                                                model.aramaDegistir()
+                                            } else {
+                                                android.widget.Toast.makeText(ctxS, "Bu şarkı çalınamadı", android.widget.Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    }
+                                }) {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        coil.compose.AsyncImage(
+                                            model = p.kapak,
+                                            contentDescription = null,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.size(56.dp).clip(CircleShape).background(Color(0x33FFFFFF))
+                                        )
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                p.baslik,
+                                                color = if (model.akisMi && model.akisParca?.id == p.id) Vurgu else Color.White,
+                                                fontSize = 16.sp,
+                                                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                p.sanatci, color = Soluk, fontSize = 13.sp,
+                                                maxLines = 1, overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        IndirDugmesi(p)
+                                    }
+                                }
                             }
                         }
                     }
