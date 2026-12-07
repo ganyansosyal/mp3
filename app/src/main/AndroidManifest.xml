@@ -41,6 +41,10 @@
             </intent-filter>
         </service>
         <service
+            android:name=".IndirmeServisi"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <service
             android:name=".WifiAktarimServisi"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
