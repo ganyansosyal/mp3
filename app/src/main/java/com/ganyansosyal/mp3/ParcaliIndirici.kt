@@ -80,23 +80,30 @@ object ParcaliIndirici {
             try { ContextCompat.startForegroundService(uyg, Intent(uyg, IndirmeServisi::class.java)) } catch (e: Throwable) { }
         }
         Thread {
-            val gecici = File(hedef.parentFile, hedef.name + ".part")
+            // Geçici dosya uygulamanın kendi klasöründe (herkese açık Music klasörüne .part yazmak izinsiz engelleniyor)
+            val gecici = File(File(uyg.getExternalFilesDir(null) ?: uyg.cacheDir, "indirme"), hedef.name + ".part")
             try {
                 yurut(i, url, gecici)
                 if (i.iptal) throw IOException("iptal")
                 hedef.delete()
-                if (!gecici.renameTo(hedef)) throw IOException("yeniden adlandırılamadı")
+                // Bitince asıl yere kopyala (farklı depolama alanı olabilir, renameTo yetmez)
+                hedef.parentFile?.mkdirs()
+                hedef.delete()
+                gecici.inputStream().use { gir -> hedef.outputStream().use { gir.copyTo(it) } }
+                gecici.delete()
                 i.durum = 1
                 try { bitti(hedef.absolutePath) } catch (x: Throwable) { }
             } catch (e: Throwable) {
                 gecici.delete()
                 if (!i.iptal) {
-                    sonHata = (e.message ?: e.javaClass.simpleName).take(80)
+                    val ham = e.message ?: e.javaClass.simpleName
+                    // Dosya yolu mesajı doldurmasın: "... open failed: EACCES" -> "EACCES"
+                    sonHata = ham.substringAfter("open failed: ", ham).takeLast(80)
                     // Parçalı indirme olmadıysa eski yönteme (DownloadManager) dön
                     val yedekte = try { yedek(i.id) } catch (x: Throwable) { false }
                     if (yedekte) {
                         // Teşhis: hızlı yöntem düştü, yavaş yedeğe geçildi
-                        val mesaj = "Hızlı indirme başarısız, yedek yönteme geçildi: $sonHata"
+                        val mesaj = "Yedek yönteme geçildi ($sonHata)"
                         android.os.Handler(android.os.Looper.getMainLooper()).post {
                             android.widget.Toast.makeText(uyg, mesaj, android.widget.Toast.LENGTH_LONG).show()
                         }
