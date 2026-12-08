@@ -787,7 +787,8 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                 colors = ButtonDefaults.buttonColors(containerColor = Vurgu, contentColor = Color.Black)
             ) { Text(stringResource(R.string.izin_ver), fontWeight = FontWeight.Bold) }
         }
-    } else if (model.sarkilar.isEmpty()) {
+    } else if (model.sarkilar.isEmpty() && !(model.aramaAcik && !favori)) {
+        // Kütüphane boşken arama açıksa aşağıdaki listeye düşer: arama kutusu görünsün, internetten arama yapılabilsin
         if (!model.yukleniyor) Bos(stringResource(R.string.bos_muzik))
     } else if (favori && temel.isEmpty()) {
         Bos(stringResource(R.string.bos_favori))
@@ -815,7 +816,7 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
             val internetAra = !favori && model.aramaAcik && q.length >= 2 && !birlestirme.aktif
             LaunchedEffect(q, internetAra) { akis.yaz(if (internetAra) model.ara else "") }
             if (liste.isEmpty() && !internetAra) {
-                Box(Modifier.weight(1f)) { Bos(stringResource(R.string.sonuc_yok)) }
+                Box(Modifier.weight(1f)) { Bos(stringResource(if (q.isEmpty()) R.string.bos_muzik else R.string.sonuc_yok)) }
             } else {
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 8.dp)) {
                     if (internetAra) {
