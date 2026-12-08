@@ -27,7 +27,6 @@ internal object AkisServisi {
     private fun donustur(tumu: List<StreamInfoItem>): List<AkisParca> =
         tumu
             .distinctBy { it.url }
-            .take(Sabitler.SONUC_SINIRI)
             .map { o ->
                 AkisParca(
                     id = o.url,
@@ -61,6 +60,32 @@ internal object AkisServisi {
             }
         }
         return donustur(tumu)
+    }
+
+    /** Sayfa sayfa arama: aşağı inildikçe [sonraki] ile devamı gelir (sayı sınırı yok). */
+    class Oturum(sorgu: String) {
+        private val kaynak = servis().getSearchExtractor(sorgu, listOf(ac("dmlkZW9z")), "")
+        private var sayfa: org.schabi.newpipe.extractor.ListExtractor.InfoItemsPage<org.schabi.newpipe.extractor.InfoItem>? = null
+        @Volatile var devamVar = false
+            private set
+
+        fun ilk(): List<AkisParca> {
+            check(hazir)
+            kaynak.fetchPage()
+            val s = kaynak.initialPage
+            sayfa = s
+            devamVar = s.hasNextPage()
+            return donustur(s.items.filterIsInstance<StreamInfoItem>())
+        }
+
+        fun sonraki(): List<AkisParca> {
+            val onceki = sayfa ?: return emptyList()
+            if (!onceki.hasNextPage()) { devamVar = false; return emptyList() }
+            val s = kaynak.getPage(onceki.nextPage)
+            sayfa = s
+            devamVar = s.hasNextPage()
+            return donustur(s.items.filterIsInstance<StreamInfoItem>())
+        }
     }
 
     /** Yazarken çıkan arama önerileri (YouTube öneri servisi). */

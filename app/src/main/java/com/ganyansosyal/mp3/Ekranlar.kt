@@ -914,10 +914,19 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                                     }
                                 }
                             }
+                            // Listenin sonuna inilince sıradaki sayfa yüklenir
+                            item(key = "internet_devam") {
+                                LaunchedEffect(akis.sonuclar.size) { akis.dahaYukle() }
+                                if (akis.devamVar || akis.dahaYukleniyor) {
+                                    Text(Sabitler.ARANIYOR, color = Soluk, fontSize = 14.sp, modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp))
+                                }
+                            }
                         }
                     }
-                    if (liste.isNotEmpty()) item { OynatSatiri(model, liste) }
-                    itemsIndexed(liste, key = { _, s -> s.id }, contentType = { _, _ -> "sarki" }) { i, s ->
+                    // İnternet sonuçlarında indirilenler zaten işaretli; altta ayrıca telefon listesi gösterme
+                    val altListe = if (internetAra) emptyList() else liste
+                    if (altListe.isNotEmpty()) item { OynatSatiri(model, liste) }
+                    itemsIndexed(altListe, key = { _, s -> s.id }, contentType = { _, _ -> "sarki" }) { i, s ->
                         SarkiSatiri(s, s.id == model.calanId, s.id == model.calanId && model.caliyor, i > 0, {
                             if (birlestirme.aktif) {
                                 // Birleştirme seçim modu: dokunmak şarkıyı seçer/bırakır, çalmaz

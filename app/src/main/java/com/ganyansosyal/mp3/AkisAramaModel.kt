@@ -26,6 +26,12 @@ class AkisAramaModel : ViewModel() {
     var hata by mutableStateOf<String?>(null)
         private set
 
+    private var oturum: AkisServisi.Oturum? = null
+    var devamVar by mutableStateOf(false)
+        private set
+    var dahaYukleniyor by mutableStateOf(false)
+        private set
+
     private val oneriSorgu = MutableStateFlow("")
     var oneriler by mutableStateOf<List<String>>(emptyList())
         private set
@@ -49,19 +55,19 @@ class AkisAramaModel : ViewModel() {
             sorgu.debounce(50).map { it.trim() }.distinctUntilChanged().collectLatest { q ->
                 if (q.length < 2) {
                     sonuclar = emptyList(); hata = null; yukleniyor = false
+                    oturum = null; devamVar = false; dahaYukleniyor = false
                     return@collectLatest
                 }
+                oturum = null; devamVar = false; dahaYukleniyor = false
                 yukleniyor = true
                 hata = null
                 try {
-                    var ilk = true
-                    val tam = AkisDeposu.ara(q) { liste ->
-                        // İlk sayfa gelince listeyi hemen göster, kalanı arkadan eklenir
-                        sonuclar = liste
-                        yukleniyor = false
-                        if (ilk) { ilk = false; AkisDeposu.onYukle(liste.take(8)) }
-                    }
-                    sonuclar = tam
+                    val (o, ilk) = AkisDeposu.oturumAc(q)
+                    oturum = o
+                    sonuclar = ilk
+                    devamVar = o.devamVar
+                    yukleniyor = false
+                    AkisDeposu.onYukle(ilk.take(8))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -74,4 +80,27 @@ class AkisAramaModel : ViewModel() {
     }
 
     fun yaz(metin: String) { sorgu.value = metin }
+
+    /** Listenin sonuna gelince çağrılır: sıradaki sayfayı ekler. */
+    fun dahaYukle() {
+        val o = oturum ?: return
+        if (dahaYukleniyor || !o.devamVar) return
+        dahaYukleniyor = true
+        viewModelScope.launch {
+            try {
+                val yeni = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { o.sonraki() }
+                if (oturum === o) {
+                    sonuclar = (sonuclar + yeni).distinctBy { it.id }
+                    devamVar = o.devamVar
+                    AkisDeposu.onYukle(yeni.take(3))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (oturum === o) devamVar = false
+            } finally {
+                dahaYukleniyor = false
+            }
+        }
+    }
 }

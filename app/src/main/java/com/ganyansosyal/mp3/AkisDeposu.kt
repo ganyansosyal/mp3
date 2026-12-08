@@ -36,6 +36,24 @@ object AkisDeposu {
         }
     }
 
+    /** Sayfalı arama oturumu açar ve ilk sayfayı getirir; hata olursa bir kez daha dener. */
+    suspend fun oturumAc(sorgu: String): Pair<AkisServisi.Oturum, List<AkisParca>> = withContext(Dispatchers.IO) {
+        suspend fun dene(): Pair<AkisServisi.Oturum, List<AkisParca>> {
+            val o = AkisServisi.Oturum(sorgu)
+            return o to o.ilk()
+        }
+        try {
+            dene()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            kotlinx.coroutines.delay(800)
+            try { dene() } catch (e2: kotlinx.coroutines.CancellationException) { throw e2 } catch (e2: Exception) {
+                throw IllegalStateException(Sabitler.SERVIS_HATASI)
+            }
+        }
+    }
+
     private suspend fun araBir(sorgu: String, ilerleme: (List<AkisParca>) -> Unit): List<AkisParca> = withContext(Dispatchers.IO) {
         val is_ = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
         // Sorgu iptal edildiyse (yeni yazı geldi) eski sonuçlar ekrana basılmasın
