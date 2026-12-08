@@ -94,6 +94,13 @@ object ParcaliIndirici {
                     sonHata = (e.message ?: e.javaClass.simpleName).take(80)
                     // Parçalı indirme olmadıysa eski yönteme (DownloadManager) dön
                     val yedekte = try { yedek(i.id) } catch (x: Throwable) { false }
+                    if (yedekte) {
+                        // Teşhis: hızlı yöntem düştü, yavaş yedeğe geçildi
+                        val mesaj = "Hızlı indirme başarısız, yedek yönteme geçildi: $sonHata"
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            android.widget.Toast.makeText(uyg, mesaj, android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    }
                     if (!yedekte) i.durum = 2
                 }
             } finally {
