@@ -912,6 +912,9 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                                                 maxLines = 1, overflow = TextOverflow.Ellipsis
                                             )
                                         }
+                                        if (p.sureSn > 0) {
+                                            Text(sureYaz(p.sureSn * 1000L), color = Soluk, fontSize = 13.sp, maxLines = 1)
+                                        }
                                         if (videoModu) VideoIndirDugmesi(p) else IndirDugmesi(p)
                                     }
                                 }
