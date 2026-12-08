@@ -66,8 +66,9 @@ object CevrimdisiIndir {
     /** getExternalFilesDir(DIRECTORY_MUSIC): izin gerektirmez, uygulama silinince dosyalar da silinir. */
     fun klasor(context: Context): File? {
         val k = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "Mp3")
-        k.mkdirs()
-        return k
+        // Artık yeni klasör açılmaz; eski sürümden kalan boş klasör varsa temizlenir
+        if (k.isDirectory && k.list()?.isEmpty() == true) { k.delete(); return null }
+        return k.takeIf { it.isDirectory }
     }
 
     /** "Sanatçı - Başlık.mp3" ; dosya sisteminde sorun çıkaran karakterleri temizler. */
