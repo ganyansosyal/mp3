@@ -26,9 +26,27 @@ class AkisAramaModel : ViewModel() {
     var hata by mutableStateOf<String?>(null)
         private set
 
+    private val oneriSorgu = MutableStateFlow("")
+    var oneriler by mutableStateOf<List<String>>(emptyList())
+        private set
+
+    fun oneriYaz(metin: String) { oneriSorgu.value = metin }
+
     init {
         viewModelScope.launch {
-            sorgu.debounce(300).map { it.trim() }.distinctUntilChanged().collectLatest { q ->
+            oneriSorgu.debounce(150).map { it.trim() }.distinctUntilChanged().collectLatest { q ->
+                if (q.length < 2) { oneriler = emptyList(); return@collectLatest }
+                oneriler = try {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AkisServisi.oneri(q) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    emptyList()
+                }
+            }
+        }
+        viewModelScope.launch {
+            sorgu.debounce(50).map { it.trim() }.distinctUntilChanged().collectLatest { q ->
                 if (q.length < 2) {
                     sonuclar = emptyList(); hata = null; yukleniyor = false
                     return@collectLatest

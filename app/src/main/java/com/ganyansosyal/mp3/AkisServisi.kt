@@ -63,6 +63,12 @@ internal object AkisServisi {
         return donustur(tumu)
     }
 
+    /** Yazarken çıkan arama önerileri (YouTube öneri servisi). */
+    fun oneri(sorgu: String): List<String> {
+        check(hazir)
+        return servis().suggestionExtractor.suggestionList(sorgu).orEmpty().take(8)
+    }
+
     fun sesUrlCoz(videoUrl: String): String? {
         return try {
             check(hazir)

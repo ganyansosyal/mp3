@@ -816,18 +816,38 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
         LaunchedEffect(temel) {
             withContext(Dispatchers.IO) { temel.take(60).forEach { KapakOnbellek.al(baglam, it.albumId) } }
         }
+        // İnternet araması yalnızca klavyedeki ara tuşuna basınca başlar (her harfte istek gitmesin)
+        var gonderilen by remember { mutableStateOf("") }
+        LaunchedEffect(model.ara, model.aramaAcik) { if (!model.aramaAcik || model.ara.isBlank()) gonderilen = "" }
         Column(Modifier.fillMaxSize()) {
             if (birlestirme.aktif) BirlestirUstUyari({ birlestirme.kapat() })
-            if (model.aramaAcik) AramaKutusu(model.ara) { model.aramaYaz(it) }
+            if (model.aramaAcik) AramaKutusu(model.ara, { model.aramaYaz(it) }, { gonderilen = model.ara.trim() })
             val akis: AkisAramaModel = androidx.lifecycle.viewmodel.compose.viewModel()
             val akisKapsam = rememberCoroutineScope()
             var akisSecilen by remember { mutableStateOf<String?>(null) }
-            val internetAra = !favori && model.aramaAcik && q.length >= 2 && !birlestirme.aktif
-            LaunchedEffect(q, internetAra) { akis.yaz(if (internetAra) model.ara else "") }
-            if (liste.isEmpty() && !internetAra) {
+            val internetAra = !favori && model.aramaAcik && gonderilen.length >= 2 && !birlestirme.aktif
+            LaunchedEffect(gonderilen, internetAra) { akis.yaz(if (internetAra) gonderilen else "") }
+            val oneriAcik = !favori && model.aramaAcik && !birlestirme.aktif && model.ara.trim().length >= 2 && gonderilen != model.ara.trim()
+            LaunchedEffect(model.ara, oneriAcik) { akis.oneriYaz(if (oneriAcik) model.ara else "") }
+            val oneriler = if (oneriAcik) akis.oneriler else emptyList()
+            if (liste.isEmpty() && !internetAra && oneriler.isEmpty()) {
                 Box(Modifier.weight(1f)) { Bos(stringResource(if (q.isEmpty()) R.string.bos_muzik else R.string.sonuc_yok)) }
             } else {
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 8.dp)) {
+                    // Arama önerileri: dokununca o öneriyle internet araması başlar
+                    items(oneriler.size, key = { "oneri_" + oneriler[it] }) { i ->
+                        val o = oneriler[i]
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clickable { model.aramaYaz(o); gonderilen = o }
+                                .padding(horizontal = 20.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Ikon.Ara, null, tint = Soluk, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(14.dp))
+                            Text(o, color = Color.White, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                     if (internetAra) {
                         if (akis.yukleniyor) {
                             item(key = "internet_yukleniyor") {
@@ -966,7 +986,7 @@ private fun duzle(s: String): String =
     }.joinToString("")
 
 @Composable
-fun AramaKutusu(deger: String, degisti: (String) -> Unit) {
+fun AramaKutusu(deger: String, degisti: (String) -> Unit, ara: () -> Unit = {}) {
     val odak = remember { FocusRequester() }
     val ton = LocalTon.current
     LaunchedEffect(Unit) { odak.requestFocus() }
@@ -989,6 +1009,8 @@ fun AramaKutusu(deger: String, degisti: (String) -> Unit) {
                 value = deger,
                 onValueChange = degisti,
                 singleLine = true,
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { ara() }),
                 textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
                 cursorBrush = SolidColor(Vurgu),
                 modifier = Modifier.fillMaxWidth().focusRequester(odak)
