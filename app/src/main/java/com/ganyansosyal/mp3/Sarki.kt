@@ -34,8 +34,10 @@ private fun dosyaSuresi(f: File): Long = try {
 
 /** Uygulamanın özel klasöründeki (dosya yöneticisinde görünmeyen) indirilmiş şarkılar; ikinci değer eklenme zamanı (sn). */
 private fun ozelSarkilar(context: Context): List<Pair<Sarki, Long>> {
-    val dosyalar = CevrimdisiIndir.ozelKlasor(context)
-        .listFiles { f -> f.isFile && f.length() > 0 && f.name.endsWith(".mp3") } ?: return emptyList()
+    // Herkese açık Müzik/Mp3 içindekileri sistem zaten listeler; burada yalnızca özel klasör
+    val dosyalar = File(context.filesDir, "muzik")
+        .listFiles { f -> f.isFile && f.length() > 0 && f.name.endsWith(".mp3") }?.toList().orEmpty()
+    if (dosyalar.isEmpty()) return emptyList()
     val meta = context.getSharedPreferences("indmeta", Context.MODE_PRIVATE)
     val sureler = context.getSharedPreferences("sureler", Context.MODE_PRIVATE)
     val duzenle = sureler.edit()

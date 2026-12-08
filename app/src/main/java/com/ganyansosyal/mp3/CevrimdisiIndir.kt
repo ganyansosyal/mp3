@@ -53,9 +53,48 @@ object CevrimdisiIndir {
     /** İndirilen şarkının kapağı için uydurma albüm numarası (her zaman -1000'den küçük). */
     fun kapakNo(dosyaAdi: String): Long = -(Math.abs(dosyaAdi.hashCode().toLong()) + 1000L)
 
-    /** İndirilen şarkıların özel klasörü: dosya yöneticisinde görünmez, uygulama silinince gider. */
-    fun ozelKlasor(context: Context): File =
-        File(context.filesDir, "muzik").also { it.mkdirs() }
+    private fun tumDosyaIzni(): Boolean =
+        android.os.Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()
+
+    private fun herkeseAcikKlasor(): File =
+        File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "Mp3")
+
+    /** İndirmelerin gideceği klasör: izin varsa Müzik/Mp3 (müzik çalarlarda da görünür), yoksa özel klasör. */
+    fun ozelKlasor(context: Context): File {
+        if (tumDosyaIzni()) {
+            try {
+                val k = herkeseAcikKlasor()
+                k.mkdirs()
+                File(k, ".nomedia").takeIf { it.exists() }?.delete() // eski sürümden kalmışsa kaldır
+                if (k.isDirectory && k.canWrite()) return k
+            } catch (e: Exception) { }
+        }
+        return File(context.filesDir, "muzik").also { it.mkdirs() }
+    }
+
+    /** Listelenecek tüm indirme klasörleri (özel + izin varsa Müzik/Mp3). */
+    fun tumKlasorler(context: Context): List<File> {
+        val l = mutableListOf(ozelKlasor(context))
+        val ozel = File(context.filesDir, "muzik").also { it.mkdirs() }
+        if (l[0] != ozel) l.add(ozel)
+        return l
+    }
+
+    /** Tüm dosya erişimi izni yoksa (bir kez) ayar ekranını açar. */
+    fun izinIste(context: Context) {
+        if (android.os.Build.VERSION.SDK_INT < 30 || tumDosyaIzni()) return
+        val tp = context.getSharedPreferences(TERCIHLER, Context.MODE_PRIVATE)
+        if (tp.getBoolean("izin_soruldu", false)) return
+        tp.edit().putBoolean("izin_soruldu", true).apply()
+        try {
+            context.startActivity(
+                android.content.Intent(
+                    android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:" + context.packageName)
+                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (e: Exception) { }
+    }
 
     /** Özel klasördeki şarkının sabit sahte numarası (her zaman negatif; -1 ve -2 ile çakışmaz). */
     fun sarkiNo(dosyaAdi: String): Long = -(Math.abs(dosyaAdi.hashCode().toLong()) + 10_000L)
@@ -67,7 +106,7 @@ object CevrimdisiIndir {
     fun klasor(context: Context): File? {
         val k = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "Mp3")
         // Artık yeni klasör açılmaz; eski sürümden kalan boş klasör varsa temizlenir
-        if (k.isDirectory && k.list()?.isEmpty() == true) { k.delete(); return null }
+        
         return k.takeIf { it.isDirectory }
     }
 
@@ -87,7 +126,7 @@ object CevrimdisiIndir {
         klasor(context)?.let { File(it, dosyaAdi(parca.baslik, parca.sanatci)) }
 
     fun indirildiMi(context: Context, parca: AkisParca): Boolean =
-        (dosya(context, parca).let { it.exists() && it.length() > 0 }) ||
+        tumKlasorler(context).any { k -> File(k, dosyaAdi(parca.baslik, parca.sanatci)).let { it.exists() && it.length() > 0 } } ||
             (eskiDosya(context, parca)?.let { it.exists() && it.length() > 0 } == true)
 
     /** Özel klasördeki bir şarkıyı (dosya, ad kaydı, kapak) tamamen siler. */
@@ -107,6 +146,7 @@ object CevrimdisiIndir {
      * @return indirme id'si; başlatılamazsa null
      */
     fun kuyrugaAl(context: Context, sesUrl: String, baslik: String, sanatci: String, kapak: String? = null): Long? {
+        izinIste(context)
         val kl = ozelKlasor(context)
         val ad = dosyaAdi(baslik, sanatci)
         val uyg = context.applicationContext
@@ -136,7 +176,13 @@ object CevrimdisiIndir {
             true
         }) { yol ->
             try { kapaklariIndir(uyg) } catch (e: Exception) { }
-            anaIsParcasi { yenile?.invoke() } // özel klasör: sistem taramasına gerek yok
+            val hedefYol = File(kl, ad).absolutePath
+            if (!hedefYol.startsWith(uyg.filesDir.absolutePath)) {
+                // Herkese açık klasör: müzik çalarlarda görünsün diye sisteme tara
+                android.media.MediaScannerConnection.scanFile(uyg, arrayOf(hedefYol), arrayOf("audio/mpeg")) { _, _ ->
+                    anaIsParcasi { yenile?.invoke() }
+                }
+            } else anaIsParcasi { yenile?.invoke() }
         }
         uyg.getSharedPreferences(TERCIHLER, Context.MODE_PRIVATE).edit()
             .putLong("id_${parca(baslik, sanatci)}", id).apply()
@@ -192,10 +238,10 @@ object CevrimdisiIndir {
     fun kapaklariIndir(context: Context) {
         val meta = context.getSharedPreferences(META, Context.MODE_PRIVATE).all
         val kl = klasor(context)
-        val oz = ozelKlasor(context)
+        val oz = tumKlasorler(context)
         for ((ad, deger) in meta) {
             val url = (deger as? String)?.split('\u0001')?.getOrNull(2).orEmpty()
-            if (url.isBlank() || !(File(oz, ad).exists() || (kl != null && File(kl, ad).exists()))) continue
+            if (url.isBlank() || !(oz.any { File(it, ad).exists() } || (kl != null && File(kl, ad).exists()))) continue
             kapakIndir(url, kapakDosyasi(context, kapakNo(ad)))
         }
     }
