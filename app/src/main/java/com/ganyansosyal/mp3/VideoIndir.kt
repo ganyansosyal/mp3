@@ -1,3 +1,5 @@
+@file:OptIn(UnstableApi::class)
+
 package com.ganyansosyal.mp3
 
 import android.content.ContentValues
@@ -6,6 +8,7 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -35,7 +38,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.Transformer
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -49,8 +63,8 @@ import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Video indirme: seçilen kaliteyi indirir. Görüntü ve ses ayrı geliyorsa (genelde 720p üstü)
- * Android'in kendi MediaMuxer'ı ile birleştirir. Sonuç: Movies/Mp3 klasörü (Video sekmesinde görünür).
+ * Video indirme: sesi içinde hazır gelen kalite varsa onu indirir (en güvenilir yol);
+ * yoksa görüntü ve sesi ayrı indirip birleştirir. Sonuç: Movies/Mp3 klasörü (Video sekmesinde görünür).
  */
 object VideoIndir {
     /** Şarkı numarası -> yüzde (0-99 iniyor, 100 bitti, -1 hata). Arayüz bunu izler. */
@@ -68,51 +82,34 @@ object VideoIndir {
         durumlar.remove(id)
     }
 
-    internal fun baslat(context: Context, parca: AkisParca, ilk: AkisServisi.VideoSecenegi, yedek: AkisServisi.VideoSecenegi? = null) {
+    internal fun baslat(context: Context, parca: AkisParca, s: AkisServisi.VideoSecenegi) {
         if (isler.containsKey(parca.id)) return
         val uyg = context.applicationContext
         durumlar[parca.id] = 0
         isler[parca.id] = kapsam.launch {
             val klasor = File(uyg.cacheDir, "video_gecici").also { it.mkdirs() }
             val iz = System.nanoTime()
-            val v = File(klasor, "v_$iz.mp4")
-            val a = File(klasor, "a_$iz.m4a")
-            val o = File(klasor, "o_$iz.mp4")
+            val gecici = File(klasor, "v_$iz.mp4")
+            val sesDosya = File(klasor, "a_$iz.m4a")
+            val birlesik = File(klasor, "o_$iz.mp4")
             val temiz = parca.baslik.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().take(80).ifBlank { "video" }
             try {
-                // En iyi kalite denenir; birleştirme olmazsa sesi içinde gelen hazır kaliteye düşer
-                val denemeler = listOfNotNull(ilk, yedek).distinctBy { it.videoUrl }
-                var basarili = false
-                var sonHatam: Exception? = null
-                for (s in denemeler) {
-                    val ad = temiz + " " + s.kalite + ".mp4"
-                    try {
-                        durumlar[parca.id] = 0
-                        val videoSon = if (s.sesUrl != null) 80 else 95
-                        if (!bekle(ParcaliIndirici.baslat(uyg, s.videoUrl, v) { }, parca.id, 0, videoSon)) {
-                            throw IOException(ParcaliIndirici.sonHata.ifBlank { "Video inmedi" })
-                        }
-                        var sonuc = v
-                        if (s.sesUrl != null) {
-                            if (!bekle(ParcaliIndirici.baslat(uyg, s.sesUrl, a) { }, parca.id, 80, 90)) {
-                                throw IOException(ParcaliIndirici.sonHata.ifBlank { "Ses inmedi" })
-                            }
-                            durumlar[parca.id] = 92
-                            birlestir(v, a, o)
-                            sonuc = o
-                        }
-                        durumlar[parca.id] = 97
-                        kaydet(uyg, sonuc, ad)
-                        basarili = true
-                        break
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        sonHatam = e
-                        v.delete(); a.delete(); o.delete()
-                    }
+                val ad = temiz + " " + s.kalite + ".mp4"
+                val birlestirilecek = s.sesUrl != null
+                if (!bekle(ParcaliIndirici.baslat(uyg, s.videoUrl, gecici) { }, parca.id, 0, if (birlestirilecek) 75 else 95)) {
+                    throw IOException(ParcaliIndirici.sonHata.ifBlank { "Video inmedi" })
                 }
-                if (!basarili) throw (sonHatam ?: IOException("İndirilemedi"))
+                var sonuc = gecici
+                if (s.sesUrl != null) {
+                    if (!bekle(ParcaliIndirici.baslat(uyg, s.sesUrl, sesDosya) { }, parca.id, 75, 85)) {
+                        throw IOException(ParcaliIndirici.sonHata.ifBlank { "Ses inmedi" })
+                    }
+                    durumlar[parca.id] = 90
+                    birlestirGuvenli(uyg, gecici, sesDosya, birlesik)
+                    sonuc = birlesik
+                }
+                durumlar[parca.id] = 97
+                kaydet(uyg, sonuc, ad)
                 durumlar[parca.id] = 100
                 // Video sekmesindeki liste hemen yenilensin
                 android.os.Handler(android.os.Looper.getMainLooper()).post { yenile?.invoke() }
@@ -125,7 +122,7 @@ object VideoIndir {
                     Toast.makeText(uyg, "Video indirilemedi: " + sonHata, Toast.LENGTH_LONG).show()
                 }
             } finally {
-                v.delete(); a.delete(); o.delete()
+                gecici.delete(); sesDosya.delete(); birlesik.delete()
                 isler.remove(parca.id)
             }
         }
@@ -147,7 +144,53 @@ object VideoIndir {
         }
     }
 
-    /** Görüntü ve sesi iki dosyadan tek mp4'e yazar (yeniden kodlama yok, hızlıdır). */
+    /** Önce Media3 Transformer (ExoPlayer ile aynı okuyucu); olmazsa Android'in kendi birleştiricisi. */
+    private suspend fun birlestirGuvenli(uyg: Context, video: File, ses: File, cikti: File) {
+        try {
+            birlestirTransformer(uyg, video, ses, cikti)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e1: Exception) {
+            cikti.delete()
+            try {
+                birlestir(video, ses, cikti)
+            } catch (e2: Exception) {
+                throw IOException("Birleştirilemedi (" + (e1.message ?: "T") + " / " + (e2.message ?: "M") + ")")
+            }
+        }
+    }
+
+    private suspend fun birlestirTransformer(uyg: Context, video: File, ses: File, cikti: File) {
+        cikti.delete()
+        withContext(Dispatchers.Main) {
+            suspendCancellableCoroutine<Unit> { devam ->
+                val g = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(video))).setRemoveAudio(true).build()
+                val s = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(ses))).setRemoveVideo(true).build()
+                val kompozisyon = Composition.Builder(
+                    listOf(EditedMediaItemSequence(listOf(g)), EditedMediaItemSequence(listOf(s)))
+                ).build()
+                val donusturucu = Transformer.Builder(uyg)
+                    .addListener(object : Transformer.Listener {
+                        override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                            if (devam.isActive) devam.resume(Unit)
+                        }
+
+                        override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
+                            if (devam.isActive) devam.resumeWithException(exportException)
+                        }
+                    })
+                    .build()
+                devam.invokeOnCancellation {
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        try { donusturucu.cancel() } catch (e: Exception) { }
+                    }
+                }
+                donusturucu.start(kompozisyon, cikti.absolutePath)
+            }
+        }
+    }
+
+    /** Görüntü ve sesi iki dosyadan tek mp4'e yazar (yeniden kodlama yok). */
     private fun birlestir(video: File, ses: File, cikti: File) {
         val vx = MediaExtractor()
         val ax = MediaExtractor()
@@ -165,7 +208,6 @@ object VideoIndir {
             mux.start()
             val tampon = ByteBuffer.allocate(4 * 1024 * 1024)
             val bilgi = MediaCodec.BufferInfo()
-            // Her iz 0'dan başlasın (kaymış zaman damgası sesi/görüntüyü bozmasın)
             vx.seekTo(0, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
             ax.seekTo(0, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
             val vBas = vx.sampleTime
@@ -173,7 +215,6 @@ object VideoIndir {
             if (vBas < 0) throw IOException("Görüntü dosyası okunamadı")
             if (aBas < 0) throw IOException("Ses dosyası okunamadı (boyut " + ses.length() / 1024 + " KB)")
             var sesAdet = 0
-            // Görüntü ve sesi zamana göre sırayla yazar (dosya iç içe olur, düzgün oynar)
             while (true) {
                 val vz = vx.sampleTime
                 val az = ax.sampleTime
@@ -247,11 +288,12 @@ fun VideoIndirDugmesi(parca: AkisParca, modifier: Modifier = Modifier) {
                                 try { AkisServisi.videoSecenekleri(parca.url) } catch (e: Exception) { emptyList() }
                             }
                             yukleniyor = false
-                            if (liste.isEmpty()) Toast.makeText(context, "Bu video için kalite bulunamadı", Toast.LENGTH_SHORT).show()
+                            if (liste.isEmpty()) Toast.makeText(context, "Bu video indirilemiyor", Toast.LENGTH_SHORT).show()
                             else {
-                                // En yüksek kalite; birleştirme olmazsa sesli hazır kaliteye düşer
-                                val hazir = liste.filter { it.sesUrl == null }.maxByOrNull { it.yukseklik }
-                                VideoIndir.baslat(context, parca, liste.last(), hazir)
+                                // Hazır (sesli) dosya varsa en yükseği; yoksa birleştirilen en yüksek
+                                val secim = liste.filter { it.sesUrl == null }.maxByOrNull { it.yukseklik }
+                                    ?: liste.maxByOrNull { it.yukseklik }!!
+                                VideoIndir.baslat(context, parca, secim)
                             }
                         }
                     }

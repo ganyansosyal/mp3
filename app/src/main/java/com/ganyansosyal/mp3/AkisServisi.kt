@@ -88,8 +88,8 @@ internal object AkisServisi {
         }
     }
 
-    /** Bir video kalitesi seçeneği. [sesUrl] doluysa görüntü ve ses ayrı iner, sonra birleştirilir. */
-    class VideoSecenegi(val kalite: String, val yukseklik: Int, val videoUrl: String, val sesUrl: String?)
+    /** Video kalitesi. [sesUrl] doluysa görüntü ve ses ayrı iner, sonra birleştirilir; boşsa sesi içinde hazır gelir. */
+    class VideoSecenegi(val kalite: String, val yukseklik: Int, val videoUrl: String, val sesUrl: String? = null)
 
     /** Videonun indirilebilir mp4 kalitelerini döndürür (düşükten yükseğe, her çözünürlük bir kez). */
     fun videoSecenekleri(videoUrl: String): List<VideoSecenegi> {
@@ -102,20 +102,20 @@ internal object AkisServisi {
         // Sesi içinde olan hazır mp4'ler (birleştirme gerekmez)
         for (v in bilgi.videoStreams) {
             if (v.isUrl && v.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && !v.content.isNullOrBlank() && v.format?.suffix == "mp4" && v.height > 0) {
-                liste.add(VideoSecenegi(v.height.toString() + "p", v.height, v.content, null))
+                liste.add(VideoSecenegi(v.height.toString() + "p", v.height, v.content))
             }
         }
-        // Yalnızca görüntü olan mp4'ler (H.264) + ses: indirince birleştirilir (en yüksek kalite için)
+        // Hazır dosya olmayan videolar için: yalnızca görüntü (H.264) + ses, indirince birleştirilir (en çok 720p)
         if (ses != null) {
             for (v in bilgi.videoOnlyStreams) {
                 if (v.isUrl && v.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && !v.content.isNullOrBlank() &&
-                    v.format?.suffix == "mp4" && v.height > 0 && v.codec?.startsWith("avc1") == true
+                    v.format?.suffix == "mp4" && v.height in 1..720 && v.codec?.startsWith("avc1") == true
                 ) {
                     liste.add(VideoSecenegi(v.height.toString() + "p", v.height, v.content, ses.content))
                 }
             }
         }
-        // Aynı çözünürlükte hazır (sesli) olan tercih edilir
+        // Her çözünürlük bir kez (hazır olan önde), düşükten yükseğe
         return liste.sortedBy { it.sesUrl != null }.distinctBy { it.yukseklik }.sortedBy { it.yukseklik }
     }
 
