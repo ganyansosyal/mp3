@@ -691,14 +691,13 @@ private fun SarkiMenusu(s: Sarki, ekle: () -> Unit, kirp: () -> Unit, birlestir:
             MenuOgesi(Ikon.Paylas, stringResource(R.string.video_paylas), Color.White) {
                 acik = false
                 runCatching {
-                    if (s.dosya != null) { // özel klasördeki şarkı dışarıyla paylaşılmaz
-                        android.widget.Toast.makeText(ctx, "Bu şarkı paylaşılamaz", android.widget.Toast.LENGTH_SHORT).show()
-                        return@runCatching
-                    }
+                    val paylasUri = if (s.dosya != null)
+                        androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", java.io.File(s.dosya))
+                    else s.uri
                     val i = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                         type = "audio/*"
-                        putExtra(android.content.Intent.EXTRA_STREAM, s.uri)
-                        clipData = android.content.ClipData.newRawUri("", s.uri)
+                        putExtra(android.content.Intent.EXTRA_STREAM, paylasUri)
+                        clipData = android.content.ClipData.newRawUri("", paylasUri)
                         addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                     ctx.startActivity(
