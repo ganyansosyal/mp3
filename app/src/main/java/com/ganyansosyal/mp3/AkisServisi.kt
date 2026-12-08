@@ -24,25 +24,8 @@ internal object AkisServisi {
     private fun ac(s: String) = String(Base64.decode(s, Base64.DEFAULT), Charsets.UTF_8)
     private fun servis() = ServiceList.all()[0]
 
-    fun ara(sorgu: String): List<AkisParca> {
-        check(hazir)
-        val filtre = listOf(ac("dmlkZW9z"))
-        val kaynak = servis().getSearchExtractor(sorgu, filtre, "")
-        kaynak.fetchPage()
-        val tumu = ArrayList<StreamInfoItem>()
-        var sayfa = kaynak.initialPage
-        tumu += sayfa.items.filterIsInstance<StreamInfoItem>()
-        var deneme = 0
-        while (tumu.size < Sabitler.SONUC_SINIRI && sayfa.hasNextPage() && deneme < Sabitler.SAYFA_SINIRI) {
-            deneme++
-            try {
-                sayfa = kaynak.getPage(sayfa.nextPage)
-                tumu += sayfa.items.filterIsInstance<StreamInfoItem>()
-            } catch (e: Exception) {
-                break
-            }
-        }
-        return tumu
+    private fun donustur(tumu: List<StreamInfoItem>): List<AkisParca> =
+        tumu
             .distinctBy { it.url }
             .take(Sabitler.SONUC_SINIRI)
             .map { o ->
@@ -55,6 +38,29 @@ internal object AkisServisi {
                     url = o.url
                 )
             }
+
+    /** [ilerleme]: ilk sayfa gelince ve her yeni sayfada o ana kadarki sonuçlarla çağrılır. */
+    fun ara(sorgu: String, ilerleme: (List<AkisParca>) -> Unit = {}): List<AkisParca> {
+        check(hazir)
+        val filtre = listOf(ac("dmlkZW9z"))
+        val kaynak = servis().getSearchExtractor(sorgu, filtre, "")
+        kaynak.fetchPage()
+        val tumu = ArrayList<StreamInfoItem>()
+        var sayfa = kaynak.initialPage
+        tumu += sayfa.items.filterIsInstance<StreamInfoItem>()
+        ilerleme(donustur(tumu)) // ilk sayfa hemen görünsün
+        var deneme = 0
+        while (tumu.size < Sabitler.SONUC_SINIRI && sayfa.hasNextPage() && deneme < Sabitler.SAYFA_SINIRI) {
+            deneme++
+            try {
+                sayfa = kaynak.getPage(sayfa.nextPage)
+                tumu += sayfa.items.filterIsInstance<StreamInfoItem>()
+                ilerleme(donustur(tumu))
+            } catch (e: Exception) {
+                break
+            }
+        }
+        return donustur(tumu)
     }
 
     fun sesUrlCoz(videoUrl: String): String? {

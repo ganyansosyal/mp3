@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-/** Arama kutusuna yazılanı bekletip (450 ms) sorgular; yeni yazı gelince eski sorguyu iptal eder. */
+/** Arama kutusuna yazılanı bekletip (300 ms) sorgular; yeni yazı gelince eski sorguyu iptal eder. */
 @OptIn(FlowPreview::class)
 class AkisAramaModel : ViewModel() {
     private val sorgu = MutableStateFlow("")
@@ -28,7 +28,7 @@ class AkisAramaModel : ViewModel() {
 
     init {
         viewModelScope.launch {
-            sorgu.debounce(450).map { it.trim() }.distinctUntilChanged().collectLatest { q ->
+            sorgu.debounce(300).map { it.trim() }.distinctUntilChanged().collectLatest { q ->
                 if (q.length < 2) {
                     sonuclar = emptyList(); hata = null; yukleniyor = false
                     return@collectLatest
@@ -36,8 +36,14 @@ class AkisAramaModel : ViewModel() {
                 yukleniyor = true
                 hata = null
                 try {
-                    sonuclar = AkisDeposu.ara(q)
-                    AkisDeposu.onYukle(sonuclar.take(8))
+                    var ilk = true
+                    val tam = AkisDeposu.ara(q) { liste ->
+                        // İlk sayfa gelince listeyi hemen göster, kalanı arkadan eklenir
+                        sonuclar = liste
+                        yukleniyor = false
+                        if (ilk) { ilk = false; AkisDeposu.onYukle(liste.take(8)) }
+                    }
+                    sonuclar = tam
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

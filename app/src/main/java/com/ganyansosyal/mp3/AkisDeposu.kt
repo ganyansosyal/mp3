@@ -23,21 +23,23 @@ data class AkisParca(
 
 object AkisDeposu {
     /** Hata olursa fırlatır (arayüz mesajı gösterir). */
-    suspend fun ara(sorgu: String): List<AkisParca> {
+    suspend fun ara(sorgu: String, ilerleme: (List<AkisParca>) -> Unit = {}): List<AkisParca> {
         return try {
-            araBir(sorgu)
+            araBir(sorgu, ilerleme)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             kotlinx.coroutines.delay(800)
-            try { araBir(sorgu) } catch (e2: kotlinx.coroutines.CancellationException) { throw e2 } catch (e2: Exception) {
+            try { araBir(sorgu, ilerleme) } catch (e2: kotlinx.coroutines.CancellationException) { throw e2 } catch (e2: Exception) {
                 throw IllegalStateException(Sabitler.SERVIS_HATASI)
             }
         }
     }
 
-    private suspend fun araBir(sorgu: String): List<AkisParca> = withContext(Dispatchers.IO) {
-        AkisServisi.ara(sorgu)
+    private suspend fun araBir(sorgu: String, ilerleme: (List<AkisParca>) -> Unit): List<AkisParca> = withContext(Dispatchers.IO) {
+        val is_ = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
+        // Sorgu iptal edildiyse (yeni yazı geldi) eski sonuçlar ekrana basılmasın
+        AkisServisi.ara(sorgu) { liste -> if (is_?.isActive != false) ilerleme(liste) }
     }
 
     // Çözülen ses adresleri 30 dk saklanır: indir/çal düğmesine basınca bekleme olmaz
