@@ -105,7 +105,7 @@ internal object AkisServisi {
                 liste.add(VideoSecenegi(v.height.toString() + "p", v.height, v.content, null))
             }
         }
-        // Yalnızca görüntü olan mp4'ler (H.264) + ses: indirince birleştirilir
+        // Yalnızca görüntü olan mp4'ler (H.264) + ses: indirince birleştirilir (en yüksek kalite için)
         if (ses != null) {
             for (v in bilgi.videoOnlyStreams) {
                 if (v.isUrl && v.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && !v.content.isNullOrBlank() &&

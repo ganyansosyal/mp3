@@ -68,7 +68,7 @@ object VideoIndir {
         durumlar.remove(id)
     }
 
-    internal fun baslat(context: Context, parca: AkisParca, s: AkisServisi.VideoSecenegi) {
+    internal fun baslat(context: Context, parca: AkisParca, ilk: AkisServisi.VideoSecenegi, yedek: AkisServisi.VideoSecenegi? = null) {
         if (isler.containsKey(parca.id)) return
         val uyg = context.applicationContext
         durumlar[parca.id] = 0
@@ -79,23 +79,40 @@ object VideoIndir {
             val a = File(klasor, "a_$iz.m4a")
             val o = File(klasor, "o_$iz.mp4")
             val temiz = parca.baslik.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().take(80).ifBlank { "video" }
-            val ad = temiz + " " + s.kalite + ".mp4"
             try {
-                val videoSon = if (s.sesUrl != null) 80 else 95
-                if (!bekle(ParcaliIndirici.baslat(uyg, s.videoUrl, v) { }, parca.id, 0, videoSon)) {
-                    throw IOException(ParcaliIndirici.sonHata.ifBlank { "Video inmedi" })
-                }
-                var sonuc = v
-                if (s.sesUrl != null) {
-                    if (!bekle(ParcaliIndirici.baslat(uyg, s.sesUrl, a) { }, parca.id, 80, 90)) {
-                        throw IOException(ParcaliIndirici.sonHata.ifBlank { "Ses inmedi" })
+                // En iyi kalite denenir; birleştirme olmazsa sesi içinde gelen hazır kaliteye düşer
+                val denemeler = listOfNotNull(ilk, yedek).distinctBy { it.videoUrl }
+                var basarili = false
+                var sonHatam: Exception? = null
+                for (s in denemeler) {
+                    val ad = temiz + " " + s.kalite + ".mp4"
+                    try {
+                        durumlar[parca.id] = 0
+                        val videoSon = if (s.sesUrl != null) 80 else 95
+                        if (!bekle(ParcaliIndirici.baslat(uyg, s.videoUrl, v) { }, parca.id, 0, videoSon)) {
+                            throw IOException(ParcaliIndirici.sonHata.ifBlank { "Video inmedi" })
+                        }
+                        var sonuc = v
+                        if (s.sesUrl != null) {
+                            if (!bekle(ParcaliIndirici.baslat(uyg, s.sesUrl, a) { }, parca.id, 80, 90)) {
+                                throw IOException(ParcaliIndirici.sonHata.ifBlank { "Ses inmedi" })
+                            }
+                            durumlar[parca.id] = 92
+                            birlestir(v, a, o)
+                            sonuc = o
+                        }
+                        durumlar[parca.id] = 97
+                        kaydet(uyg, sonuc, ad)
+                        basarili = true
+                        break
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        sonHatam = e
+                        v.delete(); a.delete(); o.delete()
                     }
-                    durumlar[parca.id] = 92
-                    birlestir(v, a, o)
-                    sonuc = o
                 }
-                durumlar[parca.id] = 97
-                kaydet(uyg, sonuc, ad)
+                if (!basarili) throw (sonHatam ?: IOException("İndirilemedi"))
                 durumlar[parca.id] = 100
                 // Video sekmesindeki liste hemen yenilensin
                 android.os.Handler(android.os.Looper.getMainLooper()).post { yenile?.invoke() }
@@ -149,6 +166,8 @@ object VideoIndir {
             val tampon = ByteBuffer.allocate(4 * 1024 * 1024)
             val bilgi = MediaCodec.BufferInfo()
             // Her iz 0'dan başlasın (kaymış zaman damgası sesi/görüntüyü bozmasın)
+            vx.seekTo(0, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+            ax.seekTo(0, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
             val vBas = vx.sampleTime
             val aBas = ax.sampleTime
             if (vBas < 0) throw IOException("Görüntü dosyası okunamadı")
@@ -208,12 +227,11 @@ object VideoIndir {
     }
 }
 
-/** Video indirme düğmesi: dokun → kalite listesi → iner (halka yüzde gösterir). */
+/** Video indirme düğmesi: dokun → en yüksek hazır kalite hemen iner (halka yüzde gösterir). */
 @Composable
 fun VideoIndirDugmesi(parca: AkisParca, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val kapsam = rememberCoroutineScope()
-    var secenekler by remember(parca.id) { mutableStateOf<List<AkisServisi.VideoSecenegi>?>(null) }
     var yukleniyor by remember(parca.id) { mutableStateOf(false) }
     val d = VideoIndir.durumlar[parca.id]
 
@@ -230,7 +248,11 @@ fun VideoIndirDugmesi(parca: AkisParca, modifier: Modifier = Modifier) {
                             }
                             yukleniyor = false
                             if (liste.isEmpty()) Toast.makeText(context, "Bu video için kalite bulunamadı", Toast.LENGTH_SHORT).show()
-                            else secenekler = liste
+                            else {
+                                // En yüksek kalite; birleştirme olmazsa sesli hazır kaliteye düşer
+                                val hazir = liste.filter { it.sesUrl == null }.maxByOrNull { it.yukseklik }
+                                VideoIndir.baslat(context, parca, liste.last(), hazir)
+                            }
                         }
                     }
                 }
@@ -244,19 +266,6 @@ fun VideoIndirDugmesi(parca: AkisParca, modifier: Modifier = Modifier) {
             d != null && d in 0..99 -> CircularProgressIndicator(progress = { d / 100f }, modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = Color(0xFF1ED760))
             d == 100 -> Icon(TamamIkonu, contentDescription = "İndirildi", tint = Color(0xFF1ED760))
             else -> Icon(IndirIkonu, contentDescription = "Video indir", tint = Color.White)
-        }
-    }
-
-    secenekler?.let { liste ->
-        AltSayfa("Kalite seç", Ikon.Asagi, { secenekler = null }) {
-            DiyalogListesi {
-                liste.forEach { s ->
-                    DiyalogSecenek(s.kalite + if (s.sesUrl != null) "  (birleştirilir)" else "") {
-                        secenekler = null
-                        VideoIndir.baslat(context, parca, s)
-                    }
-                }
-            }
         }
     }
 }
