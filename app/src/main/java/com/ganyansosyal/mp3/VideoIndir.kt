@@ -57,6 +57,9 @@ object VideoIndir {
     val durumlar = mutableStateMapOf<String, Int>()
     @Volatile var sonHata: String = ""
 
+    /** Mp3Model atar: video inince Video sekmesi listesini yeniler. */
+    @Volatile var yenile: (() -> Unit)? = null
+
     private val isler = ConcurrentHashMap<String, Job>()
     private val kapsam = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -94,11 +97,16 @@ object VideoIndir {
                 durumlar[parca.id] = 97
                 kaydet(uyg, sonuc, ad)
                 durumlar[parca.id] = 100
+                // Video sekmesindeki liste hemen yenilensin
+                android.os.Handler(android.os.Looper.getMainLooper()).post { yenile?.invoke() }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 sonHata = e.message ?: "Bilinmeyen hata"
                 durumlar[parca.id] = -1
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    Toast.makeText(uyg, "Video indirilemedi: " + sonHata, Toast.LENGTH_LONG).show()
+                }
             } finally {
                 v.delete(); a.delete(); o.delete()
                 isler.remove(parca.id)
@@ -140,12 +148,20 @@ object VideoIndir {
             mux.start()
             val tampon = ByteBuffer.allocate(4 * 1024 * 1024)
             val bilgi = MediaCodec.BufferInfo()
+            // Her iz 0'dan başlasın (kaymış zaman damgası sesi/görüntüyü bozmasın)
+            val vBas = vx.sampleTime
+            val aBas = ax.sampleTime
+            if (vBas < 0) throw IOException("Görüntü dosyası okunamadı")
+            if (aBas < 0) throw IOException("Ses dosyası okunamadı (boyut " + ses.length() / 1024 + " KB)")
+            var sesAdet = 0
             // Görüntü ve sesi zamana göre sırayla yazar (dosya iç içe olur, düzgün oynar)
             while (true) {
                 val vz = vx.sampleTime
                 val az = ax.sampleTime
                 if (vz < 0 && az < 0) break
-                val videoSirasi = az < 0 || (vz in 0..az)
+                val vg = if (vz < 0) Long.MAX_VALUE else vz - vBas
+                val ag = if (az < 0) Long.MAX_VALUE else az - aBas
+                val videoSirasi = vg <= ag
                 val ex = if (videoSirasi) vx else ax
                 val iz = if (videoSirasi) vt else at
                 tampon.clear()
@@ -154,11 +170,14 @@ object VideoIndir {
                     ex.advance()
                     continue
                 }
+                val zaman = (if (videoSirasi) vg else ag).coerceAtLeast(0L)
                 val bayrak = if ((ex.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
-                bilgi.set(0, n, ex.sampleTime, bayrak)
+                bilgi.set(0, n, zaman, bayrak)
                 mux.writeSampleData(iz, tampon, bilgi)
+                if (!videoSirasi) sesAdet++
                 ex.advance()
             }
+            if (sesAdet == 0) throw IOException("Ses birleştirilemedi")
             mux.stop()
         } finally {
             try { vx.release() } catch (e: Exception) { }
