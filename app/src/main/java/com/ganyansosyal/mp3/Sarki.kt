@@ -15,10 +15,41 @@ data class Sarki(
     val baslik: String,
     val sanatci: String,
     val sure: Long,
-    val albumId: Long
+    val albumId: Long,
+    /** Uygulamanın özel klasörüne inen şarkıların dosya yolu; null ise şarkı sistemin müzik veritabanından gelir. */
+    val dosya: String? = null
 ) {
     val uri: Uri
-        get() = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+        get() = if (dosya != null) Uri.fromFile(File(dosya))
+        else ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+}
+
+private fun dosyaSuresi(f: File): Long = try {
+    val r = android.media.MediaMetadataRetriever()
+    try {
+        r.setDataSource(f.absolutePath)
+        r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+    } finally { r.release() }
+} catch (e: Exception) { 0L }
+
+/** Uygulamanın özel klasöründeki (dosya yöneticisinde görünmeyen) indirilmiş şarkılar; ikinci değer eklenme zamanı (sn). */
+private fun ozelSarkilar(context: Context): List<Pair<Sarki, Long>> {
+    val dosyalar = CevrimdisiIndir.ozelKlasor(context)
+        .listFiles { f -> f.isFile && f.length() > 0 && f.name.endsWith(".mp3") } ?: return emptyList()
+    val meta = context.getSharedPreferences("indmeta", Context.MODE_PRIVATE)
+    val sureler = context.getSharedPreferences("sureler", Context.MODE_PRIVATE)
+    val duzenle = sureler.edit()
+    val sonuc = dosyalar.map { f ->
+        val k = meta.getString(f.name, null)?.split('\u0001')
+        val baslik = k?.getOrNull(0)?.takeIf { it.isNotBlank() } ?: f.name.removeSuffix(".mp3")
+        val sanatci = k?.getOrNull(1).orEmpty()
+        val anahtar = "${f.name}_${f.length()}"
+        var sure = sureler.getLong(anahtar, -1L)
+        if (sure < 0) { sure = dosyaSuresi(f); duzenle.putLong(anahtar, sure) }
+        Sarki(CevrimdisiIndir.sarkiNo(f.name), baslik, sanatci, sure, CevrimdisiIndir.kapakNo(f.name), f.absolutePath) to (f.lastModified() / 1000)
+    }
+    duzenle.apply()
+    return sonuc
 }
 
 fun albumUri(albumId: Long): Uri =
@@ -86,6 +117,11 @@ fun sarkilariTara(context: Context): List<Sarki> {
             KapakOnbellek.sarkiKaydet(album, id)
             liste.add(Sarki(id = id, baslik = baslik, sanatci = sanatci, sure = c.getLong(iSure), albumId = album))
         }
+    }
+    // Özel klasöre inenler (sistemin müzik veritabanında yoklar)
+    for ((o, zaman) in ozelSarkilar(context)) {
+        eklenme[o.id] = zaman
+        liste.add(o)
     }
     // Eski sürümde "_kirpildi" ekiyle kaydedilenleri düzelt: ek silinir, orijinal bulunursa sanatçı ve kapak da alınır
     for (i in liste.indices) {

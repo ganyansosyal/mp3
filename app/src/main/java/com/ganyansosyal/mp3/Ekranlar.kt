@@ -691,6 +691,10 @@ private fun SarkiMenusu(s: Sarki, ekle: () -> Unit, kirp: () -> Unit, birlestir:
             MenuOgesi(Ikon.Paylas, stringResource(R.string.video_paylas), Color.White) {
                 acik = false
                 runCatching {
+                    if (s.dosya != null) { // özel klasördeki şarkı dışarıyla paylaşılmaz
+                        android.widget.Toast.makeText(ctx, "Bu şarkı paylaşılamaz", android.widget.Toast.LENGTH_SHORT).show()
+                        return@runCatching
+                    }
                     val i = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                         type = "audio/*"
                         putExtra(android.content.Intent.EXTRA_STREAM, s.uri)
@@ -749,6 +753,12 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
         bekleyenSarki = null
     }
     fun sarkiSil(x: Sarki) {
+        if (x.dosya != null) { // özel klasördeki şarkı: sistem onayı gerekmez
+            if (x.id == model.calanId) model.duraklat()
+            CevrimdisiIndir.ozelSarkiSil(ctxS, x.dosya)
+            model.tara()
+            return
+        }
         if (x.id == model.calanId) model.duraklat()
         bekleyenSarki = x
         try {

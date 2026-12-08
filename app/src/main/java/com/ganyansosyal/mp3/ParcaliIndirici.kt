@@ -81,16 +81,17 @@ object ParcaliIndirici {
         }
         Thread {
             // Geçici dosya uygulamanın kendi klasöründe (herkese açık Music klasörüne .part yazmak izinsiz engelleniyor)
-            val gecici = File(File(uyg.getExternalFilesDir(null) ?: uyg.cacheDir, "indirme"), hedef.name + ".part")
+            val gecici = File(File(uyg.filesDir, "indirme"), hedef.name + ".part")
             try {
                 yurut(i, url, gecici)
                 if (i.iptal) throw IOException("iptal")
-                hedef.delete()
-                // Bitince asıl yere kopyala (farklı depolama alanı olabilir, renameTo yetmez)
+                // Bitince asıl yere taşı (olmazsa kopyala)
                 hedef.parentFile?.mkdirs()
                 hedef.delete()
-                gecici.inputStream().use { gir -> hedef.outputStream().use { gir.copyTo(it) } }
-                gecici.delete()
+                if (!gecici.renameTo(hedef)) {
+                    gecici.inputStream().use { gir -> hedef.outputStream().use { gir.copyTo(it) } }
+                    gecici.delete()
+                }
                 i.durum = 1
                 try { bitti(hedef.absolutePath) } catch (x: Throwable) { }
             } catch (e: Throwable) {

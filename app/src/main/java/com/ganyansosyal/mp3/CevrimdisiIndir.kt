@@ -53,6 +53,13 @@ object CevrimdisiIndir {
     /** İndirilen şarkının kapağı için uydurma albüm numarası (her zaman -1000'den küçük). */
     fun kapakNo(dosyaAdi: String): Long = -(Math.abs(dosyaAdi.hashCode().toLong()) + 1000L)
 
+    /** İndirilen şarkıların özel klasörü: dosya yöneticisinde görünmez, uygulama silinince gider. */
+    fun ozelKlasor(context: Context): File =
+        File(context.filesDir, "muzik").also { it.mkdirs() }
+
+    /** Özel klasördeki şarkının sabit sahte numarası (her zaman negatif; -1 ve -2 ile çakışmaz). */
+    fun sarkiNo(dosyaAdi: String): Long = -(Math.abs(dosyaAdi.hashCode().toLong()) + 10_000L)
+
     fun kapakDosyasi(context: Context, no: Long): File =
         File(File(context.filesDir, "kapak"), "${-no}.jpg")
 
@@ -70,11 +77,28 @@ object CevrimdisiIndir {
         return (temiz.ifBlank { "parca" }) + ".mp3"
     }
 
-    fun dosya(context: Context, parca: AkisParca): File? =
+    /** Yeni indirmelerin gideceği dosya (özel klasör). */
+    fun dosya(context: Context, parca: AkisParca): File =
+        File(ozelKlasor(context), dosyaAdi(parca.baslik, parca.sanatci))
+
+    /** Eski sürümlerde herkese açık Music/Mp3 klasörüne inenler. */
+    private fun eskiDosya(context: Context, parca: AkisParca): File? =
         klasor(context)?.let { File(it, dosyaAdi(parca.baslik, parca.sanatci)) }
 
     fun indirildiMi(context: Context, parca: AkisParca): Boolean =
-        dosya(context, parca)?.let { it.exists() && it.length() > 0 } == true
+        (dosya(context, parca).let { it.exists() && it.length() > 0 }) ||
+            (eskiDosya(context, parca)?.let { it.exists() && it.length() > 0 } == true)
+
+    /** Özel klasördeki bir şarkıyı (dosya, ad kaydı, kapak) tamamen siler. */
+    fun ozelSarkiSil(context: Context, dosyaYolu: String) {
+        val uyg = context.applicationContext
+        val f = File(dosyaYolu)
+        val ad = f.name
+        f.delete()
+        uyg.getSharedPreferences(META, Context.MODE_PRIVATE).edit().remove(ad).apply()
+        uyg.getSharedPreferences(TERCIHLER, Context.MODE_PRIVATE).edit().remove("id_$ad").apply()
+        kapakDosyasi(uyg, kapakNo(ad)).delete()
+    }
 
     /**
      * İndirmeyi parçalı/paralel indiriciyle başlatır (ön plan servisi sayesinde arka planda sürer).
@@ -82,7 +106,7 @@ object CevrimdisiIndir {
      * @return indirme id'si; başlatılamazsa null
      */
     fun kuyrugaAl(context: Context, sesUrl: String, baslik: String, sanatci: String, kapak: String? = null): Long? {
-        val kl = klasor(context) ?: return null // depolama bağlı değil
+        val kl = ozelKlasor(context)
         val ad = dosyaAdi(baslik, sanatci)
         val uyg = context.applicationContext
         // Yarım kalmış eski dosya varsa sil
@@ -90,6 +114,12 @@ object CevrimdisiIndir {
         // Ad, sanatçı ve kapak adresini sakla: liste bunları kullanır
         uyg.getSharedPreferences(META, Context.MODE_PRIVATE).edit()
             .putString(ad, "$baslik\u0001$sanatci\u0001${kapak ?: ""}").apply()
+        // Kapak, ses inerken paralel insin
+        if (!kapak.isNullOrBlank()) {
+            Thread {
+                if (kapakIndir(kapak, kapakDosyasi(uyg, kapakNo(ad)))) anaIsParcasi { yenile?.invoke() }
+            }.start()
+        }
         val id = ParcaliIndirici.baslat(uyg, sesUrl, File(kl, ad), { numara ->
             // Yedek: eski yöntem (DownloadManager)
             val istek = DownloadManager.Request(Uri.parse(sesUrl))
@@ -99,15 +129,13 @@ object CevrimdisiIndir {
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setAllowedOverMetered(true)
                 .setAllowedOverRoaming(false)
-                .setDestinationInExternalPublicDir(Environment.DIRECTORY_MUSIC, "Mp3/$ad")
+                .setDestinationInExternalFilesDir(uyg, Environment.DIRECTORY_MUSIC, "Mp3/$ad")
             val dm = uyg.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             yedekler[numara] = dm.enqueue(istek)
             true
         }) { yol ->
             try { kapaklariIndir(uyg) } catch (e: Exception) { }
-            android.media.MediaScannerConnection.scanFile(uyg, arrayOf(yol), null) { _, _ ->
-                anaIsParcasi { yenile?.invoke() }
-            }
+            anaIsParcasi { yenile?.invoke() } // özel klasör: sistem taramasına gerek yok
         }
         uyg.getSharedPreferences(TERCIHLER, Context.MODE_PRIVATE).edit()
             .putLong("id_${parca(baslik, sanatci)}", id).apply()
@@ -122,25 +150,52 @@ object CevrimdisiIndir {
         return withContext(Dispatchers.IO) { kuyrugaAl(context, sesUrl, parca.baslik, parca.sanatci, parca.kapak) }
     }
 
-    /** Kapak dosyası eksik olan indirilmiş şarkıların kapağını internetten indirir (arka planda çağır). */
-    fun kapaklariIndir(context: Context) {
-        val meta = context.getSharedPreferences(META, Context.MODE_PRIVATE).all
-        val kl = klasor(context) ?: return
-        for ((ad, deger) in meta) {
-            val url = (deger as? String)?.split('\u0001')?.getOrNull(2).orEmpty()
-            if (url.isBlank() || !File(kl, ad).exists()) continue
-            val hedef = kapakDosyasi(context, kapakNo(ad))
-            if (hedef.exists() && hedef.length() > 0) continue
+    private val kapakIstemci: okhttp3.OkHttpClient by lazy {
+        okhttp3.OkHttpClient.Builder()
+            .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true) // http -> https yönlendirmesi
+            .build()
+    }
+
+    /** Tek kapağı indirir: User-Agent, durum kodu kontrolü, 3 deneme. Başarılıysa true. */
+    private fun kapakIndir(url: String, hedef: File): Boolean {
+        if (hedef.exists() && hedef.length() > 0) return true
+        val adres = if (url.startsWith("http://")) "https://" + url.removePrefix("http://") else url
+        for (deneme in 1..3) {
             try {
                 hedef.parentFile?.mkdirs()
-                val b = java.net.URL(url).openConnection().apply {
-                    connectTimeout = 10000
-                    readTimeout = 15000
+                val istek = okhttp3.Request.Builder().url(adres).header("User-Agent", Sabitler.UA).build()
+                kapakIstemci.newCall(istek).execute().use { r ->
+                    val govde = r.body
+                    if (r.isSuccessful && govde != null) {
+                        val gecici = File(hedef.parentFile, hedef.name + ".part")
+                        govde.byteStream().use { gir -> gecici.outputStream().use { gir.copyTo(it) } }
+                        // Gerçekten resim mi? (hata sayfası kaydedilmesin)
+                        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        android.graphics.BitmapFactory.decodeFile(gecici.absolutePath, o)
+                        if (o.outWidth > 0 && gecici.renameTo(hedef)) return true
+                        gecici.delete()
+                    }
                 }
-                b.getInputStream().use { gir -> hedef.outputStream().use { gir.copyTo(it) } }
             } catch (e: Exception) {
                 hedef.delete()
             }
+            try { Thread.sleep(800L * deneme) } catch (e: InterruptedException) { return false }
+        }
+        return false
+    }
+
+    /** Kapak dosyası eksik olan indirilmiş şarkıların kapağını internetten indirir (arka planda çağır). */
+    fun kapaklariIndir(context: Context) {
+        val meta = context.getSharedPreferences(META, Context.MODE_PRIVATE).all
+        val kl = klasor(context)
+        val oz = ozelKlasor(context)
+        for ((ad, deger) in meta) {
+            val url = (deger as? String)?.split('\u0001')?.getOrNull(2).orEmpty()
+            if (url.isBlank() || !(File(oz, ad).exists() || (kl != null && File(kl, ad).exists()))) continue
+            kapakIndir(url, kapakDosyasi(context, kapakNo(ad)))
         }
     }
 
@@ -160,10 +215,17 @@ object CevrimdisiIndir {
                 null
             }
             if (yol == null) return@Thread
+            try {
+                val kaynak = File(yol)
+                val hedef = File(ozelKlasor(uyg), kaynak.name)
+                hedef.delete()
+                if (!kaynak.renameTo(hedef)) {
+                    kaynak.inputStream().use { gir -> hedef.outputStream().use { gir.copyTo(it) } }
+                    kaynak.delete()
+                }
+            } catch (e: Exception) { }
             try { kapaklariIndir(uyg) } catch (e: Exception) { }
-            android.media.MediaScannerConnection.scanFile(uyg, arrayOf(yol), null) { _, _ ->
-                anaIsParcasi { yenile?.invoke() }
-            }
+            anaIsParcasi { yenile?.invoke() }
         }.start()
     }
 
@@ -176,22 +238,24 @@ object CevrimdisiIndir {
         if (id != -1L) {
             ParcaliIndirici.iptal(id)
         }
-        val d = dosya(uyg, parca)
-        d?.delete()
+        dosya(uyg, parca).delete()
+        val eski = eskiDosya(uyg, parca)?.takeIf { it.exists() }
+        eski?.delete()
         tercih.edit().remove("id_$ad").apply()
         uyg.getSharedPreferences(META, Context.MODE_PRIVATE).edit().remove(ad).apply()
         kapakDosyasi(uyg, kapakNo(ad)).delete()
-        if (d != null) {
-            android.media.MediaScannerConnection.scanFile(uyg, arrayOf(d.absolutePath), null) { _, _ ->
+        if (eski != null) {
+            // Eski (herkese açık) dosyanın sistem kaydı da temizlensin
+            android.media.MediaScannerConnection.scanFile(uyg, arrayOf(eski.absolutePath), null) { _, _ ->
                 anaIsParcasi { yenile?.invoke() }
             }
-        } else yenile?.invoke()
+        } else anaIsParcasi { yenile?.invoke() }
     }
 
     fun iptalVeSil(context: Context, id: Long, parca: AkisParca) {
         ParcaliIndirici.iptal(id)
         yedekler[id]?.let { try { (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).remove(it) } catch (e: Exception) { } }
-        dosya(context, parca)?.delete()
+        dosya(context, parca).delete()
         val ad = dosyaAdi(parca.baslik, parca.sanatci)
         context.getSharedPreferences(META, Context.MODE_PRIVATE).edit().remove(ad).apply()
     }
