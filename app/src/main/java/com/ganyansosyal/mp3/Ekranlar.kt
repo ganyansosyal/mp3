@@ -837,10 +837,18 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                     // Arama önerileri: dokununca o öneriyle internet araması başlar
                     items(oneriler.size, key = { "oneri_" + oneriler[it] }) { i ->
                         val o = oneriler[i]
+                        // Kapak rengine uyum için sabit renk yok: yarı saydam siyah, zemini koyulaştırır
+                        val sekil = RoundedCornerShape(
+                            topStart = if (i == 0) 20.dp else 0.dp, topEnd = if (i == 0) 20.dp else 0.dp,
+                            bottomStart = if (i == oneriler.lastIndex) 20.dp else 0.dp, bottomEnd = if (i == oneriler.lastIndex) 20.dp else 0.dp
+                        )
                         Row(
                             Modifier.fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .clip(sekil)
+                                .background(Color.Black.copy(alpha = 0.5f))
                                 .clickable { model.aramaYaz(o); gonderilen = o }
-                                .padding(horizontal = 20.dp, vertical = 12.dp),
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(Ikon.Ara, null, tint = Soluk, modifier = Modifier.size(20.dp))
