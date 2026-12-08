@@ -53,47 +53,39 @@ object CevrimdisiIndir {
     /** İndirilen şarkının kapağı için uydurma albüm numarası (her zaman -1000'den küçük). */
     fun kapakNo(dosyaAdi: String): Long = -(Math.abs(dosyaAdi.hashCode().toLong()) + 1000L)
 
-    private fun tumDosyaIzni(): Boolean =
-        android.os.Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()
+    /** İndirme sırasındaki geçici/özel klasör. Bitince Android 10+ ta Müzik/Mp3 klasörüne taşınır (izin gerekmez). */
+    fun ozelKlasor(context: Context): File =
+        File(context.filesDir, "muzik").also { it.mkdirs() }
 
-    private fun herkeseAcikKlasor(): File =
-        File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "Mp3")
+    fun tumKlasorler(context: Context): List<File> = listOf(ozelKlasor(context))
 
-    /** İndirmelerin gideceği klasör: izin varsa Müzik/Mp3 (müzik çalarlarda da görünür), yoksa özel klasör. */
-    fun ozelKlasor(context: Context): File {
-        if (tumDosyaIzni()) {
+    /** Bitmiş şarkıyı MediaStore ile herkese açık Müzik/Mp3 klasörüne kopyalar; başarılıysa özel kopyayı siler. */
+    private fun mediaStoreTasi(uyg: Context, f: File): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 29 || !f.exists()) return false
+        return try {
+            val cr = uyg.contentResolver
+            val koleksiyon = android.provider.MediaStore.Audio.Media.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            val yol = Environment.DIRECTORY_MUSIC + "/Mp3/"
+            // Aynı adlı eski kayıt varsa kaldır (yinelenmesin)
             try {
-                val k = herkeseAcikKlasor()
-                k.mkdirs()
-                File(k, ".nomedia").takeIf { it.exists() }?.delete() // eski sürümden kalmışsa kaldır
-                if (k.isDirectory && k.canWrite()) return k
+                cr.delete(koleksiyon,
+                    "${android.provider.MediaStore.Audio.Media.DISPLAY_NAME}=? AND ${android.provider.MediaStore.Audio.Media.RELATIVE_PATH}=?",
+                    arrayOf(f.name, yol))
             } catch (e: Exception) { }
-        }
-        return File(context.filesDir, "muzik").also { it.mkdirs() }
-    }
-
-    /** Listelenecek tüm indirme klasörleri (özel + izin varsa Müzik/Mp3). */
-    fun tumKlasorler(context: Context): List<File> {
-        val l = mutableListOf(ozelKlasor(context))
-        val ozel = File(context.filesDir, "muzik").also { it.mkdirs() }
-        if (l[0] != ozel) l.add(ozel)
-        return l
-    }
-
-    /** Tüm dosya erişimi izni yoksa (bir kez) ayar ekranını açar. */
-    fun izinIste(context: Context) {
-        if (android.os.Build.VERSION.SDK_INT < 30 || tumDosyaIzni()) return
-        val tp = context.getSharedPreferences(TERCIHLER, Context.MODE_PRIVATE)
-        if (tp.getBoolean("izin_soruldu", false)) return
-        tp.edit().putBoolean("izin_soruldu", true).apply()
-        try {
-            context.startActivity(
-                android.content.Intent(
-                    android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                    Uri.parse("package:" + context.packageName)
-                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-        } catch (e: Exception) { }
+            val v = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Audio.Media.DISPLAY_NAME, f.name)
+                put(android.provider.MediaStore.Audio.Media.MIME_TYPE, "audio/mpeg")
+                put(android.provider.MediaStore.Audio.Media.RELATIVE_PATH, yol)
+                put(android.provider.MediaStore.Audio.Media.IS_PENDING, 1)
+            }
+            val uri = cr.insert(koleksiyon, v) ?: return false
+            cr.openOutputStream(uri)?.use { out -> f.inputStream().use { it.copyTo(out) } } ?: return false
+            cr.update(uri, android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Audio.Media.IS_PENDING, 0)
+            }, null, null)
+            f.delete()
+            true
+        } catch (e: Exception) { false }
     }
 
     /** Özel klasördeki şarkının sabit sahte numarası (her zaman negatif; -1 ve -2 ile çakışmaz). */
@@ -146,7 +138,6 @@ object CevrimdisiIndir {
      * @return indirme id'si; başlatılamazsa null
      */
     fun kuyrugaAl(context: Context, sesUrl: String, baslik: String, sanatci: String, kapak: String? = null): Long? {
-        izinIste(context)
         val kl = ozelKlasor(context)
         val ad = dosyaAdi(baslik, sanatci)
         val uyg = context.applicationContext
@@ -176,13 +167,8 @@ object CevrimdisiIndir {
             true
         }) { yol ->
             try { kapaklariIndir(uyg) } catch (e: Exception) { }
-            val hedefYol = File(kl, ad).absolutePath
-            if (!hedefYol.startsWith(uyg.filesDir.absolutePath)) {
-                // Herkese açık klasör: müzik çalarlarda görünsün diye sisteme tara
-                android.media.MediaScannerConnection.scanFile(uyg, arrayOf(hedefYol), arrayOf("audio/mpeg")) { _, _ ->
-                    anaIsParcasi { yenile?.invoke() }
-                }
-            } else anaIsParcasi { yenile?.invoke() }
+            mediaStoreTasi(uyg, File(kl, ad))
+            anaIsParcasi { yenile?.invoke() }
         }
         uyg.getSharedPreferences(TERCIHLER, Context.MODE_PRIVATE).edit()
             .putLong("id_${parca(baslik, sanatci)}", id).apply()
