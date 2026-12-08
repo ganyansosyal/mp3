@@ -71,7 +71,7 @@ object ParcaliIndirici {
     fun aktifSayisi(): Int = aktif.get()
 
     /** İndirmeyi arka planda başlatır; bitince [bitti] dosya yoluyla çağrılır. Dönen sayı indirme numarasıdır. */
-    fun baslat(context: Context, url: String, hedef: File, yedek: (Long) -> Boolean, bitti: (String) -> Unit): Long {
+    fun baslat(context: Context, url: String, hedef: File, bitti: (String) -> Unit): Long {
         val uyg = context.applicationContext
         val i = Is(sayac.incrementAndGet())
         isler[i.id] = i
@@ -100,16 +100,7 @@ object ParcaliIndirici {
                     val ham = e.message ?: e.javaClass.simpleName
                     // Dosya yolu mesajı doldurmasın: "... open failed: EACCES" -> "EACCES"
                     sonHata = ham.substringAfter("open failed: ", ham).takeLast(80)
-                    // Parçalı indirme olmadıysa eski yönteme (DownloadManager) dön
-                    val yedekte = try { yedek(i.id) } catch (x: Throwable) { false }
-                    if (yedekte) {
-                        // Teşhis: hızlı yöntem düştü, yavaş yedeğe geçildi
-                        val mesaj = "Yedek yönteme geçildi ($sonHata)"
-                        android.os.Handler(android.os.Looper.getMainLooper()).post {
-                            android.widget.Toast.makeText(uyg, mesaj, android.widget.Toast.LENGTH_LONG).show()
-                        }
-                    }
-                    if (!yedekte) i.durum = 2
+                    i.durum = 2
                 }
             } finally {
                 aktif.decrementAndGet() // servis, sayaç 0 olunca kendi kendini kapatır

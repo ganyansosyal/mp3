@@ -37,7 +37,7 @@ object AkisDeposu {
     }
 
     /** Sayfalı arama oturumu açar ve ilk sayfayı getirir; hata olursa bir kez daha dener. */
-    suspend fun oturumAc(sorgu: String): Pair<AkisServisi.Oturum, List<AkisParca>> = withContext(Dispatchers.IO) {
+    internal suspend fun oturumAc(sorgu: String): Pair<AkisServisi.Oturum, List<AkisParca>> = withContext(Dispatchers.IO) {
         suspend fun dene(): Pair<AkisServisi.Oturum, List<AkisParca>> {
             val o = AkisServisi.Oturum(sorgu)
             return o to o.ilk()

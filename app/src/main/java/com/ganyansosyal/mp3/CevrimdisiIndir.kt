@@ -152,20 +152,7 @@ object CevrimdisiIndir {
                 if (kapakIndir(kapak, kapakDosyasi(uyg, kapakNo(ad)))) anaIsParcasi { yenile?.invoke() }
             }.start()
         }
-        val id = ParcaliIndirici.baslat(uyg, sesUrl, File(kl, ad), { numara ->
-            // Yedek: eski yöntem (DownloadManager)
-            val istek = DownloadManager.Request(Uri.parse(sesUrl))
-                .setTitle(baslik)
-                .setDescription(sanatci.ifBlank { "Çevrimdışı kayıt" })
-                .setMimeType("audio/mpeg")
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setAllowedOverMetered(true)
-                .setAllowedOverRoaming(false)
-                .setDestinationInExternalFilesDir(uyg, Environment.DIRECTORY_MUSIC, "Mp3/$ad")
-            val dm = uyg.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            yedekler[numara] = dm.enqueue(istek)
-            true
-        }) { yol ->
+        val id = ParcaliIndirici.baslat(uyg, sesUrl, File(kl, ad)) { yol ->
             try { kapaklariIndir(uyg) } catch (e: Exception) { }
             mediaStoreTasi(uyg, File(kl, ad))
             anaIsParcasi { yenile?.invoke() }
@@ -287,32 +274,13 @@ object CevrimdisiIndir {
 
     fun iptalVeSil(context: Context, id: Long, parca: AkisParca) {
         ParcaliIndirici.iptal(id)
-        yedekler[id]?.let { try { (context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).remove(it) } catch (e: Exception) { } }
         dosya(context, parca).delete()
         val ad = dosyaAdi(parca.baslik, parca.sanatci)
         context.getSharedPreferences(META, Context.MODE_PRIVATE).edit().remove(ad).apply()
     }
 
-    // Parçalı indirme olmazsa DownloadManager'a geçilen indirmeler: parçalı numara -> DownloadManager numarası
-    private val yedekler = java.util.concurrent.ConcurrentHashMap<Long, Long>()
-
-    /** Parçalı indiricinin (ya da yedek DownloadManager'ın) anlık durumunu okur. */
-    fun durum(context: Context, id: Long): IndirmeDurumu {
-        val dmId = yedekler[id] ?: return ParcaliIndirici.durum(id)
-        val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        dm.query(DownloadManager.Query().setFilterById(dmId))?.use { c ->
-            if (!c.moveToFirst()) return IndirmeDurumu.Yok
-            val d = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-            val inen = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
-            val toplam = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
-            return when (d) {
-                DownloadManager.STATUS_SUCCESSFUL -> IndirmeDurumu.Bitti
-                DownloadManager.STATUS_FAILED -> IndirmeDurumu.Hata
-                else -> IndirmeDurumu.Suruyor(if (toplam > 0) (inen * 100 / toplam).toInt() else null)
-            }
-        }
-        return IndirmeDurumu.Yok
-    }
+    /** Parçalı indiricinin anlık durumunu okur. */
+    fun durum(context: Context, id: Long): IndirmeDurumu = ParcaliIndirici.durum(id)
 
     private fun parca(baslik: String, sanatci: String) = dosyaAdi(baslik, sanatci)
 }
