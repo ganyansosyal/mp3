@@ -65,7 +65,7 @@ object VideoIndir {
         durumlar.remove(id)
     }
 
-    fun baslat(context: Context, parca: AkisParca, s: AkisServisi.VideoSecenegi) {
+    internal fun baslat(context: Context, parca: AkisParca, s: AkisServisi.VideoSecenegi) {
         if (isler.containsKey(parca.id)) return
         val uyg = context.applicationContext
         durumlar[parca.id] = 0
