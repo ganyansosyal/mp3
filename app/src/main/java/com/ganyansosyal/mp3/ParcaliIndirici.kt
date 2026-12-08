@@ -3,6 +3,8 @@ package com.ganyansosyal.mp3
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -15,14 +17,19 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * DownloadManager yerine: dosyayı 4 MB'lık Range parçalarına bölüp 3 paralel bağlantıyla indirir.
- * YouTube tek parça/tek bağlantı isteklerini yavaşlatabildiği için hız daha sabit olur.
+ * DownloadManager yerine: dosyayı 3 MB'lık Range parçalarına bölüp paralel bağlantıyla indirir.
+ * Tek parça/tek bağlantı istekleri yavaşlatabildiği için hız daha sabit olur.
  * Sunucu Range desteklemezse tek akışla indirir.
+ *
+ * Not: OkHttp'nin varsayılan Dispatcher/ConnectionPool'u aynı host'a en fazla 5 eşzamanlı
+ * bağlantıya izin verir; bu da ISCI sayısı kaç olursa olsun gerçek paralelliği 5'e düşürür.
+ * Bu yüzden aşağıda özel bir Dispatcher ve daha geniş bir ConnectionPool tanımlanıyor.
  */
 object ParcaliIndirici {
-    private const val PARCA = 1L * 1024 * 1024
+    private const val PARCA = 3L * 1024 * 1024
     private const val ISCI = 8
     private const val DENEME = 3
+    private const val HOST_ESZAMANLI_SINIR = 16
 
     private class Is(val id: Long) {
         val inen = AtomicLong(0)
@@ -37,7 +44,13 @@ object ParcaliIndirici {
     private val aktif = AtomicInteger(0)
 
     private val istemci: OkHttpClient by lazy {
+        val dagitici = Dispatcher().apply {
+            maxRequests = HOST_ESZAMANLI_SINIR * 2
+            maxRequestsPerHost = HOST_ESZAMANLI_SINIR
+        }
         OkHttpClient.Builder()
+            .dispatcher(dagitici)
+            .connectionPool(ConnectionPool(HOST_ESZAMANLI_SINIR, 5, TimeUnit.MINUTES))
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
@@ -117,7 +130,7 @@ object ParcaliIndirici {
         dosya.parentFile?.mkdirs()
         RandomAccessFile(dosya, "rw").use { raf ->
             val kanal = raf.channel
-            val ham = ByteArray(64 * 1024)
+            val ham = ByteArray(128 * 1024)
             // 1) Küçük yoklama: boyutu öğren, hemen ardından tüm parçaları paralel indir
             istek(url, 0, 0).use { r ->
                 when {
@@ -141,14 +154,14 @@ object ParcaliIndirici {
                     else -> throw IOException("HTTP ${r.code}")
                 }
             }
-            // 2) Tüm parçalar: 8 paralel işçi
+            // 2) Tüm parçalar: ISCI kadar paralel işçi (gerçek paralellik artık Dispatcher/ConnectionPool ile sınırlı değil)
             val toplam = i.toplam
             if (toplam > 0) {
                 val sira = AtomicLong(0L)
                 val hata = java.util.concurrent.atomic.AtomicReference<Exception?>(null)
                 val iscilar = (1..minOf(ISCI.toLong(), (toplam + PARCA - 1) / PARCA).toInt()).map {
                     Thread {
-                        val tmp = ByteArray(64 * 1024)
+                        val tmp = ByteArray(128 * 1024)
                         while (hata.get() == null && !i.iptal) {
                             val bas = sira.getAndAdd(PARCA)
                             if (bas >= toplam) break
