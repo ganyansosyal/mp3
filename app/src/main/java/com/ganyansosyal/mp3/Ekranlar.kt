@@ -818,6 +818,7 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
         }
         // İnternet araması yalnızca klavyedeki ara tuşuna basınca başlar (her harfte istek gitmesin)
         var gonderilen by remember { mutableStateOf("") }
+        var videoModu by remember { mutableStateOf(false) }
         LaunchedEffect(model.ara, model.aramaAcik) { if (!model.aramaAcik || model.ara.isBlank()) gonderilen = "" }
         Column(Modifier.fillMaxSize()) {
             if (birlestirme.aktif) BirlestirUstUyari({ birlestirme.kapat() })
@@ -857,6 +858,7 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                         }
                     }
                     if (internetAra) {
+                        item(key = "ses_video_secici") { SesVideoSecici(videoModu) { videoModu = it } }
                         if (akis.yukleniyor) {
                             item(key = "internet_yukleniyor") {
                                 Text(Sabitler.ARANIYOR, color = Soluk, fontSize = 14.sp, modifier = Modifier.padding(start = 16.dp, top = 4.dp))
@@ -910,7 +912,7 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                                                 maxLines = 1, overflow = TextOverflow.Ellipsis
                                             )
                                         }
-                                        IndirDugmesi(p)
+                                        if (videoModu) VideoIndirDugmesi(p) else IndirDugmesi(p)
                                     }
                                 }
                             }

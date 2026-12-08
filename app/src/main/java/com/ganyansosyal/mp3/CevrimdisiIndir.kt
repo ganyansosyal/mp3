@@ -285,14 +285,14 @@ object CevrimdisiIndir {
     private fun parca(baslik: String, sanatci: String) = dosyaAdi(baslik, sanatci)
 }
 
-private val IndirIkonu: ImageVector =
+internal val IndirIkonu: ImageVector =
     ImageVector.Builder("indir", 24.dp, 24.dp, 24f, 24f)
         .addPath(
             PathParser().parsePathString("M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z").toNodes(),
             fill = SolidColor(Color.Black)
         ).build()
 
-private val TamamIkonu: ImageVector =
+internal val TamamIkonu: ImageVector =
     ImageVector.Builder("tamam", 24.dp, 24.dp, 24f, 24f)
         .addPath(
             PathParser().parsePathString("M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z").toNodes(),
