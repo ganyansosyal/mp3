@@ -107,7 +107,6 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
 
     init {
         CevrimdisiIndir.yenile = { tara() }
-        VideoIndir.yenile = { videoTara() }
         ContextCompat.registerReceiver(
             app, indirmeAlici,
             android.content.IntentFilter(android.app.DownloadManager.ACTION_DOWNLOAD_COMPLETE),
@@ -441,7 +440,6 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         CevrimdisiIndir.yenile = null
-        VideoIndir.yenile = null
         try { getApplication<Application>().unregisterReceiver(indirmeAlici) } catch (e: Exception) { }
         durumKaydet()
         kontrol?.removeListener(dinleyici)

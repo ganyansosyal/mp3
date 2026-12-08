@@ -88,37 +88,6 @@ internal object AkisServisi {
         }
     }
 
-    /** Video kalitesi. [sesUrl] doluysa görüntü ve ses ayrı iner, sonra birleştirilir; boşsa sesi içinde hazır gelir. */
-    class VideoSecenegi(val kalite: String, val yukseklik: Int, val videoUrl: String, val sesUrl: String? = null)
-
-    /** Videonun indirilebilir mp4 kalitelerini döndürür (düşükten yükseğe, her çözünürlük bir kez). */
-    fun videoSecenekleri(videoUrl: String): List<VideoSecenegi> {
-        check(hazir)
-        val bilgi = StreamInfo.getInfo(servis(), videoUrl)
-        val ses = bilgi.audioStreams
-            .filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && !it.content.isNullOrBlank() && it.format?.suffix == "m4a" }
-            .maxByOrNull { it.averageBitrate }
-        val liste = mutableListOf<VideoSecenegi>()
-        // Sesi içinde olan hazır mp4'ler (birleştirme gerekmez)
-        for (v in bilgi.videoStreams) {
-            if (v.isUrl && v.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && !v.content.isNullOrBlank() && v.format?.suffix == "mp4" && v.height > 0) {
-                liste.add(VideoSecenegi(v.height.toString() + "p", v.height, v.content))
-            }
-        }
-        // Hazır dosya olmayan videolar için: yalnızca görüntü (H.264) + ses, indirince birleştirilir (en çok 720p)
-        if (ses != null) {
-            for (v in bilgi.videoOnlyStreams) {
-                if (v.isUrl && v.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && !v.content.isNullOrBlank() &&
-                    v.format?.suffix == "mp4" && v.height in 1..720 && v.codec?.startsWith("avc1") == true
-                ) {
-                    liste.add(VideoSecenegi(v.height.toString() + "p", v.height, v.content, ses.content))
-                }
-            }
-        }
-        // Her çözünürlük bir kez (hazır olan önde), düşükten yükseğe
-        return liste.sortedBy { it.sesUrl != null }.distinctBy { it.yukseklik }.sortedBy { it.yukseklik }
-    }
-
     /** Yazarken çıkan arama önerileri (YouTube öneri servisi). */
     fun oneri(sorgu: String): List<String> {
         check(hazir)
