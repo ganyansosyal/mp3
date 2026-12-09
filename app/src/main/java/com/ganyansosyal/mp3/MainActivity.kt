@@ -93,6 +93,7 @@ class MainActivity : ComponentActivity() {
                     if (verildi) model.tara() else baslat.launch(istek)
                 }
                 Ana(model) { baslat.launch(istek) }
+                SurumKontrol()
             }
         }
     }
