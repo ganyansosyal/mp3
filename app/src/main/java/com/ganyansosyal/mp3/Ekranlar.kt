@@ -48,6 +48,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -1101,7 +1105,7 @@ private fun ListeKapaklari(model: Mp3Model, ad: String) {
                 Modifier.fillMaxSize().background(ListeRenkleri[(ad.hashCode() and 0x7fffffff) % ListeRenkleri.size]),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Ikon.Kutuphane, null, tint = Color.White, modifier = Modifier.size(40.dp))
+                Icon(Ikon.Kutuphane, null, tint = Color.White, modifier = Modifier.size(28.dp))
             }
             1 -> Kapak(kapaklar[0].albumId, Modifier.fillMaxSize(), 0.dp, kapaklar[0].id)
             else -> Column(Modifier.fillMaxSize()) {
@@ -1188,6 +1192,35 @@ private fun ListeSatiri(model: Mp3Model, ad: String, ac: () -> Unit, sil: () -> 
     }
 }
 
+/** Listelerim'de sütun sayısı: 2 = büyük kartlar, 3 = küçük kartlar, 4 = çok küçük. */
+private const val LISTE_SUTUN = 3
+
+/** Kapak kartı: ad ve şarkı sayısı altta, oynat kapağın sağ altında, sil sağ üstte. */
+@Composable
+private fun ListeKarti(model: Mp3Model, ad: String, ac: () -> Unit, sil: () -> Unit) {
+    val sarkilar = (model.listeler[ad] ?: emptyList()).mapNotNull { model.harita[it] }
+    Column(Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = ac)) {
+        Box {
+            ListeKapaklari(model, ad)
+            Box(
+                Modifier.align(Alignment.BottomEnd).padding(6.dp).size(32.dp).clip(CircleShape).background(Vurgu)
+                    .clickable { if (sarkilar.isNotEmpty()) model.cal(sarkilar, 0) },
+                contentAlignment = Alignment.Center
+            ) { Icon(Ikon.Oynat, null, tint = Color.Black, modifier = Modifier.size(20.dp)) }
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(4.dp).size(26.dp).clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.45f)).clickable(onClick = sil),
+                contentAlignment = Alignment.Center
+            ) { Icon(Ikon.Kapat, null, tint = Color.White, modifier = Modifier.size(14.dp)) }
+        }
+        Text(
+            ad, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp)
+        )
+        Text(stringResource(R.string.sarki_sayisi, sarkilar.size), color = Soluk, fontSize = 11.sp, maxLines = 1)
+    }
+}
+
 @Composable
 fun ListeEkrani(model: Mp3Model, acik: String?, ac: (String?) -> Unit) {
     var yeniDialog by remember { mutableStateOf(false) }
@@ -1195,24 +1228,30 @@ fun ListeEkrani(model: Mp3Model, acik: String?, ac: (String?) -> Unit) {
     var silinecek by remember { mutableStateOf<String?>(null) }
 
     if (acik == null) {
-        // Satır satır liste (kapak yığını); en altta "Yeni liste" düğmesi
-        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 12.dp, top = 4.dp, bottom = 12.dp)) {
-            items(model.listeler.keys.toList(), key = { it }) { ad ->
-                ListeSatiri(model, ad, { ac(ad) }, { silinecek = ad })
+        // Küçük kapak kartları (oynat kapağın köşesinde); en sonda "Yeni liste" kartı
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(LISTE_SUTUN),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            gridItems(model.listeler.keys.toList(), key = { it }) { ad ->
+                ListeKarti(model, ad, { ac(ad) }, { silinecek = ad })
             }
-            item {
+            // İnce tam genişlik "Yeni liste" düğmesi (kart boyutunda değil)
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 Row(
-                    Modifier.fillMaxWidth().padding(top = 8.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .border(1.5.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
+                    Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp))
+                        .border(1.5.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
                         .clickable { yeniDialog = true }
-                        .padding(vertical = 14.dp),
+                        .padding(vertical = 10.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Ikon.Ekle, null, tint = Color.White, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.yeni_liste), color = Color.White, fontSize = 15.sp)
+                    Icon(Ikon.Ekle, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.yeni_liste), color = Color.White, fontSize = 14.sp)
                 }
             }
         }
@@ -1421,63 +1460,51 @@ fun Cubuk(
 }
 
 /**
- * Dönen plak (tam ekran oynatıcı). Performans: dönüş değeri yalnızca graphicsLayer içinde okunur;
- * yani kompozisyon ve çizim komutları yeniden üretilmez, GPU hazır katmanı çevirir.
- * Duraklayınca animasyon tamamen durur (CPU/GPU yükü sıfır), açı korunur.
+ * Büyük yuvarlak dönen kapak + çevresinde şarkı ilerleme halkası (tam ekran oynatıcı).
+ * Performans: dönüş değeri yalnızca graphicsLayer içinde okunur; kompozisyon yeniden üretilmez.
+ * Duraklayınca animasyon tamamen durur, açı korunur. Halka konumu yalnızca çizim aşamasında okur.
  */
+/** Tam ekran oynatıcıdaki halka kapağın boyutu (200–316 arası denenebilir). */
+private val HALKA_BOYUT = 264.dp
+
 @Composable
 private fun DonenPlak(model: Mp3Model, s: Sarki, modifier: Modifier = Modifier) {
     val aci = remember { Animatable(0f) }
     LaunchedEffect(model.caliyor) {
         if (model.caliyor) {
             while (true) {
-                aci.animateTo(aci.value + 360f, tween(8000, easing = LinearEasing))
-                aci.snapTo(aci.value % 360f) // aynı görünüm, sayı büyümesin
+                aci.animateTo(aci.value + 360f, tween(30000, easing = LinearEasing))
+                aci.snapTo(aci.value % 360f)
             }
         }
     }
-    val ton = LocalTon.current
     Box(modifier, contentAlignment = Alignment.Center) {
-        // Dönen katman: oluklu plak + ortada kapak etiketi
+        // Kapağın renginde yumuşak parıltı
         Box(
-            Modifier.fillMaxSize(0.9f).graphicsLayer { rotationZ = aci.value },
-            contentAlignment = Alignment.Center
+            Modifier.fillMaxSize(0.86f).clip(CircleShape)
+                .drawBehind { drawCircle(Color.White.copy(alpha = 0.08f), size.minDimension / 2f * 1.08f) }
+        )
+        // Dönen büyük yuvarlak kapak
+        Box(
+            Modifier.fillMaxSize(0.88f).graphicsLayer { rotationZ = aci.value }
+                .clip(CircleShape).border(4.dp, Color.White.copy(alpha = 0.10f), CircleShape)
         ) {
-            Canvas(Modifier.fillMaxSize()) {
-                val r = size.minDimension / 2f
-                drawCircle(Color(0xFF0E0E0E), r)
-                var yr = r * 0.40f
-                var cift = true
-                while (yr < r * 0.97f) {
-                    drawCircle(if (cift) Color(0xFF1C1C1C) else Color(0xFF131313), yr, style = Stroke(1.dp.toPx()))
-                    yr += 3.dp.toPx(); cift = !cift
-                }
-                drawCircle(Color(0xFF2A2A2A), r, style = Stroke(2.dp.toPx()))
-            }
-            Box(Modifier.fillMaxSize(0.38f).clip(CircleShape).border(3.dp, Color.Black, CircleShape)) {
-                CalanKapak(model, s, Modifier.fillMaxSize(), 0.dp, buyuk = true)
-            }
-            Box(Modifier.size(12.dp).clip(CircleShape).background(Color(0xFF0E0E0E)))
+            CalanKapak(model, s, Modifier.fillMaxSize(), 0.dp, buyuk = true)
         }
-        // Sabit katman: ışık yansıması + iğne (hareketsiz, bir kez çizilir)
+        // Orta iğne deliği
+        Box(
+            Modifier.size(20.dp).clip(CircleShape).background(Color(0xFF0B1220))
+                .border(3.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+        )
+        // İlerleme halkası (sabit; konum yalnızca çizimde okunur)
         Canvas(Modifier.fillMaxSize()) {
-            val r = size.minDimension * 0.45f
-            drawCircle(
-                Brush.sweepGradient(
-                    listOf(Color.Transparent, Color.White.copy(alpha = 0.10f), Color.Transparent, Color.White.copy(alpha = 0.07f), Color.Transparent),
-                    center
-                ),
-                r
-            )
-            val px = size.width * 0.94f
-            val py = size.height * 0.06f
-            val a = Math.toRadians(if (model.caliyor) 30.0 else 12.0)
-            val boy = size.height * 0.46f
-            val son = Offset(px - boy * kotlin.math.sin(a).toFloat(), py + boy * kotlin.math.cos(a).toFloat())
-            drawLine(Color(0xFFBDBDBD), Offset(px, py), son, 5.dp.toPx(), StrokeCap.Round)
-            drawCircle(Color(0xFF8A8A8A), 11.dp.toPx(), Offset(px, py))
-            drawCircle(Color(0xFF4A4A4A), 5.dp.toPx(), Offset(px, py))
-            drawCircle(Color(0xFFDDDDDD), 6.dp.toPx(), son)
+            val kalin = 4.dp.toPx()
+            val yar = size.minDimension / 2f - kalin / 2f
+            val tl = Offset(center.x - yar, center.y - yar)
+            val bt = Size(yar * 2f, yar * 2f)
+            drawArc(Color.White.copy(alpha = 0.16f), 0f, 360f, false, tl, bt, style = Stroke(kalin))
+            val oran = if (model.sure > 0) (model.konum.toFloat() / model.sure).coerceIn(0f, 1f) else 0f
+            drawArc(Vurgu, -90f, 360f * oran, false, tl, bt, style = Stroke(kalin, cap = StrokeCap.Round))
         }
     }
 }
@@ -1552,8 +1579,8 @@ fun TamOynatici(model: Mp3Model, ekoAc: () -> Unit, kapat: () -> Unit) {
                     }
                 )
             }
-            Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
-                DonenPlak(model, s, Modifier.fillMaxSize())
+            Box(Modifier.fillMaxWidth().height(HALKA_BOYUT)) {
+                DonenPlak(model, s, Modifier.size(HALKA_BOYUT).align(Alignment.Center))
                 Row(
                     Modifier.align(Alignment.BottomEnd).padding(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
