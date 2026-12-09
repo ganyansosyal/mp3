@@ -103,6 +103,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -821,7 +822,12 @@ private fun MenuOgesi(simge: androidx.compose.ui.graphics.vector.ImageVector, ya
 
 @Composable
 fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (Sarki) -> Unit, kirp: (Sarki) -> Unit, mix: Boolean = false, mixHazir: () -> Unit = {}) {
-    val odakYonet = LocalFocusManager.current
+    val odakYonet0 = LocalFocusManager.current
+    val klavye = LocalSoftwareKeyboardController.current
+    // Klavyeyi gerçekten kapatır (sadece odağı bırakmak bazı telefonlarda yetmiyor)
+    val odakYonet = remember(odakYonet0, klavye) {
+        object { fun clearFocus() { klavye?.hide(); odakYonet0.clearFocus(true) } }
+    }
     val ctxS = LocalContext.current
     var silinecekSarki by remember { mutableStateOf<Sarki?>(null) }
     var bekleyenSarki by remember { mutableStateOf<Sarki?>(null) }
