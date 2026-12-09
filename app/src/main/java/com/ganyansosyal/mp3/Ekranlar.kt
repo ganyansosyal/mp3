@@ -1420,6 +1420,68 @@ fun Cubuk(
     }
 }
 
+/**
+ * Dönen plak (tam ekran oynatıcı). Performans: dönüş değeri yalnızca graphicsLayer içinde okunur;
+ * yani kompozisyon ve çizim komutları yeniden üretilmez, GPU hazır katmanı çevirir.
+ * Duraklayınca animasyon tamamen durur (CPU/GPU yükü sıfır), açı korunur.
+ */
+@Composable
+private fun DonenPlak(model: Mp3Model, s: Sarki, modifier: Modifier = Modifier) {
+    val aci = remember { Animatable(0f) }
+    LaunchedEffect(model.caliyor) {
+        if (model.caliyor) {
+            while (true) {
+                aci.animateTo(aci.value + 360f, tween(8000, easing = LinearEasing))
+                aci.snapTo(aci.value % 360f) // aynı görünüm, sayı büyümesin
+            }
+        }
+    }
+    val ton = LocalTon.current
+    Box(modifier, contentAlignment = Alignment.Center) {
+        // Dönen katman: oluklu plak + ortada kapak etiketi
+        Box(
+            Modifier.fillMaxSize(0.9f).graphicsLayer { rotationZ = aci.value },
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                val r = size.minDimension / 2f
+                drawCircle(Color(0xFF0E0E0E), r)
+                var yr = r * 0.40f
+                var cift = true
+                while (yr < r * 0.97f) {
+                    drawCircle(if (cift) Color(0xFF1C1C1C) else Color(0xFF131313), yr, style = Stroke(1.dp.toPx()))
+                    yr += 3.dp.toPx(); cift = !cift
+                }
+                drawCircle(Color(0xFF2A2A2A), r, style = Stroke(2.dp.toPx()))
+            }
+            Box(Modifier.fillMaxSize(0.38f).clip(CircleShape).border(3.dp, Color.Black, CircleShape)) {
+                CalanKapak(model, s, Modifier.fillMaxSize(), 0.dp, buyuk = true)
+            }
+            Box(Modifier.size(12.dp).clip(CircleShape).background(Color(0xFF0E0E0E)))
+        }
+        // Sabit katman: ışık yansıması + iğne (hareketsiz, bir kez çizilir)
+        Canvas(Modifier.fillMaxSize()) {
+            val r = size.minDimension * 0.45f
+            drawCircle(
+                Brush.sweepGradient(
+                    listOf(Color.Transparent, Color.White.copy(alpha = 0.10f), Color.Transparent, Color.White.copy(alpha = 0.07f), Color.Transparent),
+                    center
+                ),
+                r
+            )
+            val px = size.width * 0.94f
+            val py = size.height * 0.06f
+            val a = Math.toRadians(if (model.caliyor) 30.0 else 12.0)
+            val boy = size.height * 0.46f
+            val son = Offset(px - boy * kotlin.math.sin(a).toFloat(), py + boy * kotlin.math.cos(a).toFloat())
+            drawLine(Color(0xFFBDBDBD), Offset(px, py), son, 5.dp.toPx(), StrokeCap.Round)
+            drawCircle(Color(0xFF8A8A8A), 11.dp.toPx(), Offset(px, py))
+            drawCircle(Color(0xFF4A4A4A), 5.dp.toPx(), Offset(px, py))
+            drawCircle(Color(0xFFDDDDDD), 6.dp.toPx(), son)
+        }
+    }
+}
+
 @Composable
 fun TamOynatici(model: Mp3Model, ekoAc: () -> Unit, kapat: () -> Unit) {
     val s = model.calan
@@ -1491,7 +1553,7 @@ fun TamOynatici(model: Mp3Model, ekoAc: () -> Unit, kapat: () -> Unit) {
                 )
             }
             Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
-                CalanKapak(model, s, Modifier.fillMaxSize(), 12.dp, buyuk = true)
+                DonenPlak(model, s, Modifier.fillMaxSize())
                 Row(
                     Modifier.align(Alignment.BottomEnd).padding(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
