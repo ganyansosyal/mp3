@@ -90,7 +90,7 @@ class BirlestirDenetleyici(
     }
 
     /** [secilenler] seçim sırasıyla gelen şarkılardır. Bitince Müzik klasörüne yeni dosya yazılır. */
-    fun birlestir(secilenler: List<Sarki>) {
+    fun birlestir(secilenler: List<Sarki>, bitti: () -> Unit = {}) {
         if (calisiyor) return
         if (secilenler.size < 2) {
             Toast.makeText(ctx, ctx.getString(R.string.birlestir_en_az), Toast.LENGTH_SHORT).show()
@@ -107,6 +107,7 @@ class BirlestirDenetleyici(
                 Toast.makeText(ctx, ctx.getString(R.string.birlestir_hazir, ad), Toast.LENGTH_LONG).show()
                 model.tara()
                 kapat()
+                bitti()
             } else {
                 Toast.makeText(ctx, ctx.getString(R.string.birlestir_hata), Toast.LENGTH_LONG).show()
             }

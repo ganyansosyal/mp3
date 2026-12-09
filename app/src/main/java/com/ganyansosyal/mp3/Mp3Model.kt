@@ -74,7 +74,7 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
 
     val calan: Sarki?
         get() = harita[calanId] ?: akisParca?.takeIf { akisMi }?.let {
-            Sarki(-2L, it.baslik, it.sanatci, it.sureSn * 1000L, -1L)
+            Sarki(-2L, it.baslik, "", it.sureSn * 1000L, -1L)
         }
 
     private var kontrol: MediaController? = null
@@ -260,7 +260,6 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
                 .setMediaMetadata(
                     MediaMetadata.Builder()
                         .setTitle(p.baslik)
-                        .setArtist(p.sanatci)
                         .setArtworkUri(p.kapak?.let { android.net.Uri.parse(it) })
                         .build()
                 )

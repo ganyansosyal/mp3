@@ -22,6 +22,9 @@ data class Sarki(
     val uri: Uri
         get() = if (dosya != null) Uri.fromFile(File(dosya))
         else ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+
+    /** Birleştirilerek oluşturulan şarkı (BirlestirDenetleyici sanatçıyı "Mix" yazar). */
+    val mixMi: Boolean get() = dosya == null && sanatci == "Mix"
 }
 
 private fun dosyaSuresi(f: File): Long = try {
@@ -44,7 +47,7 @@ private fun ozelSarkilar(context: Context): List<Pair<Sarki, Long>> {
     val sonuc = dosyalar.map { f ->
         val k = meta.getString(f.name, null)?.split('\u0001')
         val baslik = k?.getOrNull(0)?.takeIf { it.isNotBlank() } ?: f.name.removeSuffix(".mp3")
-        val sanatci = k?.getOrNull(1).orEmpty()
+        val sanatci = "" // indirilenlerde kanal adı gösterilmez
         val anahtar = "${f.name}_${f.length()}"
         var sure = sureler.getLong(anahtar, -1L)
         if (sure < 0) { sure = dosyaSuresi(f); duzenle.putLong(anahtar, sure) }
@@ -93,6 +96,9 @@ fun sarkilariTara(context: Context): List<Sarki> {
         val ozel = context.getSharedPreferences("kirpilan", Context.MODE_PRIVATE)
         // Uygulamadan indirilen şarkılar: ad, sanatçı ve kapak (CevrimdisiIndir kaydeder)
         val indirilen = context.getSharedPreferences("indmeta", Context.MODE_PRIVATE)
+        // Kırpılmış kopyalarda kalan kanal adlarını da gizlemek için
+        val kanallar = indirilen.all.values.mapNotNull { (it as? String)?.split('\u0001')?.getOrNull(1) }
+            .filter { it.isNotBlank() }.toSet()
         while (c.moveToNext()) {
             val id = c.getLong(iId)
             var baslik = c.getString(iBaslik) ?: ""
@@ -103,7 +109,7 @@ fun sarkilariTara(context: Context): List<Sarki> {
             indirilen.getString(dosyaAdi, null)?.split('\u0001')?.let { k ->
                 if (k.size == 3) {
                     if (k[0].isNotBlank()) baslik = k[0]
-                    if (k[1].isNotBlank()) sanatci = k[1]
+                    sanatci = "" // indirilenlerde kanal adı gösterilmez
                     val no = CevrimdisiIndir.kapakNo(dosyaAdi)
                     if (CevrimdisiIndir.kapakDosyasi(context, no).exists()) album = no
                     eklenme[id] = c.getLong(iEklenme)
@@ -112,7 +118,7 @@ fun sarkilariTara(context: Context): List<Sarki> {
             ozel.getString("s$id", null)?.split('\u0001')?.let { k ->
                 if (k.size == 3) {
                     baslik = k[0]
-                    sanatci = k[1]
+                    sanatci = if (k[1] != "Mix" && k[1] in kanallar) "" else k[1]
                     album = k[2].toLongOrNull() ?: album
                 }
             }
