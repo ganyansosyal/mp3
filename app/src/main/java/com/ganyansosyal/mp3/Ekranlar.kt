@@ -1873,8 +1873,9 @@ fun KlasorEkrani(model: Mp3Model, acik: String?, ac: (String?) -> Unit) {
             .sortedBy { it.first.substringAfterLast('/').lowercase() }
     }
     if (acik == null) {
-        if (klasorler.isEmpty()) { if (!model.yukleniyor) Bos(stringResource(R.string.bos_muzik)); return }
         LazyColumn(contentPadding = PaddingValues(bottom = 8.dp)) {
+            if (!model.tamErisim) item { TamErisimKutusu() }
+            if (klasorler.isEmpty() && !model.yukleniyor) item { Text(stringResource(R.string.bos_muzik), color = Soluk, modifier = Modifier.padding(16.dp)) }
             items(klasorler, key = { it.first }) { (yol, sarkilar) ->
                 Row(
                     Modifier.fillMaxWidth().clickable { ac(yol) }.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -1915,5 +1916,27 @@ fun KlasorEkrani(model: Mp3Model, acik: String?, ac: (String?) -> Unit) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TamErisimKutusu() {
+    val ctx = LocalContext.current
+    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+        Text(stringResource(R.string.tam_erisim_metin), color = Soluk, fontSize = 14.sp)
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = {
+                val i = android.content.Intent(
+                    android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    android.net.Uri.parse("package:" + ctx.packageName)
+                )
+                try { ctx.startActivity(i) } catch (e: Exception) {
+                    ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                }
+            },
+            shape = CircleShape,
+            colors = ButtonDefaults.buttonColors(containerColor = Vurgu, contentColor = Color.Black)
+        ) { Text(stringResource(R.string.tam_erisim_dugme), fontWeight = FontWeight.Bold) }
     }
 }

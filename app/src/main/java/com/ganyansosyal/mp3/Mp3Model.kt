@@ -25,6 +25,13 @@ import org.json.JSONObject
 
 class Mp3Model(app: Application) : AndroidViewModel(app) {
     var izinVar by mutableStateOf(true)
+    var tamErisim by mutableStateOf(tamErisimVar())
+    fun tamErisimYenile() {
+        val yeni = tamErisimVar()
+        val yeniVerildi = yeni && !tamErisim
+        tamErisim = yeni
+        if (yeniVerildi && izinVar) tara()
+    }
     var yukleniyor by mutableStateOf(true)
         private set
     var sarkilar by mutableStateOf<List<Sarki>>(emptyList())
@@ -206,7 +213,7 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
             liste.forEach {
                 dizi.put(
                     JSONObject().put("i", it.id).put("b", it.baslik).put("s", it.sanatci)
-                        .put("d", it.sure).put("a", it.albumId).put("f", it.dosya ?: "")
+                        .put("d", it.sure).put("a", it.albumId).put("f", it.dosya ?: "").put("k", it.klasor)
                 )
             }
             prefs.edit().putString("onbellek", dizi.toString()).apply()
@@ -220,7 +227,7 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
             val dizi = JSONArray(metin)
             val liste = List(dizi.length()) {
                 val o = dizi.getJSONObject(it)
-                Sarki(o.getLong("i"), o.getString("b"), o.getString("s"), o.getLong("d"), o.getLong("a"), o.optString("f", "").ifBlank { null })
+                Sarki(o.getLong("i"), o.getString("b"), o.getString("s"), o.getLong("d"), o.getLong("a"), o.optString("f", "").ifBlank { null }, o.optString("k", ""))
             }
             if (liste.isNotEmpty()) {
                 sarkilar = liste
