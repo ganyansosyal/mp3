@@ -70,7 +70,8 @@ fun sarkilariTara(context: Context): List<Sarki> {
         MediaStore.Audio.Media.DURATION,
         MediaStore.Audio.Media.ALBUM_ID,
         MediaStore.Audio.Media.DISPLAY_NAME,
-        MediaStore.Audio.Media.DATE_ADDED
+        MediaStore.Audio.Media.DATE_ADDED,
+        MediaStore.Audio.Media.DATA
     )
     // Kırpılan şarkılar süresi kısa olsa da listede görünsün; diğerleri için 30 sn sınırı kalır
     val kirpilanIdler = context.getSharedPreferences("kirpilan", Context.MODE_PRIVATE)
@@ -92,6 +93,7 @@ fun sarkilariTara(context: Context): List<Sarki> {
         val iAlbum = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
         val iAd = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
         val iEklenme = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
+        val iYol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
         // Kırpılan şarkılar: orijinalin adı, sanatçısı ve kapağı (SarkiKirp.kt kaydeder)
         val ozel = context.getSharedPreferences("kirpilan", Context.MODE_PRIVATE)
         // Uygulamadan indirilen şarkılar: ad, sanatçı ve kapak (CevrimdisiIndir kaydeder)
@@ -114,6 +116,13 @@ fun sarkilariTara(context: Context): List<Sarki> {
                     if (CevrimdisiIndir.kapakDosyasi(context, no).exists()) album = no
                     eklenme[id] = c.getLong(iEklenme)
                 }
+            }
+            // Silip yüklemeden sonra kayıt yoktur: kapak dosyanın içinden okunur.
+            // Her şarkıya ayrı numara verilir, yoksa aynı klasördekiler tek kapağı paylaşır
+            if (!indirilen.contains(dosyaAdi) && c.getString(iYol)?.contains("/Music/Mp3/") == true) {
+                val no = CevrimdisiIndir.kapakNo(dosyaAdi)
+                val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+                if (CevrimdisiIndir.gomuluKapagiCikar(context, uri, no)) album = no
             }
             ozel.getString("s$id", null)?.split('\u0001')?.let { k ->
                 if (k.size == 3) {

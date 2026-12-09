@@ -154,6 +154,7 @@ object CevrimdisiIndir {
         }
         val id = ParcaliIndirici.baslat(uyg, sesUrl, File(kl, ad)) { yol ->
             try { kapaklariIndir(uyg) } catch (e: Exception) { }
+            try { kapagiGom(File(kl, ad), kapakDosyasi(uyg, kapakNo(ad))) } catch (e: Throwable) { }
             mediaStoreTasi(uyg, File(kl, ad))
             anaIsParcasi { yenile?.invoke() }
         }
@@ -203,6 +204,39 @@ object CevrimdisiIndir {
                 hedef.delete()
             }
             try { Thread.sleep(800L * deneme) } catch (e: InterruptedException) { return false }
+        }
+        return false
+    }
+
+    /** Kapağı şarkı dosyasının içine yazar: uygulama silinip yüklense de kalır. */
+    private fun kapagiGom(sarki: File, kapak: File) {
+        if (!kapak.exists()) return
+        val resim = android.graphics.BitmapFactory.decodeFile(kapak.absolutePath) ?: return
+        // İnen kapak WebP olabilir; dosyaya JPEG olarak yazılır
+        val jpeg = java.io.ByteArrayOutputStream()
+        resim.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, jpeg)
+        KapakGom.gom(sarki, jpeg.toByteArray())
+    }
+
+    /** Yeniden yüklemeden sonra: şarkının içindeki kapağı uygulama klasörüne çıkarır. Kapak varsa true. */
+    fun gomuluKapagiCikar(context: Context, sarki: Uri, no: Long): Boolean {
+        val hedef = kapakDosyasi(context, no)
+        if (hedef.exists() && hedef.length() > 0) return true
+        val denendi = context.getSharedPreferences("gomuluyok", Context.MODE_PRIVATE)
+        if (denendi.contains("$no")) return false
+        val r = android.media.MediaMetadataRetriever()
+        try {
+            r.setDataSource(context, sarki)
+            val ham = r.embeddedPicture
+            if (ham != null) {
+                hedef.parentFile?.mkdirs()
+                hedef.writeBytes(ham)
+                return true
+            }
+            denendi.edit().putBoolean("$no", true).apply()
+        } catch (e: Exception) {
+        } finally {
+            try { r.release() } catch (e: Exception) { }
         }
         return false
     }

@@ -592,7 +592,7 @@ fun SarkiSatiri(
                     color = if (calan) Vurgu else Color.White,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -600,18 +600,14 @@ fun SarkiSatiri(
                         Icon(Ikon.Esitleyici, null, tint = Vurgu, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(4.dp))
                     }
-                    if (s.sanatci.isNotBlank()) Text(
-                        s.sanatci,
+                    Text(
+                        listOf(s.sanatci, if (s.sure > 0) sureYaz(s.sure) else "").filter { it.isNotBlank() }.joinToString(" · "),
                         color = Soluk,
                         fontSize = 14.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-            }
-            if (s.sure > 0) {
-                Text(sureYaz(s.sure), color = if (calan) Vurgu else Soluk, fontSize = 13.sp, maxLines = 1)
-                Spacer(Modifier.width(2.dp))
             }
             ek()
         }
@@ -913,11 +909,11 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                                                 p.baslik,
                                                 color = if (model.akisMi && model.akisParca?.id == p.id) Vurgu else Color.White,
                                                 fontSize = 16.sp,
-                                                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis
+                                                fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis
                                             )
-                                        }
-                                        if (p.sureSn > 0) {
-                                            Text(sureYaz(p.sureSn * 1000L), color = Soluk, fontSize = 13.sp, maxLines = 1)
+                                            if (p.sureSn > 0) {
+                                                Text(sureYaz(p.sureSn * 1000L), color = Soluk, fontSize = 13.sp, maxLines = 1)
+                                            }
                                         }
                                         IndirDugmesi(p)
                                     }
