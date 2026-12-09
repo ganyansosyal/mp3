@@ -1,6 +1,8 @@
 <resources>
     <string name="sekme_muzik">Müziklerim</string>
     <string name="sekme_klasor">Klasörler</string>
+    <string name="tam_erisim_metin">Her klasördeki müziği bulmak için tüm dosyalara erişim izni ver.</string>
+    <string name="tam_erisim_dugme">İzin ver</string>
     <string name="sekme_liste">Listelerim</string>
     <string name="bos_muzik">Müzik bulunamadı</string>
     <string name="bos_liste">Henüz liste yok</string>
