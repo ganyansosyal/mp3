@@ -639,7 +639,7 @@ fun SarkiSatiri(
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     softWrap = false,
-                    modifier = if (calan) Modifier.basicMarquee(iterations = Int.MAX_VALUE).sagaSol() else Modifier.sagaSol()
+                    modifier = if (calan) Modifier.fillMaxWidth().sagaSol().basicMarquee(iterations = Int.MAX_VALUE) else Modifier.fillMaxWidth().sagaSol()
                 )
                 if (calan || s.sanatci.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
                     if (calan) {
@@ -662,18 +662,57 @@ fun SarkiSatiri(
 
 /** "N şarkı" + karıştır + büyük yeşil oynat düğmesi (Spotify çalma listesi başlığı gibi). */
 @Composable
-fun OynatSatiri(model: Mp3Model, liste: List<Sarki>) {
+fun OynatSatiri(
+    model: Mp3Model,
+    liste: List<Sarki>,
+    // Verilirse "N şarkı" yerine telefondaki şarkılar içinde arama kutusu gösterilir
+    yerelAra: String? = null,
+    yerelDegis: ((String) -> Unit)? = null,
+    toplam: Int = liste.size
+) {
     val buListedeCaliyor = liste.any { it.id == model.calanId }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            stringResource(R.string.sarki_sayisi, liste.size),
-            color = Soluk,
-            fontSize = 14.sp,
-            modifier = Modifier.weight(1f)
-        )
+        if (yerelAra != null && yerelDegis != null) {
+            val ton = LocalTon.current
+            Row(
+                Modifier
+                    .weight(1f)
+                    .height(40.dp)
+                    .kalinYuzey({ yuzeyZemin(ton()) }, 20.dp, 3.dp)
+                    .padding(start = 12.dp, end = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Ikon.Ara, null, tint = Soluk, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.weight(1f)) {
+                    if (yerelAra.isEmpty()) {
+                        Text(stringResource(R.string.yerel_ara, toplam), color = Soluk, fontSize = 14.sp, maxLines = 1)
+                    }
+                    BasicTextField(
+                        value = yerelAra,
+                        onValueChange = yerelDegis,
+                        singleLine = true,
+                        textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
+                        cursorBrush = SolidColor(Vurgu),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                if (yerelAra.isNotEmpty()) {
+                    SimgeDugme(Ikon.Kapat, { yerelDegis("") }, Soluk, kutu = 32.dp, boyut = 16.dp)
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+        } else {
+            Text(
+                stringResource(R.string.sarki_sayisi, liste.size),
+                color = Soluk,
+                fontSize = 14.sp,
+                modifier = Modifier.weight(1f)
+            )
+        }
         SimgeDugme(
             Ikon.Karistir,
             { model.karistirDegistir() },
@@ -864,6 +903,12 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
             }
         }
         val liste = if (q.isEmpty()) temel else aranan
+        // Müziklerim/Favoriler içinde arama (sadece telefondaki şarkılar); sekme değişince sıfırlanır
+        var yerelAra by remember { mutableStateOf("") }
+        val yq = duzle(yerelAra.trim())
+        val listeY = remember(liste, yq) {
+            if (yq.isEmpty()) liste else liste.filter { duzle(it.baslik).contains(yq) || duzle(it.sanatci).contains(yq) }
+        }
         val baglam = LocalContext.current
         LaunchedEffect(temel) {
             withContext(Dispatchers.IO) { temel.take(60).forEach { KapakOnbellek.al(baglam, it.albumId) } }
@@ -931,8 +976,8 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                                             akisSecilen = null
                                             if (ses != null) {
                                                 model.akisCal(listOf(p.copy(url = ses)), 0)
+                                                // Arama açık kalsın: kullanıcı sırayla dinleyip karar versin
                                                 odakYonet.clearFocus()
-                                                model.aramaDegistir()
                                             } else {
                                                 android.widget.Toast.makeText(ctxS, Sabitler.CALINAMADI, android.widget.Toast.LENGTH_SHORT).show()
                                             }
@@ -975,8 +1020,21 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                         }
                     }
                     // İnternet sonuçlarında indirilenler zaten işaretli; altta ayrıca telefon listesi gösterme
-                    val altListe = if (internetAra) emptyList() else liste
-                    if (altListe.isNotEmpty()) item { OynatSatiri(model, liste) }
+                    val altListe = if (internetAra) emptyList() else listeY
+                    if (!internetAra && liste.isNotEmpty()) item(key = "oynat_satiri") {
+                        OynatSatiri(
+                            model, listeY,
+                            yerelAra = if (mix) null else yerelAra,
+                            yerelDegis = if (mix) null else { v -> yerelAra = v },
+                            toplam = temel.size
+                        )
+                    }
+                    if (!internetAra && liste.isNotEmpty() && listeY.isEmpty()) item(key = "yerel_bos") {
+                        Text(
+                            stringResource(R.string.sonuc_yok), color = Soluk, fontSize = 14.sp,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                        )
+                    }
                     itemsIndexed(altListe, key = { _, s -> s.id }, contentType = { _, _ -> "sarki" }) { i, s ->
                         SarkiSatiri(s, s.id == model.calanId, s.id == model.calanId && model.caliyor, i > 0, {
                             if (birlestirme.aktif) {
@@ -985,10 +1043,8 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                             } else {
                                 // Kuyruk sekmedeki tüm şarkılar olsun, arama sadece bulmak için
                                 model.cal(temel, temel.indexOfFirst { it.id == s.id }.coerceAtLeast(0))
-                                if (model.aramaAcik) {
-                                    odakYonet.clearFocus()
-                                    model.aramaDegistir()
-                                }
+                                // Arama açık kalsın; sadece klavye kapanır
+                                odakYonet.clearFocus()
                             }
                         }, if (birlestirme.aktif) birlestirme.sira(s.id) else -1) {
                             // Seçim modunda yanlışlıkla favori/menü açılmasın
@@ -1387,7 +1443,7 @@ fun MiniOynatici(model: Mp3Model, ac: () -> Unit) {
                     fontSize = 16.sp,
                     maxLines = 1,
                     softWrap = false,
-                    modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE).sagaSol()
+                    modifier = Modifier.fillMaxWidth().sagaSol().basicMarquee(iterations = Int.MAX_VALUE)
                 )
                 if (s.sanatci.isNotBlank()) Text(
                     s.sanatci,
