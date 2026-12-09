@@ -25,13 +25,6 @@ import org.json.JSONObject
 
 class Mp3Model(app: Application) : AndroidViewModel(app) {
     var izinVar by mutableStateOf(true)
-    var tamErisim by mutableStateOf(tamErisimVar())
-    fun tamErisimYenile() {
-        val yeni = tamErisimVar()
-        val yeniVerildi = yeni && !tamErisim
-        tamErisim = yeni
-        if (yeniVerildi && izinVar) tara()
-    }
     var yukleniyor by mutableStateOf(true)
         private set
     var sarkilar by mutableStateOf<List<Sarki>>(emptyList())

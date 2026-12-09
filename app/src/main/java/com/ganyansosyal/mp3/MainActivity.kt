@@ -92,14 +92,6 @@ class MainActivity : ComponentActivity() {
                     if (videoVerildi) model.videoTara()
                     if (verildi) model.tara() else baslat.launch(istek)
                 }
-                androidx.compose.runtime.DisposableEffect(Unit) {
-                    val etkinlik = ctx as ComponentActivity
-                    val gozcu = androidx.lifecycle.LifecycleEventObserver { _, olay ->
-                        if (olay == androidx.lifecycle.Lifecycle.Event.ON_RESUME) model.tamErisimYenile()
-                    }
-                    etkinlik.lifecycle.addObserver(gozcu)
-                    onDispose { etkinlik.lifecycle.removeObserver(gozcu) }
-                }
                 Ana(model) { baslat.launch(istek) }
                 SurumKontrol()
             }

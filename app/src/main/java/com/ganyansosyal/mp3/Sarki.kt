@@ -64,60 +64,6 @@ private fun ozelSarkilar(context: Context): List<Pair<Sarki, Long>> {
 fun albumUri(albumId: Long): Uri =
     ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), albumId)
 
-/** Tüm dosyalara erişim izni var mı (Android 11+); eski sürümlerde okuma izni yeterli. */
-fun tamErisimVar(): Boolean = Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager()
-
-private val SES_UZANTILARI = setOf("mp3", "m4a", "flac", "wav", "ogg", "aac")
-private val ATLANAN_KLASORLER = setOf("Android", "Ringtones", "Notifications", "Alarms")
-
-/** Android'in müzik listesinde olmayan (.nomedia'lı, taranmamış) klasörlerdeki şarkıları kendisi bulur. */
-private fun dosyaSarkilari(context: Context, bilinen: Set<String>): List<Sarki> {
-    if (!tamErisimVar()) return emptyList()
-    val bulunan = ArrayList<File>()
-    fun gez(d: File, derin: Int) {
-        if (derin > 12) return
-        val alt = d.listFiles() ?: return
-        for (f in alt) {
-            if (f.isDirectory) {
-                if (f.name.startsWith(".") || (derin == 0 && f.name in ATLANAN_KLASORLER)) continue
-                gez(f, derin + 1)
-            } else if (f.length() > 0 && f.extension.lowercase() in SES_UZANTILARI && f.absolutePath !in bilinen) {
-                bulunan.add(f)
-            }
-        }
-    }
-    gez(Environment.getExternalStorageDirectory(), 0)
-    if (bulunan.isEmpty()) return emptyList()
-    val onbellek = context.getSharedPreferences("dosyameta", Context.MODE_PRIVATE)
-    val duzenle = onbellek.edit()
-    val sonuc = bulunan.map { f ->
-        val yol = f.absolutePath
-        val anahtar = "${yol}_${f.length()}"
-        var k = onbellek.getString(anahtar, null)?.split('\u0001')
-        val kapakNo = CevrimdisiIndir.kapakNo(yol)
-        if (k == null || k.size < 3) {
-            var t = ""; var a = ""; var sure = 0L
-            val r = android.media.MediaMetadataRetriever()
-            try {
-                r.setDataSource(yol)
-                t = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_TITLE) ?: ""
-                a = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_ARTIST) ?: ""
-                sure = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-            } catch (e: Exception) {
-            } finally { r.release() }
-            k = listOf(t, a, sure.toString())
-            duzenle.putString(anahtar, k.joinToString("\u0001"))
-            CevrimdisiIndir.gomuluKapagiCikar(context, Uri.fromFile(f), kapakNo)
-        }
-        val id = -(Math.abs(yol.hashCode().toLong()) + 5_000_000_000L)
-        val sanatci = k[1].takeIf { it.isNotBlank() && it != "<unknown>" } ?: ""
-        Sarki(id, k[0].ifBlank { f.nameWithoutExtension }, sanatci, k[2].toLongOrNull() ?: 0L,
-            if (CevrimdisiIndir.kapakDosyasi(context, kapakNo).exists()) kapakNo else -1L, yol, f.parent ?: "")
-    }
-    duzenle.apply()
-    return sonuc.sortedBy { it.baslik.lowercase() }
-}
-
 fun sarkilariTara(context: Context): List<Sarki> {
     val bilinen = HashSet<String>()
     val liste = mutableListOf<Sarki>()
@@ -208,8 +154,6 @@ fun sarkilariTara(context: Context): List<Sarki> {
         val sanatciMi = !kalan.startsWith(bas, true) && artanlar.any { it.startsWith(bas, true) }
         if (!sanatciMi) liste[i] = liste[i].copy(baslik = kalan)
     }
-    // Android listesinde olmayan klasörlerdeki şarkılar (tüm dosyalara erişim izniyle)
-    liste.addAll(dosyaSarkilari(context, bilinen))
     // Özel klasöre inenler (sistemin müzik veritabanında yoklar)
     for ((o, zaman) in ozelSarkilar(context)) {
         eklenme[o.id] = zaman
