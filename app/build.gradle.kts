@@ -10,8 +10,8 @@ android {
         applicationId = "com.ganyansosyal.mp3"
         minSdk = 24
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.0"
+        versionCode = 6
+        versionName = "1.2"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
