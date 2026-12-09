@@ -18,6 +18,8 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -561,6 +563,34 @@ fun SimgeDugme(
     }
 }
 
+/** Yazının sağ ucunu yumuşakça siler (uzun başlık "..." yerine solar). */
+fun Modifier.sagaSol(): Modifier = this
+    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        drawRect(
+            Brush.horizontalGradient(0.85f to Color.Black, 1f to Color.Transparent),
+            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+        )
+    }
+
+/** Kapağın altına oturan süre rozeti (kart yüksekliğini büyütmez). */
+@Composable
+fun SureRozeti(ms: Long, modifier: Modifier = Modifier) {
+    if (ms <= 0) return
+    Text(
+        sureYaz(ms),
+        color = Color.White,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        modifier = modifier
+            .background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(8.dp))
+            .padding(horizontal = 6.dp, vertical = 1.dp)
+    )
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun SarkiSatiri(
     s: Sarki,
@@ -585,24 +615,30 @@ fun SarkiSatiri(
                 SecimRozeti(secimSirasi)
                 Spacer(Modifier.width(10.dp))
             }
-            if (calan) PlakKapak(s.albumId, caliyor, s.id) else Kapak(s.albumId, Modifier.size(56.dp), 28.dp, s.id)
+            // Süre kapağın altında rozet: başlık yanında yer kaplamaz, kart eşit boyda kalır
+            Box(Modifier.heightIn(min = 56.dp), contentAlignment = Alignment.Center) {
+                if (calan) PlakKapak(s.albumId, caliyor, s.id) else Kapak(s.albumId, Modifier.size(56.dp), 28.dp, s.id)
+                SureRozeti(s.sure, Modifier.align(Alignment.BottomCenter).offset(y = 6.dp))
+            }
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).heightIn(min = 56.dp), verticalArrangement = Arrangement.Center) {
+                // Tek satır: çalan şarkının adı kayar, diğerlerinin sonu solar
                 Text(
                     s.baslik,
                     color = if (calan) Vurgu else Color.White,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = if (calan) Modifier.basicMarquee(iterations = Int.MAX_VALUE).sagaSol() else Modifier.sagaSol()
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                if (calan || s.sanatci.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
                     if (calan) {
                         Icon(Ikon.Esitleyici, null, tint = Vurgu, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(4.dp))
                     }
                     Text(
-                        listOf(s.sanatci, if (s.sure > 0) sureYaz(s.sure) else "").filter { it.isNotBlank() }.joinToString(" · "),
+                        s.sanatci,
                         color = Soluk,
                         fontSize = 14.sp,
                         maxLines = 1,
@@ -1084,39 +1120,71 @@ private fun ListeKapaklari(model: Mp3Model, ad: String) {
     }
 }
 
-/** Listelerim'deki tek kutu: kapaklar, ad, şarkı sayısı, oynat ve sil. */
+/** Üst üste binen en çok 3 kapak (Yığın). Kapak yoksa renkli simge. */
 @Composable
-private fun ListeKutusu(model: Mp3Model, ad: String, modifier: Modifier, ac: () -> Unit, sil: () -> Unit) {
+private fun ListeYigini(model: Mp3Model, ad: String) {
+    val kapaklar = (model.listeler[ad] ?: emptyList())
+        .mapNotNull { model.harita[it] }
+        .distinctBy { if (OzelKapak.varMi(it.id)) -it.id - 1 else it.albumId }
+        .take(3)
     val ton = LocalTon.current
-    val sarkilar = (model.listeler[ad] ?: emptyList()).mapNotNull { model.harita[it] }
-    Column(
-        modifier
-            .kalinYuzey({ yuzeyZemin(ton()) }, 22.dp, 4.dp)
-            .clickable(onClick = ac)
-            .padding(8.dp)
-    ) {
-        Box {
-            ListeKapaklari(model, ad)
+    Box(Modifier.width(86.dp).height(70.dp)) {
+        if (kapaklar.isEmpty()) {
             Box(
-                Modifier.align(Alignment.TopEnd).padding(4.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f))
-            ) {
-                SimgeDugme(Ikon.Kapat, sil, kutu = 30.dp, boyut = 16.dp)
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(ad, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(stringResource(R.string.sarki_sayisi, sarkilar.size), color = Soluk, fontSize = 13.sp, maxLines = 1)
-            }
-            Box(
-                Modifier.size(36.dp).clip(CircleShape).background(Vurgu)
-                    .clickable { if (sarkilar.isNotEmpty()) model.cal(sarkilar, 0) },
+                Modifier.size(62.dp).clip(RoundedCornerShape(14.dp))
+                    .background(ListeRenkleri[(ad.hashCode() and 0x7fffffff) % ListeRenkleri.size]),
                 contentAlignment = Alignment.Center
-            ) {
-                Icon(Ikon.Oynat, null, tint = Color.Black, modifier = Modifier.size(22.dp))
+            ) { Icon(Ikon.Kutuphane, null, tint = Color.White, modifier = Modifier.size(28.dp)) }
+        } else {
+            // En arkadaki önce çizilir; öndeki tam boy ve tam opak
+            val sirali = kapaklar.reversed()
+            sirali.forEachIndexed { i, k ->
+                val derinlik = sirali.size - 1 - i // 0 = en önde
+                Box(
+                    Modifier
+                        .offset(x = (12 * (sirali.size - 1 - derinlik)).dp)
+                        .size(62.dp)
+                        .graphicsLayer {
+                            val o = if (derinlik == 0) 1f else 1f - 0.07f * derinlik
+                            scaleX = o; scaleY = o
+                            alpha = if (derinlik == 0) 1f else if (derinlik == 1) 0.75f else 0.45f
+                        }
+                        .clip(RoundedCornerShape(14.dp))
+                        .drawBehind { drawRect(lerp(ton(), Color.Black, 0.55f)) } // ince koyu kenar
+                        .padding(2.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                ) { Kapak(k.albumId, Modifier.fillMaxSize(), 0.dp, k.id) }
             }
         }
+    }
+}
+
+/** Listelerim'deki tek satır: kapak yığını, ad, şarkı sayısı, oynat ve sil. */
+@Composable
+private fun ListeSatiri(model: Mp3Model, ad: String, ac: () -> Unit, sil: () -> Unit) {
+    val sarkilar = (model.listeler[ad] ?: emptyList()).mapNotNull { model.harita[it] }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = ac)
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        ListeYigini(model, ad)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(ad, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(R.string.sarki_sayisi, sarkilar.size), color = Soluk, fontSize = 13.sp, maxLines = 1)
+        }
+        Box(
+            Modifier.size(40.dp).clip(CircleShape).background(Vurgu)
+                .clickable { if (sarkilar.isNotEmpty()) model.cal(sarkilar, 0) },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Ikon.Oynat, null, tint = Color.Black, modifier = Modifier.size(24.dp))
+        }
+        SimgeDugme(Ikon.Kapat, sil, Soluk, kutu = 40.dp, boyut = 18.dp)
     }
 }
 
@@ -1127,29 +1195,24 @@ fun ListeEkrani(model: Mp3Model, acik: String?, ac: (String?) -> Unit) {
     var silinecek by remember { mutableStateOf<String?>(null) }
 
     if (acik == null) {
-        // İkişerli kutular; sondaki boş (null) kutu "Yeni liste"
-        val satirlar = (model.listeler.keys.toList() + listOf<String?>(null)).chunked(2)
-        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
-            items(satirlar.size) { i ->
-                Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    for (ad in satirlar[i]) {
-                        if (ad != null) {
-                            ListeKutusu(model, ad, Modifier.weight(1f), { ac(ad) }, { silinecek = ad })
-                        } else {
-                            Column(
-                                Modifier.weight(1f).aspectRatio(0.8f)
-                                    .clip(RoundedCornerShape(22.dp))
-                                    .border(1.5.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(22.dp))
-                                    .clickable { yeniDialog = true },
-                                verticalArrangement = Arrangement.Center,
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Icon(Ikon.Ekle, null, tint = Color.White, modifier = Modifier.size(32.dp))
-                                Text(stringResource(R.string.yeni_liste), color = Color.White, fontSize = 15.sp)
-                            }
-                        }
-                    }
-                    if (satirlar[i].size == 1) Spacer(Modifier.weight(1f))
+        // Satır satır liste (kapak yığını); en altta "Yeni liste" düğmesi
+        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 12.dp, top = 4.dp, bottom = 12.dp)) {
+            items(model.listeler.keys.toList(), key = { it }) { ad ->
+                ListeSatiri(model, ad, { ac(ad) }, { silinecek = ad })
+            }
+            item {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .border(1.5.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
+                        .clickable { yeniDialog = true }
+                        .padding(vertical = 14.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Ikon.Ekle, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.yeni_liste), color = Color.White, fontSize = 15.sp)
                 }
             }
         }
@@ -1228,6 +1291,7 @@ fun PlakKapak(albumId: Long, caliyor: Boolean, sarkiId: Long = -1L) {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun MiniOynatici(model: Mp3Model, ac: () -> Unit) {
     val s = model.calan ?: return
@@ -1238,7 +1302,7 @@ fun MiniOynatici(model: Mp3Model, ac: () -> Unit) {
             Modifier
                 .fillMaxWidth()
                 // Alt satır (sanatçı) olmasa da oynatıcı eski boyunda kalsın
-                .heightIn(min = 55.dp)
+                .heightIn(min = 72.dp)
                 // Kalınlık şeridi: zeminin koyusu, 3dp aşağıda (gölge yok)
                 .drawBehind {
                     drawRoundRect(
@@ -1255,11 +1319,11 @@ fun MiniOynatici(model: Mp3Model, ac: () -> Unit) {
                 }
                 .border(1.5.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
                 .clickable(onClick = ac)
-                .padding(start = 4.dp, top = 4.dp, end = 10.dp, bottom = 4.dp),
+                .padding(start = 6.dp, top = 6.dp, end = 12.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
-                CalanKapak(model, s, Modifier.size(36.dp), 50.dp)
+            Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
+                CalanKapak(model, s, Modifier.size(48.dp), 50.dp)
                 // Kendi katmanı: saniyede bir yenilenen halka tüm ekranı değil yalnızca kendini çizer
                 Canvas(Modifier.fillMaxSize().graphicsLayer()) {
                     val oran = if (model.sure > 0) (model.konum.toFloat() / model.sure).coerceIn(0f, 1f) else 0f
@@ -1276,26 +1340,27 @@ fun MiniOynatici(model: Mp3Model, ac: () -> Unit) {
                     s.baslik,
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
+                    fontSize = 16.sp,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    softWrap = false,
+                    modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE).sagaSol()
                 )
                 if (s.sanatci.isNotBlank()) Text(
                     s.sanatci,
                     color = Color.White.copy(alpha = 0.7f),
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            SimgeDugme(Ikon.Onceki, { model.onceki() }, kutu = 34.dp, boyut = 19.dp)
+            SimgeDugme(Ikon.Onceki, { model.onceki() }, kutu = 42.dp, boyut = 24.dp)
             SimgeDugme(
                 if (model.caliyor) Ikon.Duraklat else Ikon.Oynat,
                 { model.oynatDuraklat() },
-                kutu = 34.dp,
-                boyut = 22.dp
+                kutu = 46.dp,
+                boyut = 28.dp
             )
-            SimgeDugme(Ikon.Sonraki, { model.sonraki() }, kutu = 34.dp, boyut = 19.dp)
+            SimgeDugme(Ikon.Sonraki, { model.sonraki() }, kutu = 42.dp, boyut = 24.dp)
         }
     }
 }
