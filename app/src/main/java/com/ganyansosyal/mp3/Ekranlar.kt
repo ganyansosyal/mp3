@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -1236,6 +1237,8 @@ fun MiniOynatici(model: Mp3Model, ac: () -> Unit) {
         Row(
             Modifier
                 .fillMaxWidth()
+                // Alt satır (sanatçı) olmasa da oynatıcı eski boyunda kalsın
+                .heightIn(min = 55.dp)
                 // Kalınlık şeridi: zeminin koyusu, 3dp aşağıda (gölge yok)
                 .drawBehind {
                     drawRoundRect(
