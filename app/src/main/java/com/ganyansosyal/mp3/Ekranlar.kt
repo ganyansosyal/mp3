@@ -122,6 +122,7 @@ import kotlinx.coroutines.withContext
 fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     var sekme by remember { mutableIntStateOf(0) }
     var acikListe by remember { mutableStateOf<String?>(null) }
+    var acikKlasor by remember { mutableStateOf<String?>(null) }
     var tamEkran by remember { mutableStateOf(false) }
     var oynatilanVideo by remember { mutableStateOf<Int?>(null) }
     var kirpilanVideo by remember { mutableStateOf<Video?>(null) }
@@ -158,6 +159,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     BackHandler(enabled = !tamEkran && cekmece.isOpen) { kapsam.launch { cekmece.close() } }
     BackHandler(enabled = !tamEkran && (sekme <= 1 || sekme == 4) && model.aramaAcik) { model.aramaDegistir() }
     BackHandler(enabled = !tamEkran && sekme == 2 && acikListe != null) { acikListe = null }
+    BackHandler(enabled = !tamEkran && sekme == 5 && acikKlasor != null) { acikKlasor = null }
     BackHandler(enabled = ekoAcik) { ekoAcik = false }
 
     DisposableEffect(model) {
@@ -197,6 +199,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                     if (model.aramaAcik) model.aramaDegistir()
                     sekme = it
                     acikListe = null
+                    acikKlasor = null
                 }
             },
             bottomBar = { if (model.calan != null) MiniOynatici(model) { tamEkran = true } }
@@ -218,6 +221,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                         sekme = 4
                     })
                     4 -> MuzikEkrani(model, false, izinIste, { eklenecek = it }, { kirpilanSarki = it }, mix = true)
+                    5 -> KlasorEkrani(model, acikKlasor) { acikKlasor = it }
                     2 -> ListeEkrani(model, acikListe) { acikListe = it }
                     else -> VideoEkrani(model, izinIste, { i -> kirpilanVideo = model.videolar.getOrNull(i) }) { i ->
                         model.duraklat()
@@ -287,6 +291,7 @@ fun UstBar(secili: Int, favSayi: Int, aramaAcik: Boolean, dans: Boolean, menuAc:
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Hap(stringResource(R.string.sekme_muzik), secili == 0) { sec(0) }
+            Hap(stringResource(R.string.sekme_klasor), secili == 5) { sec(5) }
             Hap(stringResource(R.string.sekme_mix), secili == 4) { sec(4) }
             Hap(
                 stringResource(R.string.sekme_favori) + if (favSayi > 0) " $favSayi" else "",
@@ -1855,4 +1860,60 @@ fun SeritParca(
 @Composable
 fun SeritAyirac() {
     Box(Modifier.width(1.dp).height(20.dp).background(Color.White.copy(alpha = 0.14f)))
+}
+
+
+/** Klasörler sekmesi: şarkılar bulundukları klasöre göre gruplanır; klasöre dokununca içindekiler açılır. */
+@Composable
+fun KlasorEkrani(model: Mp3Model, acik: String?, ac: (String?) -> Unit) {
+    val klasorler = remember(model.sarkilar) {
+        model.sarkilar.filter { !it.mixMi && it.klasor.isNotEmpty() }
+            .groupBy { it.klasor }
+            .toList()
+            .sortedBy { it.first.substringAfterLast('/').lowercase() }
+    }
+    if (acik == null) {
+        if (klasorler.isEmpty()) { if (!model.yukleniyor) Bos(stringResource(R.string.bos_muzik)); return }
+        LazyColumn(contentPadding = PaddingValues(bottom = 8.dp)) {
+            items(klasorler, key = { it.first }) { (yol, sarkilar) ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { ac(yol) }.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Ikon.Klasor, null, tint = Vurgu, modifier = Modifier.size(36.dp))
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(yol.substringAfterLast('/'), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(R.string.sarki_sayisi, sarkilar.size), color = Soluk, fontSize = 13.sp, maxLines = 1)
+                    }
+                    Box(
+                        Modifier.size(40.dp).clip(CircleShape).background(Vurgu).clickable { model.cal(sarkilar, 0) },
+                        contentAlignment = Alignment.Center
+                    ) { Icon(Ikon.Oynat, null, tint = Color.Black, modifier = Modifier.size(24.dp)) }
+                }
+            }
+        }
+    } else {
+        val sarkilar = klasorler.firstOrNull { it.first == acik }?.second.orEmpty()
+        LazyColumn(contentPadding = PaddingValues(bottom = 8.dp)) {
+            item {
+                Column {
+                    SimgeDugme(Ikon.Geri, { ac(null) }, kutu = 48.dp)
+                    Text(
+                        acik.substringAfterLast('/'),
+                        color = Color.White, fontWeight = FontWeight.Bold, fontSize = 28.sp,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                    )
+                }
+            }
+            if (sarkilar.isNotEmpty()) item { OynatSatiri(model, sarkilar) }
+            itemsIndexed(sarkilar, key = { _, s -> s.id }, contentType = { _, _ -> "sarki" }) { i, s ->
+                SarkiSatiri(s, s.id == model.calanId, s.id == model.calanId && model.caliyor, i > 0, { model.cal(sarkilar, i) }) {
+                    val fav = s.id in model.favoriler
+                    SimgeDugme(if (fav) Ikon.KalpDolu else Ikon.Kalp, { model.favoriDegistir(s.id) }, if (fav) Vurgu else Soluk, kutu = 40.dp, boyut = 22.dp)
+                }
+            }
+        }
+    }
 }

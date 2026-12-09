@@ -17,7 +17,9 @@ data class Sarki(
     val sure: Long,
     val albumId: Long,
     /** Uygulamanın özel klasörüne inen şarkıların dosya yolu; null ise şarkı sistemin müzik veritabanından gelir. */
-    val dosya: String? = null
+    val dosya: String? = null,
+    /** Şarkının bulunduğu klasörün tam yolu (klasör görünümü için). */
+    val klasor: String = ""
 ) {
     val uri: Uri
         get() = if (dosya != null) Uri.fromFile(File(dosya))
@@ -51,7 +53,7 @@ private fun ozelSarkilar(context: Context): List<Pair<Sarki, Long>> {
         val anahtar = "${f.name}_${f.length()}"
         var sure = sureler.getLong(anahtar, -1L)
         if (sure < 0) { sure = dosyaSuresi(f); duzenle.putLong(anahtar, sure) }
-        Sarki(CevrimdisiIndir.sarkiNo(f.name), baslik, sanatci, sure, CevrimdisiIndir.kapakNo(f.name), f.absolutePath) to (f.lastModified() / 1000)
+        Sarki(CevrimdisiIndir.sarkiNo(f.name), baslik, sanatci, sure, CevrimdisiIndir.kapakNo(f.name), f.absolutePath, f.parent ?: "") to (f.lastModified() / 1000)
     }
     duzenle.apply()
     return sonuc
@@ -136,7 +138,7 @@ fun sarkilariTara(context: Context): List<Sarki> {
                 }
             }
             KapakOnbellek.sarkiKaydet(album, id)
-            liste.add(Sarki(id = id, baslik = baslik, sanatci = sanatci, sure = c.getLong(iSure), albumId = album))
+            liste.add(Sarki(id = id, baslik = baslik, sanatci = sanatci, sure = c.getLong(iSure), albumId = album, klasor = c.getString(iYol)?.substringBeforeLast('/', "") ?: ""))
         }
     }
     // Eski indirmeler "Kanal - Sanatçı - Şarkı" adlıdır: baştaki kanal adı ekranda gizlenir
