@@ -1051,34 +1051,69 @@ private val ListeRenkleri = listOf(
     Color(0xFF7A4B1E), Color(0xFF5A2D82), Color(0xFF2D5A6B)
 )
 
-/** Liste görseli: ilk şarkıların kapakları üst üste biner. Tek kapak varsa düz kare, şarkı yoksa eski renkli simge. */
+/** Liste görseli: şarkı kapakları 2x2 dizilir. Tek kapak varsa büyük, şarkı yoksa renkli simge. */
 @Composable
 private fun ListeKapaklari(model: Mp3Model, ad: String) {
     val kapaklar = (model.listeler[ad] ?: emptyList())
         .mapNotNull { model.harita[it] }
         .distinctBy { if (OzelKapak.varMi(it.id)) -it.id - 1 else it.albumId }
-        .take(3)
-    when {
-        kapaklar.isEmpty() -> Box(
-            Modifier
-                .size(56.dp)
-                .clip(CircleShape)
-                .background(ListeRenkleri[(ad.hashCode() and 0x7fffffff) % ListeRenkleri.size]),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Ikon.Kutuphane, null, tint = Color.White, modifier = Modifier.size(26.dp))
+        .take(4)
+    Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(14.dp))) {
+        when (kapaklar.size) {
+            0 -> Box(
+                Modifier.fillMaxSize().background(ListeRenkleri[(ad.hashCode() and 0x7fffffff) % ListeRenkleri.size]),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Ikon.Kutuphane, null, tint = Color.White, modifier = Modifier.size(40.dp))
+            }
+            1 -> Kapak(kapaklar[0].albumId, Modifier.fillMaxSize(), 0.dp, kapaklar[0].id)
+            else -> Column(Modifier.fillMaxSize()) {
+                for (satir in 0..1) {
+                    Row(Modifier.weight(1f)) {
+                        for (sutun in 0..1) {
+                            // 2-3 kapak varsa boş köşeler baştan tekrar edilir (çapraz görünsün)
+                            val sira = satir * 2 + sutun
+                            val k = kapaklar.getOrNull(sira) ?: kapaklar[(sira + 1) % kapaklar.size]
+                            Box(Modifier.weight(1f).fillMaxHeight()) { Kapak(k.albumId, Modifier.fillMaxSize(), 0.dp, k.id) }
+                        }
+                    }
+                }
+            }
         }
-        kapaklar.size == 1 -> Kapak(kapaklar[0].albumId, Modifier.size(56.dp), 28.dp, kapaklar[0].id)
-        else -> Box(Modifier.size(56.dp)) {
-            // Sondan başa çiz: ilk şarkının kapağı en önde kalır
-            for (i in kapaklar.indices.reversed()) {
-                Box(
-                    Modifier
-                        .offset(x = (i * 9).dp, y = 9.dp)
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(7.dp))
-                        .border(1.5.dp, Color.Black.copy(alpha = 0.35f), RoundedCornerShape(7.dp))
-                ) { Kapak(kapaklar[i].albumId, Modifier.fillMaxSize(), 7.dp, kapaklar[i].id) }
+    }
+}
+
+/** Listelerim'deki tek kutu: kapaklar, ad, şarkı sayısı, oynat ve sil. */
+@Composable
+private fun ListeKutusu(model: Mp3Model, ad: String, modifier: Modifier, ac: () -> Unit, sil: () -> Unit) {
+    val ton = LocalTon.current
+    val sarkilar = (model.listeler[ad] ?: emptyList()).mapNotNull { model.harita[it] }
+    Column(
+        modifier
+            .kalinYuzey({ yuzeyZemin(ton()) }, 22.dp, 4.dp)
+            .clickable(onClick = ac)
+            .padding(8.dp)
+    ) {
+        Box {
+            ListeKapaklari(model, ad)
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(4.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f))
+            ) {
+                SimgeDugme(Ikon.Kapat, sil, kutu = 30.dp, boyut = 16.dp)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(ad, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.sarki_sayisi, sarkilar.size), color = Soluk, fontSize = 13.sp, maxLines = 1)
+            }
+            Box(
+                Modifier.size(36.dp).clip(CircleShape).background(Vurgu)
+                    .clickable { if (sarkilar.isNotEmpty()) model.cal(sarkilar, 0) },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Ikon.Oynat, null, tint = Color.Black, modifier = Modifier.size(22.dp))
             }
         }
     }
@@ -1088,64 +1123,45 @@ private fun ListeKapaklari(model: Mp3Model, ad: String) {
 fun ListeEkrani(model: Mp3Model, acik: String?, ac: (String?) -> Unit) {
     var yeniDialog by remember { mutableStateOf(false) }
 
+    var silinecek by remember { mutableStateOf<String?>(null) }
+
     if (acik == null) {
-        LazyColumn(contentPadding = PaddingValues(bottom = 8.dp)) {
-            item {
-                KalinKart(tikla = { yeniDialog = true }) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            Modifier.size(56.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.10f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Ikon.Ekle, null, tint = Color.White, modifier = Modifier.size(28.dp))
+        // İkişerli kutular; sondaki boş (null) kutu "Yeni liste"
+        val satirlar = (model.listeler.keys.toList() + listOf<String?>(null)).chunked(2)
+        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
+            items(satirlar.size) { i ->
+                Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for (ad in satirlar[i]) {
+                        if (ad != null) {
+                            ListeKutusu(model, ad, Modifier.weight(1f), { ac(ad) }, { silinecek = ad })
+                        } else {
+                            Column(
+                                Modifier.weight(1f).aspectRatio(0.8f)
+                                    .clip(RoundedCornerShape(22.dp))
+                                    .border(1.5.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(22.dp))
+                                    .clickable { yeniDialog = true },
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(Ikon.Ekle, null, tint = Color.White, modifier = Modifier.size(32.dp))
+                                Text(stringResource(R.string.yeni_liste), color = Color.White, fontSize = 15.sp)
+                            }
                         }
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            stringResource(R.string.yeni_liste),
-                            color = Color.White,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
                     }
+                    if (satirlar[i].size == 1) Spacer(Modifier.weight(1f))
                 }
             }
-            if (model.listeler.isEmpty()) {
-                item {
-                    Text(
-                        stringResource(R.string.bos_liste),
-                        color = Soluk,
-                        modifier = Modifier.padding(16.dp)
-                    )
-                }
-            }
-            items(model.listeler.keys.toList(), key = { it }) { ad ->
-                KalinKart(tikla = { ac(ad) }) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ListeKapaklari(model, ad)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                ad,
-                                color = Color.White,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                stringResource(R.string.sarki_sayisi, model.listeler[ad]?.size ?: 0),
-                                color = Soluk,
-                                fontSize = 14.sp
-                            )
-                        }
-                        SimgeDugme(Ikon.Kapat, { model.listeSil(ad) }, Soluk, boyut = 20.dp)
-                    }
+        }
+        silinecek?.let { ad ->
+            ModernDiyalog(
+                baslik = ad,
+                simge = Ikon.Cop,
+                kapat = { silinecek = null }
+            ) {
+                DiyalogDugme(stringResource(R.string.iptal)) { silinecek = null }
+                DiyalogDugme(stringResource(R.string.video_sil), birincil = true) {
+                    model.listeSil(ad)
+                    silinecek = null
                 }
             }
         }
