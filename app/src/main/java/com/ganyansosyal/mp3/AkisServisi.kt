@@ -28,10 +28,15 @@ internal object AkisServisi {
         tumu
             .distinctBy { it.url }
             .map { o ->
+                // Kanal adı hiçbir yere yazılmaz. "- Topic" kanalları sanatçının kendisidir: adı başlığa eklenir
+                val kanal = o.uploaderName ?: ""
+                val ad = o.name ?: Sabitler.BILINMEYEN
+                val sanatciAdi = kanal.removeSuffix(" - Topic")
+                val tamAd = if (kanal.endsWith(" - Topic") && !ad.contains(sanatciAdi, ignoreCase = true)) "$sanatciAdi - $ad" else ad
                 AkisParca(
                     id = o.url,
-                    baslik = o.name ?: Sabitler.BILINMEYEN,
-                    sanatci = (o.uploaderName ?: "").removeSuffix(" - Topic"),
+                    baslik = tamAd,
+                    sanatci = "",
                     sureSn = o.duration,
                     kapak = (o.thumbnails.maxByOrNull { it.width } ?: o.thumbnails.firstOrNull())?.url,
                     url = o.url

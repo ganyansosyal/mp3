@@ -63,6 +63,7 @@ fun albumUri(albumId: Long): Uri =
 fun sarkilariTara(context: Context): List<Sarki> {
     val liste = mutableListOf<Sarki>()
     val eklenme = HashMap<Long, Long>() // uygulamadan indirilenler: id -> eklenme zamanı
+    val eskiAdlar = HashMap<Long, String>() // kaydı kalmamış eski indirmeler: id -> dosya adı
     val sutunlar = arrayOf(
         MediaStore.Audio.Media._ID,
         MediaStore.Audio.Media.TITLE,
@@ -123,6 +124,9 @@ fun sarkilariTara(context: Context): List<Sarki> {
                 val no = CevrimdisiIndir.kapakNo(dosyaAdi)
                 val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
                 if (CevrimdisiIndir.gomuluKapagiCikar(context, uri, no)) album = no
+                // İçinde şarkı adı yazılı olanlar yenidir; adı dosya adıyla aynı olanlar eski
+                val govde = dosyaAdi.substringBeforeLast('.')
+                if (baslik == govde && govde.contains(" - ")) eskiAdlar[id] = govde
             }
             ozel.getString("s$id", null)?.split('\u0001')?.let { k ->
                 if (k.size == 3) {
@@ -134,6 +138,16 @@ fun sarkilariTara(context: Context): List<Sarki> {
             KapakOnbellek.sarkiKaydet(album, id)
             liste.add(Sarki(id = id, baslik = baslik, sanatci = sanatci, sure = c.getLong(iSure), albumId = album))
         }
+    }
+    // Eski indirmeler "Kanal - Sanatçı - Şarkı" adlıdır: baştaki kanal adı ekranda gizlenir
+    val artanlar = eskiAdlar.values.map { it.substringAfter(" - ") }
+    for (i in liste.indices) {
+        val ad = eskiAdlar[liste[i].id] ?: continue
+        val bas = ad.substringBefore(" - ")
+        val kalan = ad.substringAfter(" - ")
+        // Baştaki ad başka şarkılarda sanatçı olarak geçiyorsa kanal değildir
+        val sanatciMi = !kalan.startsWith(bas, true) && artanlar.any { it.startsWith(bas, true) }
+        if (!sanatciMi) liste[i] = liste[i].copy(baslik = kalan)
     }
     // Özel klasöre inenler (sistemin müzik veritabanında yoklar)
     for ((o, zaman) in ozelSarkilar(context)) {

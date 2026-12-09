@@ -4,12 +4,12 @@ import java.io.*;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 
-/** MP4/M4A dosyasının içine JPEG kapak yazar (moov/udta/meta/ilst/covr). Ses verisi değişmez. */
+/** MP4/M4A dosyasının içine JPEG kapak ve şarkı adı yazar (moov/udta/meta/ilst). Ses verisi değişmez. */
 final class KapakGom {
     private KapakGom() {}
 
-    /** Başarısızsa (m4a değil, zaten udta var, bozuk dosya) false döner ve dosyaya dokunmaz. */
-    static boolean gom(File dosya, byte[] jpeg) {
+    /** Başarısızsa (m4a değil, bozuk dosya) false döner ve dosyaya dokunmaz. */
+    static boolean gom(File dosya, byte[] jpeg, String baslik) {
         File gecici = new File(dosya.getPath() + ".kapak");
         try (RandomAccessFile r = new RandomAccessFile(dosya, "r")) {
             long konum = 0, moovBas = -1, moovBoy = 0;
@@ -32,12 +32,16 @@ final class KapakGom {
             ByteBuffer m = ByteBuffer.wrap(moov);
             if (m.getInt(0) != moov.length) return false;
             for (int i = 8; i + 8 <= moov.length; i += m.getInt(i)) {
-                if (m.getInt(i) < 8 || m.getInt(i + 4) == ad("udta")) return false;
+                if (m.getInt(i) < 8) return false;
+                // Dosyada eski etiket bölümü varsa boş alana çevrilir (boyut aynı kalır), yenisi sona eklenir
+                if (m.getInt(i + 4) == ad("udta")) m.putInt(i + 4, ad("free"));
             }
 
             byte[] veri = kutu("data", birlestir(new byte[]{0, 0, 0, 13, 0, 0, 0, 0}, jpeg));
             byte[] hdlr = kutu("hdlr", birlestir(new byte[8], "mdirappl".getBytes(StandardCharsets.US_ASCII), new byte[9]));
-            byte[] meta = kutu("meta", birlestir(new byte[4], hdlr, kutu("ilst", kutu("covr", veri))));
+            byte[] meta = kutu("meta", birlestir(new byte[4], hdlr, kutu("ilst", birlestir(
+                    kutu("\u00a9nam", kutu("data", birlestir(new byte[]{0, 0, 0, 1, 0, 0, 0, 0}, baslik.getBytes(StandardCharsets.UTF_8)))),
+                    kutu("covr", veri)))));
             byte[] udta = kutu("udta", meta);
             long eskiSon = moovBas + moovBoy;
             // moov büyüyünce arkasındaki ses verisini gösteren adresler de kayar
@@ -113,7 +117,7 @@ final class KapakGom {
     }
 
     private static int ad(String s) {
-        return ByteBuffer.wrap(s.getBytes(StandardCharsets.US_ASCII)).getInt();
+        return ByteBuffer.wrap(s.getBytes(StandardCharsets.ISO_8859_1)).getInt();
     }
 
     private static byte[] kutu(String tur, byte[] ic) {

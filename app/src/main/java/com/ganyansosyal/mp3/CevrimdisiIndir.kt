@@ -154,7 +154,7 @@ object CevrimdisiIndir {
         }
         val id = ParcaliIndirici.baslat(uyg, sesUrl, File(kl, ad)) { yol ->
             try { kapaklariIndir(uyg) } catch (e: Exception) { }
-            try { kapagiGom(File(kl, ad), kapakDosyasi(uyg, kapakNo(ad))) } catch (e: Throwable) { }
+            try { kapagiGom(File(kl, ad), kapakDosyasi(uyg, kapakNo(ad)), baslik) } catch (e: Throwable) { }
             mediaStoreTasi(uyg, File(kl, ad))
             anaIsParcasi { yenile?.invoke() }
         }
@@ -209,13 +209,13 @@ object CevrimdisiIndir {
     }
 
     /** Kapağı şarkı dosyasının içine yazar: uygulama silinip yüklense de kalır. */
-    private fun kapagiGom(sarki: File, kapak: File) {
+    private fun kapagiGom(sarki: File, kapak: File, baslik: String) {
         if (!kapak.exists()) return
         val resim = android.graphics.BitmapFactory.decodeFile(kapak.absolutePath) ?: return
         // İnen kapak WebP olabilir; dosyaya JPEG olarak yazılır
         val jpeg = java.io.ByteArrayOutputStream()
         resim.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, jpeg)
-        KapakGom.gom(sarki, jpeg.toByteArray())
+        KapakGom.gom(sarki, jpeg.toByteArray(), baslik)
     }
 
     /** Yeniden yüklemeden sonra: şarkının içindeki kapağı uygulama klasörüne çıkarır. Kapak varsa true. */
