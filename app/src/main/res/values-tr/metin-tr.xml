@@ -146,4 +146,6 @@
 
 
     <!-- Video Klip Stüdyosu -->
+    <string name="sekme_mix">Mix</string>
+    <string name="bos_mix">Henüz mix yok. Bir şarkının menüsünden birleştir.</string>
 </resources>
