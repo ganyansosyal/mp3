@@ -146,4 +146,6 @@
 
 
     <!-- Video Clip Studio -->
+    <string name="sekme_mix">Mix</string>
+    <string name="bos_mix">No mixes yet. Merge songs from a song’s menu.</string>
 </resources>
