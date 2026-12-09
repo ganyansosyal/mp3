@@ -17,6 +17,7 @@
     <string name="sarki_sayisi">%1$d şarkı</string>
     <string name="su_an_caliyor">Şu an çalıyor</string>
     <string name="ses_guclendir">Ses güçlendirici</string>
+    <string name="yerel_ara">%1$d şarkıda ara</string>
     <string name="ara">Şarkı veya sanatçı ara</string>
     <string name="sonuc_yok">Sonuç bulunamadı</string>
     <string name="uyku_zamanlayici">Uyku zamanlayıcısı</string>
