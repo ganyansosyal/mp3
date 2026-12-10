@@ -52,7 +52,7 @@ object ParcaliIndirici {
             .dispatcher(dagitici)
             .connectionPool(ConnectionPool(HOST_ESZAMANLI_SINIR, 5, TimeUnit.MINUTES))
             .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS) // Takılan bağlantı 30 sn değil 10 sn'de bırakılıp yeniden denenir
             .retryOnConnectionFailure(true)
             .build()
     }
@@ -183,24 +183,23 @@ object ParcaliIndirici {
                             val son = minOf(bas + PARCA, toplam) - 1
                             var basarili = false
                             var deneme = 0
+                            // Kopan parça baştan değil, kaldığı yerden devam eder (sondaki bekleme kısalır)
+                            var konum = bas
                             while (!basarili && deneme < DENEME && !i.iptal) {
-                                var okunan = 0L
                                 try {
-                                    istek(url, bas, son).use { r ->
+                                    istek(url, konum, son).use { r ->
                                         if (r.code != 206) throw IOException("HTTP ${r.code}")
                                         val g = r.body?.byteStream() ?: throw IOException("gövde yok")
-                                        var konum = bas
                                         while (true) {
                                             if (i.iptal) return@use
                                             val n = g.read(tmp); if (n < 0) break
                                             yaz(kanal, tmp, n, konum); konum += n
-                                            okunan += n; i.inen.addAndGet(n.toLong())
+                                            i.inen.addAndGet(n.toLong())
                                         }
                                         if (konum != son + 1 && !i.iptal) throw IOException("eksik parça")
                                     }
                                     basarili = true
                                 } catch (e: Exception) {
-                                    i.inen.addAndGet(-okunan) // başarısız denemenin sayacını geri al
                                     deneme++
                                     if (deneme >= DENEME) hata.compareAndSet(null, e) else Thread.sleep(500L * deneme)
                                 }
