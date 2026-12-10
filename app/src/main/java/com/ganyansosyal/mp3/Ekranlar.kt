@@ -170,7 +170,8 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     CompositionLocalProvider(LocalTon provides tonGetir) {
     ModalNavigationDrawer(
         drawerState = cekmece,
-        gesturesEnabled = !tamEkran && !ekoAcik,
+        // Menü sadece hamburgere dokununca açılır; açıkken kaydırıp kapatılabilir
+        gesturesEnabled = cekmece.isOpen && !tamEkran && !ekoAcik,
         drawerContent = {
             MenuPaneli(
                 ustRenk = { ustRenk },
@@ -208,7 +209,6 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
             Box(
                 Modifier
                     .padding(bosluk)
-                    .then(if (model.calan == null) Modifier.navigationBarsPadding() else Modifier)
                     .fillMaxSize()
             ) {
                 // Sekme değişimi animasyonsuz: anında geçer
@@ -1415,7 +1415,8 @@ fun MiniOynatici(model: Mp3Model, ac: () -> Unit) {
     val s = model.calan ?: return
     val ton = LocalTon.current
 
-    Box(Modifier.navigationBarsPadding().padding(start = 8.dp, end = 8.dp, bottom = 12.dp)) {
+    // Alt bar gizli: boşluğu sabit, bar açılıp kapanınca oynatıcı zıplamasın
+    Box(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 12.dp)) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -1604,7 +1605,7 @@ fun TamOynatici(model: Mp3Model, ekoAc: () -> Unit, kapat: () -> Unit) {
             }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
             .statusBarsPadding()
-            .navigationBarsPadding()
+            .padding(bottom = 16.dp)
             .padding(horizontal = 24.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
