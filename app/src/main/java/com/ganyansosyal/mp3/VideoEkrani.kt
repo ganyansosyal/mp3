@@ -449,9 +449,7 @@ fun VideoOynatici(liste: List<Video>, baslangic: Int, kirp: (Int) -> Unit, kapat
             etkinlik?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
         onDispose {
-            // Çıkışta üst bar geri gelir, alt bar gizli kalır
-            kontrolcu?.show(WindowInsetsCompat.Type.statusBars())
-            kontrolcu?.hide(WindowInsetsCompat.Type.navigationBars())
+            kontrolcu?.show(WindowInsetsCompat.Type.systemBars())
             view.keepScreenOn = false
             etkinlik?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             pencere?.let {

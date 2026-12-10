@@ -209,6 +209,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
             Box(
                 Modifier
                     .padding(bosluk)
+                    .then(if (model.calan == null) Modifier.navigationBarsPadding() else Modifier)
                     .fillMaxSize()
             ) {
                 // Sekme değişimi animasyonsuz: anında geçer
@@ -1415,13 +1416,12 @@ fun MiniOynatici(model: Mp3Model, ac: () -> Unit) {
     val s = model.calan ?: return
     val ton = LocalTon.current
 
-    // Alt bar gizli: boşluğu sabit, bar açılıp kapanınca oynatıcı zıplamasın
-    Box(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 12.dp)) {
+    Box(Modifier.navigationBarsPadding().padding(start = 8.dp, end = 8.dp, bottom = 12.dp)) {
         Row(
             Modifier
                 .fillMaxWidth()
                 // Alt satır (sanatçı) olmasa da oynatıcı eski boyunda kalsın
-                .heightIn(min = 72.dp)
+                .heightIn(min = 62.dp)
                 // Kalınlık şeridi: zeminin koyusu, 3dp aşağıda (gölge yok)
                 .drawBehind {
                     drawRoundRect(
@@ -1438,11 +1438,11 @@ fun MiniOynatici(model: Mp3Model, ac: () -> Unit) {
                 }
                 .border(1.5.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
                 .clickable(onClick = ac)
-                .padding(start = 6.dp, top = 6.dp, end = 12.dp, bottom = 6.dp),
+                .padding(start = 5.dp, top = 5.dp, end = 10.dp, bottom = 5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
-                CalanKapak(model, s, Modifier.size(48.dp), 50.dp)
+            Box(Modifier.size(50.dp), contentAlignment = Alignment.Center) {
+                CalanKapak(model, s, Modifier.size(42.dp), 50.dp)
                 // Kendi katmanı: saniyede bir yenilenen halka tüm ekranı değil yalnızca kendini çizer
                 Canvas(Modifier.fillMaxSize().graphicsLayer()) {
                     val oran = if (model.sure > 0) (model.konum.toFloat() / model.sure).coerceIn(0f, 1f) else 0f
@@ -1459,7 +1459,7 @@ fun MiniOynatici(model: Mp3Model, ac: () -> Unit) {
                     s.baslik,
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                     maxLines = 1,
                     softWrap = false,
                     modifier = Modifier.fillMaxWidth().sagaSol().basicMarquee(iterations = Int.MAX_VALUE)
@@ -1467,19 +1467,19 @@ fun MiniOynatici(model: Mp3Model, ac: () -> Unit) {
                 if (s.sanatci.isNotBlank()) Text(
                     s.sanatci,
                     color = Color.White.copy(alpha = 0.7f),
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            SimgeDugme(Ikon.Onceki, { model.onceki() }, kutu = 42.dp, boyut = 24.dp)
+            SimgeDugme(Ikon.Onceki, { model.onceki() }, kutu = 40.dp, boyut = 22.dp)
             SimgeDugme(
                 if (model.caliyor) Ikon.Duraklat else Ikon.Oynat,
                 { model.oynatDuraklat() },
-                kutu = 46.dp,
-                boyut = 28.dp
+                kutu = 44.dp,
+                boyut = 26.dp
             )
-            SimgeDugme(Ikon.Sonraki, { model.sonraki() }, kutu = 42.dp, boyut = 24.dp)
+            SimgeDugme(Ikon.Sonraki, { model.sonraki() }, kutu = 40.dp, boyut = 22.dp)
         }
     }
 }
@@ -1605,7 +1605,7 @@ fun TamOynatici(model: Mp3Model, ekoAc: () -> Unit, kapat: () -> Unit) {
             }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
             .statusBarsPadding()
-            .padding(bottom = 16.dp)
+            .navigationBarsPadding()
             .padding(horizontal = 24.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
