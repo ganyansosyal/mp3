@@ -1885,6 +1885,10 @@ fun MenuPaneli(ustRenk: () -> Color, dans: Boolean, gucYuzde: Int, eko: () -> Un
                 uyku
             )
             WifiMenuKarti(wifi)
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            MenuSatiri(Ikon.Yildiz, stringResource(R.string.bizi_puanla), stringResource(R.string.bizi_puanla_alt), false) {
+                bizimPuanla(ctx)
+            }
         }
     }
 }
