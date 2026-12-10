@@ -353,11 +353,21 @@ fun IndirDugmesi(parca: AkisParca, modifier: Modifier = Modifier) {
         )
     }
 
+    // HTTP hatasında kullanıcı fark etmeden 1 kez taze adresle yeniden dener
+    var tekrarDenendi by remember(parca.id) { mutableStateOf(false) }
+
     // İndirme sürerken yarım saniyede bir ilerlemeyi yoklar
     LaunchedEffect(indirmeId) {
         val id = indirmeId ?: return@LaunchedEffect
         while (true) {
             val d = withContext(Dispatchers.IO) { CevrimdisiIndir.durum(context, id) }
+            if (d is IndirmeDurumu.Hata && !tekrarDenendi) {
+                tekrarDenendi = true
+                AkisDeposu.sesUrlUnut(parca.url)
+                durum = IndirmeDurumu.Suruyor(null)
+                val yeni = CevrimdisiIndir.parcaIndir(context, parca)
+                if (yeni != null) { indirmeId = yeni; break }
+            }
             durum = d
             if (d is IndirmeDurumu.Bitti || d is IndirmeDurumu.Hata || d is IndirmeDurumu.Yok) {
                 if (d is IndirmeDurumu.Hata) {
@@ -376,6 +386,7 @@ fun IndirDugmesi(parca: AkisParca, modifier: Modifier = Modifier) {
     val gorunen = if (videoSuruyor) videoDurum!! else durum
 
     fun sesIndir() {
+        tekrarDenendi = false
         durum = IndirmeDurumu.Suruyor(null)
         kapsam.launch {
             val id = CevrimdisiIndir.parcaIndir(context, parca)

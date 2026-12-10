@@ -54,7 +54,8 @@ object VideoIndir {
             val gFile = File(kl, "$ad.goruntu.mp4")
             val sFile = File(kl, "$ad.ses.m4a")
             val cikis = File(kl, "$ad.mp4")
-            try {
+            // HTTP hatasında taze adreslerle 1 kez otomatik tekrar dener
+            for (deneme in 1..2) try {
                 val kaynak = AkisServisi.videoUrlCoz(parca.url, yukseklik)
                     ?: AkisServisi.videoUrlCoz(parca.url, yukseklik)
                     ?: throw Exception("video adresi bulunamadı")
@@ -85,9 +86,12 @@ object VideoIndir {
                 kaydet(uyg, cikis)
                 durumlar[parca.id] = IndirmeDurumu.Bitti
                 ana { Toast.makeText(uyg, "Video indirildi", Toast.LENGTH_SHORT).show(); yenile?.invoke() }
+                return@launch
             } catch (e: Throwable) {
+                // Yarıda kalan diğer indirmeyi de durdur
+                iptaller.remove(parca.id)?.forEach { ParcaliIndirici.iptal(it) }
                 gFile.delete(); sFile.delete(); cikis.delete()
-                iptaller.remove(parca.id)
+                if (deneme == 1) { durumlar[parca.id] = IndirmeDurumu.Suruyor(null); delay(800); continue }
                 durumlar[parca.id] = IndirmeDurumu.Hata
                 ana { Toast.makeText(uyg, "Video indirilemedi: ${e.message ?: ""}", Toast.LENGTH_LONG).show() }
             }

@@ -138,7 +138,16 @@ object ParcaliIndirici {
             val kanal = raf.channel
             val ham = ByteArray(128 * 1024)
             // 1) Küçük yoklama: boyutu öğren, hemen ardından tüm parçaları paralel indir
-            istek(url, 0, 0).use { r ->
+            // Yoklama da tek hatada pes etmesin: 3 deneme
+            var yoklama: okhttp3.Response? = null
+            for (d in 1..DENEME) {
+                val r = try { istek(url, 0, 0) } catch (e: IOException) { if (d == DENEME) throw e; null }
+                if (r != null && (r.code == 206 || r.code == 200)) { yoklama = r; break }
+                if (d == DENEME) { val kod = r?.code; r?.close(); throw IOException("HTTP $kod") }
+                r?.close()
+                Thread.sleep(500L * d)
+            }
+            yoklama!!.use { r ->
                 when {
                     r.code == 206 -> {
                         val cr = r.header("Content-Range") ?: throw IOException("boyut yok")

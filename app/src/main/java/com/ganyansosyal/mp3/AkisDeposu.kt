@@ -74,6 +74,9 @@ object AkisDeposu {
         }
     }
 
+    /** Bozuk/süresi dolmuş ses adresini önbellekten siler: sonraki istek taze adres çözer. */
+    fun sesUrlUnut(videoUrl: String) { sesOnbellek.remove(videoUrl) }
+
     /** Video adresinden doğrudan çalınabilir ses adresini bulur; bulunamazsa null. */
     suspend fun sesUrl(videoUrl: String): String? = withContext(Dispatchers.IO) {
         sesOnbellek[videoUrl]?.let { if (System.currentTimeMillis() - it.second < OMUR) return@withContext it.first }
