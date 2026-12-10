@@ -9,6 +9,7 @@ import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import org.schabi.newpipe.extractor.MediaFormat
 import java.util.concurrent.TimeUnit
 
 internal object AkisServisi {
@@ -112,4 +113,39 @@ internal object AkisServisi {
             null
         }
     }
+
+    /**
+     * Video için indirilecek adresler. Sadece MP4 (H.264) görüntü + M4A (AAC) ses seçilir:
+     * Android bu ikisini her telefonda sorunsuz birleştirir, ses kaybolmaz.
+     * [yukseklik] 360 ise sesli tek parça dosya seçilir (birleştirme gerekmez).
+     */
+    fun videoUrlCoz(videoUrl: String, yukseklik: Int): VideoKaynak? {
+        return try {
+            check(hazir)
+            val bilgi = StreamInfo.getInfo(servis(), videoUrl)
+            fun uygun(d: DeliveryMethod, c: String?) = d == DeliveryMethod.PROGRESSIVE_HTTP && !c.isNullOrBlank()
+            val ses = bilgi.audioStreams
+                .filter { it.isUrl && uygun(it.deliveryMethod, it.content) && it.format == MediaFormat.M4A }
+                .maxByOrNull { it.averageBitrate }
+            if (yukseklik > 360 && ses != null) {
+                val goruntu = bilgi.videoOnlyStreams
+                    .filter {
+                        it.isUrl && uygun(it.deliveryMethod, it.content) && it.format == MediaFormat.MPEG_4 &&
+                            (it.codec ?: "").startsWith("avc1") && it.height in 1..yukseklik
+                    }
+                    .maxByOrNull { it.height }
+                if (goruntu != null) return VideoKaynak(goruntu.content, ses.content)
+            }
+            // Sesli tek parça MP4 (genelde 360p): birleştirme yok
+            val tek = bilgi.videoStreams
+                .filter { it.isUrl && uygun(it.deliveryMethod, it.content) && it.format == MediaFormat.MPEG_4 }
+                .maxByOrNull { it.height }
+            tek?.let { VideoKaynak(it.content, null) }
+        } catch (e: Exception) {
+            null
+        }
+    }
 }
+
+/** [ses] null ise [goruntu] zaten sesli tek dosyadır. */
+data class VideoKaynak(val goruntu: String, val ses: String?)

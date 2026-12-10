@@ -5,7 +5,11 @@ import android.content.Context
 import android.net.Uri
 import android.os.Environment
 import android.widget.Toast
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Text
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -367,39 +371,60 @@ fun IndirDugmesi(parca: AkisParca, modifier: Modifier = Modifier) {
         }
     }
 
+    var menu by remember { mutableStateOf(false) }
+    val videoDurum = VideoIndir.durumlar[parca.id]
+    val videoSuruyor = videoDurum is IndirmeDurumu.Suruyor
+    // Video inerken düğme video ilerlemesini gösterir
+    val gorunen = if (videoSuruyor) videoDurum!! else durum
+
+    fun sesIndir() {
+        durum = IndirmeDurumu.Suruyor(null)
+        kapsam.launch {
+            val id = CevrimdisiIndir.parcaIndir(context, parca)
+            if (id == null) {
+                durum = IndirmeDurumu.Hata
+                Toast.makeText(context, "İndirme başlatılamadı", Toast.LENGTH_SHORT).show()
+            } else indirmeId = id
+        }
+    }
+
+    Box(modifier) {
     IconButton(
-        modifier = modifier,
         onClick = {
+            if (videoSuruyor) { VideoIndir.iptal(parca); return@IconButton }
             when (val d = durum) {
-                is IndirmeDurumu.Yok, is IndirmeDurumu.Hata -> {
-                    durum = IndirmeDurumu.Suruyor(null)
-                    kapsam.launch {
-                        val id = CevrimdisiIndir.parcaIndir(context, parca)
-                        if (id == null) {
-                            durum = IndirmeDurumu.Hata
-                            Toast.makeText(context, "İndirme başlatılamadı", Toast.LENGTH_SHORT).show()
-                        } else indirmeId = id
-                    }
-                }
+                is IndirmeDurumu.Yok, is IndirmeDurumu.Hata -> menu = true
                 is IndirmeDurumu.Suruyor -> {
                     indirmeId?.let { CevrimdisiIndir.iptalVeSil(context, it, parca) }
                     indirmeId = null
                     durum = IndirmeDurumu.Yok
                 }
-                is IndirmeDurumu.Bitti -> {
-                    CevrimdisiIndir.sil(context, parca)
-                    indirmeId = null
-                    durum = IndirmeDurumu.Yok
-                }
+                is IndirmeDurumu.Bitti -> menu = true
             }
         }
     ) {
-        when (val d = durum) {
+        when (val d = gorunen) {
             is IndirmeDurumu.Suruyor ->
                 if (d.yuzde != null) CircularProgressIndicator(progress = { d.yuzde / 100f }, modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = Color(0xFF1ED760))
                 else CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = Color(0xFF1ED760))
             is IndirmeDurumu.Bitti -> Icon(TamamIkonu, contentDescription = "İndirildi", tint = Color(0xFF1ED760))
             else -> Icon(IndirIkonu, contentDescription = "İndir", tint = Color.White)
         }
+    }
+    // İndirme seçenekleri: ses ya da video
+    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+        if (durum is IndirmeDurumu.Bitti) {
+            DropdownMenuItem(text = { Text("🗑 Sesi sil") }, onClick = {
+                menu = false
+                CevrimdisiIndir.sil(context, parca)
+                indirmeId = null
+                durum = IndirmeDurumu.Yok
+            })
+        } else {
+            DropdownMenuItem(text = { Text("🎵 Ses (MP3)") }, onClick = { menu = false; sesIndir() })
+        }
+        DropdownMenuItem(text = { Text("🎬 Video 720p") }, onClick = { menu = false; VideoIndir.baslat(context, parca, 720) })
+        DropdownMenuItem(text = { Text("🎬 Video 360p") }, onClick = { menu = false; VideoIndir.baslat(context, parca, 360) })
+    }
     }
 }
