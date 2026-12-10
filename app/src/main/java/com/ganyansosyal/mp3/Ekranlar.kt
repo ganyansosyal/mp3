@@ -83,6 +83,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
@@ -1596,13 +1597,35 @@ fun TamOynatici(model: Mp3Model, ekoAc: () -> Unit, kapat: () -> Unit) {
     var uykuDialog by remember { mutableStateOf(false) }
     var gucDialog by remember { mutableStateOf(false) }
 
-    Column(
+    Box(
         Modifier
             .fillMaxSize()
             .drawBehind {
                 val t = ton()
                 drawRect(Brush.verticalGradient(listOf(t, altTon(t))))
             }
+    ) {
+    // Arka plan: kapağın büyütülmüş, bulanık hali (Android 12+; eskilerde düz renk kalır)
+    if (s != null && android.os.Build.VERSION.SDK_INT >= 31) {
+        CalanKapak(
+            model, s,
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer { scaleX = 1.4f; scaleY = 1.4f }
+                .blur(60.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Rectangle),
+            koseler = 0.dp,
+            buyuk = true
+        )
+        // Yazılar her kapakta okunsun diye koyu katman
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.35f), Color.Black.copy(alpha = 0.7f)))
+            )
+        )
+    }
+    Column(
+        Modifier
+            .fillMaxSize()
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
             .statusBarsPadding()
             .navigationBarsPadding()
@@ -1757,6 +1780,7 @@ fun TamOynatici(model: Mp3Model, ekoAc: () -> Unit, kapat: () -> Unit) {
         }
         if (gucDialog) GuclendirDialog(model) { gucDialog = false }
         Spacer(Modifier.weight(1f))
+    }
     }
 }
 
