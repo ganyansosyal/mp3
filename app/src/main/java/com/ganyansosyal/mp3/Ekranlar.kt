@@ -802,7 +802,7 @@ private fun SarkiMenusu(s: Sarki, ekle: () -> Unit, kirp: () -> Unit, birlestir:
 }
 
 @Composable
-private fun MenuOgesi(simge: androidx.compose.ui.graphics.vector.ImageVector, yazi: String, renk: Color, tikla: () -> Unit) {
+internal fun MenuOgesi(simge: androidx.compose.ui.graphics.vector.ImageVector, yazi: String, renk: Color, tikla: () -> Unit) {
     val ton = LocalTon.current
     // Menü öğesi de kalın kart: kapak renginde zemin + altında koyu şerit
     Box(Modifier.padding(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 7.dp)) {

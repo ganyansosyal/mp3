@@ -8,8 +8,6 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Text
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -412,19 +410,27 @@ fun IndirDugmesi(parca: AkisParca, modifier: Modifier = Modifier) {
         }
     }
     // İndirme seçenekleri: ses ya da video
-    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+    // Uygulamanın diğer menüleriyle aynı görünüm: yuvarlak, tema renginde, kart öğeler
+    DropdownMenu(
+        expanded = menu,
+        onDismissRequest = { menu = false },
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(30.dp),
+        containerColor = androidx.compose.ui.graphics.lerp(LocalTon.current(), Color.Black, 0.55f),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp
+    ) {
         if (durum is IndirmeDurumu.Bitti) {
-            DropdownMenuItem(text = { Text("🗑 Sesi sil") }, onClick = {
+            MenuOgesi(Ikon.Cop, "Sesi sil", Color(0xFFFF8A80)) {
                 menu = false
                 CevrimdisiIndir.sil(context, parca)
                 indirmeId = null
                 durum = IndirmeDurumu.Yok
-            })
+            }
         } else {
-            DropdownMenuItem(text = { Text("🎵 Ses (MP3)") }, onClick = { menu = false; sesIndir() })
+            MenuOgesi(Ikon.Nota, "Ses (MP3)", Vurgu) { menu = false; sesIndir() }
         }
-        DropdownMenuItem(text = { Text("🎬 Video 720p") }, onClick = { menu = false; VideoIndir.baslat(context, parca, 720) })
-        DropdownMenuItem(text = { Text("🎬 Video 360p") }, onClick = { menu = false; VideoIndir.baslat(context, parca, 360) })
+        MenuOgesi(Ikon.Video, "Video 720p HD", Color.White) { menu = false; VideoIndir.baslat(context, parca, 720) }
+        MenuOgesi(Ikon.Video, "Video 360p", Color.White) { menu = false; VideoIndir.baslat(context, parca, 360) }
     }
     }
 }
