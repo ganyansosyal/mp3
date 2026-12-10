@@ -83,8 +83,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -92,6 +92,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
@@ -1600,22 +1601,16 @@ fun TamOynatici(model: Mp3Model, ekoAc: () -> Unit, kapat: () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
+            .clipToBounds() // Büyütülmüş bulanık kapak ekran dışına taşmasın (kapanırken yeşil blok çıkıyordu)
             .drawBehind {
                 val t = ton()
                 drawRect(Brush.verticalGradient(listOf(t, altTon(t))))
             }
     ) {
-    // Arka plan: kapağın büyütülmüş, bulanık hali (Android 12+; eskilerde düz renk kalır)
-    if (s != null && android.os.Build.VERSION.SDK_INT >= 31) {
-        CalanKapak(
-            model, s,
-            Modifier
-                .fillMaxSize()
-                .graphicsLayer { scaleX = 1.4f; scaleY = 1.4f }
-                .blur(60.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Rectangle),
-            koseler = 0.dp,
-            buyuk = true
-        )
+    // Arka plan: kapağın bulanık hali. Ağır blur efekti yok: kapak 12x12 piksele küçültülüp
+    // ekrana gerilir, kendiliğinden bulanık görünür. Maliyeti sıfıra yakın, her Android sürümünde çalışır.
+    if (s != null) {
+        BulanikArka(model, s)
         // Yazılar her kapakta okunsun diye koyu katman
         Box(
             Modifier.fillMaxSize().background(
@@ -1781,6 +1776,42 @@ fun TamOynatici(model: Mp3Model, ekoAc: () -> Unit, kapat: () -> Unit) {
         if (gucDialog) GuclendirDialog(model) { gucDialog = false }
         Spacer(Modifier.weight(1f))
     }
+    }
+}
+
+/** Büyük oynatıcının bulanık kapak arka planı (küçültüp germe yöntemi, GPU efekti yok). */
+@Composable
+private fun BulanikArka(model: Mp3Model, s: Sarki) {
+    val context = LocalContext.current
+    val akisUrl = if (s.id == -2L) model.akisParca?.kapak else null
+    val minik by produceState<ImageBitmap?>(null, s.id, s.albumId, akisUrl) {
+        value = withContext(Dispatchers.IO) {
+            val kaynak: Bitmap? = try {
+                when {
+                    akisUrl != null -> {
+                        val istek = coil.request.ImageRequest.Builder(context)
+                            .data(akisUrl).size(48).allowHardware(false).build()
+                        (coil.Coil.imageLoader(context).execute(istek).drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+                    }
+                    OzelKapak.varMi(s.id) -> OzelKapak.hazir(s.id) ?: OzelKapak.oku(context, s.id)
+                    else -> KapakOnbellek.hazir(s.albumId) ?: KapakOnbellek.al(context, s.albumId)
+                }
+            } catch (e: Throwable) { null }
+            kaynak?.let {
+                val sw = if (it.config == Bitmap.Config.HARDWARE && android.os.Build.VERSION.SDK_INT >= 26)
+                    it.copy(Bitmap.Config.ARGB_8888, false) else it
+                Bitmap.createScaledBitmap(sw, 12, 12, true).asImageBitmap()
+            }
+        }
+    }
+    minik?.let {
+        Image(
+            bitmap = it,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            filterQuality = androidx.compose.ui.graphics.FilterQuality.Low, // yumuşak geçiş = bulanık görünüm
+            modifier = Modifier.fillMaxSize()
+        )
     }
 }
 
