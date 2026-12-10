@@ -10,6 +10,7 @@ fun bizimPuanla(ctx: Context) {
     try {
         ctx.startActivity(
             Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$paket"))
+                .setPackage("com.android.vending") // Direkt Google Play, "market seçin" sorulmasın
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
     } catch (_: Exception) {
