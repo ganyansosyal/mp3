@@ -13,6 +13,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.activity.result.IntentSenderRequest
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.android.play.core.appupdate.AppUpdateManager
@@ -30,8 +33,23 @@ class MainActivity : ComponentActivity() {
         if (r.resultCode != RESULT_OK) finishAffinity()
     }
 
+    /** Sadece alt gezinme çubuğu gizlenir (üst bar görünür); kenardan kaydırınca kısa süre görünür, sonra yine kaybolur. */
+    private fun tamEkran() {
+        val kontrolcu = WindowCompat.getInsetsController(window, window.decorView)
+        kontrolcu.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        kontrolcu.show(WindowInsetsCompat.Type.statusBars())
+        kontrolcu.hide(WindowInsetsCompat.Type.navigationBars())
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // Diyalog/izin penceresi/bildirim paneli kapanınca tekrar tam ekran
+        if (hasFocus) tamEkran()
+    }
+
     override fun onResume() {
         super.onResume()
+        tamEkran()
         if (guncellemeAcik) return
         guncelleme.appUpdateInfo.addOnSuccessListener { bilgi ->
             val guncellemeVar = bilgi.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE ||
@@ -53,6 +71,7 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
+        tamEkran()
         setContent {
             Mp3Tema {
                 val model: Mp3Model = viewModel()

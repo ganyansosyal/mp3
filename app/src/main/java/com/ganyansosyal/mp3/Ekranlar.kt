@@ -936,7 +936,12 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
             if (liste.isEmpty() && !internetAra && oneriler.isEmpty()) {
                 Box(Modifier.weight(1f)) { Bos(stringResource(if (q.isEmpty()) R.string.bos_muzik else R.string.sonuc_yok)) }
             } else {
-                LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 8.dp)) {
+                val listeDurumu = androidx.compose.foundation.lazy.rememberLazyListState()
+                // Sonuçlar kaydırılmaya başlanınca klavye kapansın
+                LaunchedEffect(listeDurumu.isScrollInProgress) {
+                    if (listeDurumu.isScrollInProgress) odakYonet.clearFocus()
+                }
+                LazyColumn(Modifier.weight(1f), state = listeDurumu, contentPadding = PaddingValues(bottom = 8.dp)) {
                     // Arama önerileri: dokununca o öneriyle internet araması başlar
                     items(oneriler.size, key = { "oneri_" + oneriler[it] }) { i ->
                         val o = oneriler[i]
@@ -950,7 +955,7 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                                 .padding(horizontal = 16.dp)
                                 .clip(sekil)
                                 .background(Color.Black.copy(alpha = 0.5f))
-                                .clickable { model.aramaYaz(o); gonderilen = o }
+                                .clickable { model.aramaYaz(o); gonderilen = o; odakYonet.clearFocus() }
                                 .padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -1119,6 +1124,8 @@ private fun duzle(s: String): String =
 fun AramaKutusu(deger: String, degisti: (String) -> Unit, ara: () -> Unit = {}) {
     val odak = remember { FocusRequester() }
     val ton = LocalTon.current
+    val klavye = LocalSoftwareKeyboardController.current
+    val odakYonet = LocalFocusManager.current
     LaunchedEffect(Unit) { odak.requestFocus() }
     Row(
         Modifier
@@ -1140,7 +1147,12 @@ fun AramaKutusu(deger: String, degisti: (String) -> Unit, ara: () -> Unit = {}) 
                 onValueChange = degisti,
                 singleLine = true,
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { ara() }),
+                // Ara tuşuna basınca klavye kapansın, sonuçlar tam ekranda görünsün
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = {
+                    klavye?.hide()
+                    odakYonet.clearFocus(true)
+                    ara()
+                }),
                 textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
                 cursorBrush = SolidColor(Vurgu),
                 modifier = Modifier.fillMaxWidth().focusRequester(odak)
