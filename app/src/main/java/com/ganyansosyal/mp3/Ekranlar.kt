@@ -594,12 +594,13 @@ fun SureRozeti(ms: Long, modifier: Modifier = Modifier) {
     Text(
         sureYaz(ms),
         color = Color.White,
-        fontSize = 10.sp,
-        fontWeight = FontWeight.SemiBold,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Medium,
         maxLines = 1,
         modifier = modifier
-            .background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(8.dp))
-            .padding(horizontal = 6.dp, vertical = 1.dp)
+            // Kapağın alt kenarına oturan sekme: sadece üst köşeler yuvarlak
+            .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp))
+            .padding(horizontal = 8.dp, vertical = 1.dp)
     )
 }
 
@@ -634,7 +635,7 @@ fun SarkiSatiri(
             // Süre rozeti kapağın içinde, altta
             Box(Modifier.size(64.dp)) {
                 Kapak(s.albumId, Modifier.fillMaxSize(), 12.dp, s.id)
-                SureRozeti(s.sure, Modifier.align(Alignment.BottomCenter).offset(y = (-4).dp))
+                SureRozeti(s.sure, Modifier.align(Alignment.BottomCenter))
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
