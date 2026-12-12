@@ -74,7 +74,7 @@ fun KalinKart(
     secili: Boolean = false,
     koseler: Dp = 26.dp,
     tikla: (() -> Unit)? = null,
-    // true: kartın etrafında yeşil çerçeve (çalan şarkı)
+    // true: kartın solunda ince yeşil şerit (çalan şarkı)
     cerceve: Boolean = false,
     icerik: @Composable () -> Unit
 ) {
@@ -86,7 +86,18 @@ fun KalinKart(
                 .kalinYuzey({ kartZemin(ton(), secili) }, koseler)
                 .drawBehind { daireMotifi(kartZemin(ton(), secili), secili) }
                 .then(if (tikla != null) Modifier.clickable(onClick = tikla) else Modifier)
-                .then(if (cerceve) Modifier.border(2.dp, Vurgu, RoundedCornerShape(koseler)) else Modifier)
+                .then(
+                    if (cerceve) Modifier.drawBehind {
+                        // Sol kenarda ince yeşil şerit; kart şekline kırpıldığı için dışarı taşmaz
+                        val pay = 14.dp.toPx()
+                        drawRoundRect(
+                            Vurgu,
+                            topLeft = Offset(-4.dp.toPx(), pay),
+                            size = androidx.compose.ui.geometry.Size(8.dp.toPx(), size.height - 2 * pay),
+                            cornerRadius = CornerRadius(4.dp.toPx())
+                        )
+                    } else Modifier
+                )
         ) { icerik() }
     }
 }

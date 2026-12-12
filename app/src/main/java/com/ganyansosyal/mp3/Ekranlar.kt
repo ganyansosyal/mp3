@@ -617,13 +617,13 @@ fun SarkiSatiri(
 ) {
     // Kalın kart: dolu yuvarlak zemin + altında koyu kalınlık şeridi (gerçek gölge yok, yük yok).
     // Zemin kapak tonuna boyalı; şarkı değişince tüm kartlar birlikte yumuşakça renk değiştirir.
-    // Kapak kartın içinde, kenarlardan boşluklu yuvarlak kutuda; çalan şarkıda kartın çerçevesi yeşil.
+    // Kapak kartın içinde, kenarlardan boşluklu yuvarlak kutuda; çalan şarkıda kartın solunda yeşil şerit.
     KalinKart(secili = calan || secimSirasi > 0, koseler = 16.dp, cerceve = calan, tikla = tikla) {
         Row(
             Modifier
                 .fillMaxWidth()
                 .height(80.dp)
-                .padding(start = 8.dp, end = 4.dp),
+                .padding(start = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (secimSirasi >= 0) {
@@ -1007,7 +1007,7 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                                             .fillMaxWidth()
                                             .heightIn(min = 80.dp)
                                             .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
-                                            .padding(start = 8.dp, end = 14.dp),
+                                            .padding(start = 12.dp, end = 14.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         // Kapak kartın içinde, kenarlardan boşluklu yuvarlak kutuda
