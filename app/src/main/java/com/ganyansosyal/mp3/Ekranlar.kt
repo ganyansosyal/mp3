@@ -617,13 +617,13 @@ fun SarkiSatiri(
 ) {
     // Kalın kart: dolu yuvarlak zemin + altında koyu kalınlık şeridi (gerçek gölge yok, yük yok).
     // Zemin kapak tonuna boyalı; şarkı değişince tüm kartlar birlikte yumuşakça renk değiştirir.
-    // Kapak kartın sol/üst/alt kenarına yapışık (kartın köşesine göre kırpılır); çalan şarkıda kartın çerçevesi yeşil.
+    // Kapak kartın içinde, kenarlardan boşluklu yuvarlak kutuda; çalan şarkıda kartın çerçevesi yeşil.
     KalinKart(secili = calan || secimSirasi > 0, koseler = 16.dp, cerceve = calan, tikla = tikla) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(72.dp)
-                .padding(end = 4.dp),
+                .height(80.dp)
+                .padding(start = 8.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (secimSirasi >= 0) {
@@ -632,8 +632,8 @@ fun SarkiSatiri(
                 Spacer(Modifier.width(10.dp))
             }
             // Süre rozeti kapağın içinde, altta
-            Box(Modifier.size(72.dp)) {
-                Kapak(s.albumId, Modifier.fillMaxSize(), 0.dp, s.id)
+            Box(Modifier.size(64.dp)) {
+                Kapak(s.albumId, Modifier.fillMaxSize(), 12.dp, s.id)
                 SureRozeti(s.sure, Modifier.align(Alignment.BottomCenter).offset(y = (-4).dp))
             }
             Spacer(Modifier.width(12.dp))
@@ -1005,17 +1005,17 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                                     Row(
                                         Modifier
                                             .fillMaxWidth()
-                                            .heightIn(min = 72.dp)
+                                            .heightIn(min = 80.dp)
                                             .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
-                                            .padding(end = 14.dp),
+                                            .padding(start = 8.dp, end = 14.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        // Kapak kartın sol/üst/alt kenarına yapışık
+                                        // Kapak kartın içinde, kenarlardan boşluklu yuvarlak kutuda
                                         coil.compose.AsyncImage(
                                             model = p.kapak,
                                             contentDescription = null,
                                             contentScale = ContentScale.Crop,
-                                            modifier = Modifier.width(72.dp).fillMaxHeight().background(Color(0x33FFFFFF))
+                                            modifier = Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)).background(Color(0x33FFFFFF))
                                         )
                                         Spacer(Modifier.width(12.dp))
                                         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
