@@ -591,17 +591,26 @@ fun Modifier.sagaSol(): Modifier = this
 @Composable
 fun SureRozeti(ms: Long, modifier: Modifier = Modifier) {
     if (ms <= 0) return
-    Text(
-        sureYaz(ms),
-        color = Color.White,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Medium,
-        maxLines = 1,
-        modifier = modifier
-            // Kapağın alt kenarına oturan sekme: sadece üst köşeler yuvarlak
+    // Yazı boyutu telefonun yazı ölçeğinden etkilenmesin (büyük yazı ayarında rozet şişmesin)
+    val yogunluk = androidx.compose.ui.platform.LocalDensity.current
+    val yaziBoyu = with(yogunluk) { 11.dp.toSp() }
+    val satirBoyu = with(yogunluk) { 12.dp.toSp() }
+    // Kapağın alt kenarına oturan sekme: sadece üst köşeler yuvarlak, rakam tam dipte
+    Box(
+        modifier
             .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp))
-            .padding(horizontal = 8.dp, vertical = 1.dp)
-    )
+            .padding(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 0.dp)
+    ) {
+        Text(
+            sureYaz(ms),
+            color = Color.White,
+            fontSize = yaziBoyu,
+            lineHeight = satirBoyu,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            modifier = Modifier.offset(y = 1.dp)
+        )
+    }
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -623,7 +632,7 @@ fun SarkiSatiri(
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(80.dp)
+                .height(84.dp) // 80dp yüzey + 4dp iç kalın kenar
                 .padding(start = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1006,9 +1015,9 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                                     Row(
                                         Modifier
                                             .fillMaxWidth()
-                                            .heightIn(min = 80.dp)
+                                            .heightIn(min = 84.dp)
                                             .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
-                                            .padding(start = 12.dp, end = 14.dp),
+                                            .padding(start = 12.dp, end = 14.dp, bottom = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         // Kapak kartın içinde, kenarlardan boşluklu yuvarlak kutuda

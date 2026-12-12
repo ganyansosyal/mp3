@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
@@ -42,18 +43,37 @@ fun kenarRenk(z: Color): Color = lerp(z, Color.Black, 0.55f)
  * üstüne asıl zemin gelir. Şerit kutunun dışına taştığı için dış tarafta 'kalinlik' kadar boşluk bırakın.
  * zemin lambdası çizim aşamasında çalışır.
  */
-fun Modifier.kalinYuzey(zemin: () -> Color, koseler: Dp = 26.dp, kalinlik: Dp = 4.dp): Modifier =
-    this
-        .drawBehind {
-            drawRoundRect(
-                kenarRenk(zemin()),
-                topLeft = Offset(0f, kalinlik.toPx()),
-                size = size,
-                cornerRadius = CornerRadius(koseler.toPx())
-            )
-        }
-        .clip(RoundedCornerShape(koseler))
-        .drawBehind { drawRect(zemin()) }
+fun Modifier.kalinYuzey(
+    zemin: () -> Color,
+    koseler: Dp = 26.dp,
+    kalinlik: Dp = 4.dp,
+    // true: kalın kenar kartın İÇİNDE kalır, dışarı taşmaz (şarkı kartları)
+    ici: Boolean = false
+): Modifier =
+    if (ici) {
+        this
+            .clip(RoundedCornerShape(koseler))
+            .drawBehind {
+                drawRect(kenarRenk(zemin()))
+                drawRoundRect(
+                    zemin(),
+                    size = androidx.compose.ui.geometry.Size(size.width, size.height - kalinlik.toPx()),
+                    cornerRadius = CornerRadius(koseler.toPx())
+                )
+            }
+    } else {
+        this
+            .drawBehind {
+                drawRoundRect(
+                    kenarRenk(zemin()),
+                    topLeft = Offset(0f, kalinlik.toPx()),
+                    size = size,
+                    cornerRadius = CornerRadius(koseler.toPx())
+                )
+            }
+            .clip(RoundedCornerShape(koseler))
+            .drawBehind { drawRect(zemin()) }
+    }
 
 
 /**
@@ -79,12 +99,17 @@ fun KalinKart(
     icerik: @Composable () -> Unit
 ) {
     val ton = LocalTon.current
-    Box(modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 3.dp, bottom = 7.dp)) {
+    Box(modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 3.dp, bottom = 3.dp)) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .kalinYuzey({ kartZemin(ton(), secili) }, koseler)
-                .drawBehind { daireMotifi(kartZemin(ton(), secili), secili) }
+                .kalinYuzey({ kartZemin(ton(), secili) }, koseler, 4.dp, ici = true)
+                .drawBehind {
+                    // Daire motifi kalın kenar şeridinin üstüne binmesin
+                    clipRect(0f, 0f, size.width, size.height - 4.dp.toPx()) {
+                        daireMotifi(kartZemin(ton(), secili), secili)
+                    }
+                }
                 .then(if (tikla != null) Modifier.clickable(onClick = tikla) else Modifier)
                 .then(
                     if (cerceve) Modifier.drawBehind {
