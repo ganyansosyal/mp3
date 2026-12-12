@@ -206,7 +206,24 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                     acikKlasor = null
                 }
             },
-            bottomBar = { if (model.calan != null) MiniOynatici(model) { tamEkran = true } }
+            bottomBar = {
+                if (model.calan != null) {
+                    // Tam oynatıcı açılırken mini oynatıcı yumuşakça kaybolur, kapanırken geri gelir
+                    val miniGorunur by animateFloatAsState(
+                        if (tamEkran) 0f else 1f,
+                        tween(if (tamEkran) 220 else 320, easing = FastOutSlowInEasing),
+                        label = "miniGorunur"
+                    )
+                    Box(
+                        Modifier.graphicsLayer {
+                            alpha = miniGorunur
+                            translationY = (1f - miniGorunur) * 24.dp.toPx()
+                        }
+                    ) {
+                        MiniOynatici(model) { tamEkran = true }
+                    }
+                }
+            }
         ) { bosluk ->
             Box(
                 Modifier
@@ -236,8 +253,8 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
         }
         AnimatedVisibility(
             visible = tamEkran,
-            enter = slideInVertically { it },
-            exit = slideOutVertically { it }
+            enter = slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it },
+            exit = slideOutVertically(tween(280, easing = FastOutSlowInEasing)) { it }
         ) {
             TamOynatici(model, { ekoAcik = true }) { tamEkran = false }
         }
