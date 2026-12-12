@@ -1,5 +1,6 @@
 package com.ganyansosyal.mp3
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -73,6 +74,8 @@ fun KalinKart(
     secili: Boolean = false,
     koseler: Dp = 26.dp,
     tikla: (() -> Unit)? = null,
+    // true: kartın etrafında yeşil çerçeve (çalan şarkı)
+    cerceve: Boolean = false,
     icerik: @Composable () -> Unit
 ) {
     val ton = LocalTon.current
@@ -83,6 +86,7 @@ fun KalinKart(
                 .kalinYuzey({ kartZemin(ton(), secili) }, koseler)
                 .drawBehind { daireMotifi(kartZemin(ton(), secili), secili) }
                 .then(if (tikla != null) Modifier.clickable(onClick = tikla) else Modifier)
+                .then(if (cerceve) Modifier.border(2.dp, Vurgu, RoundedCornerShape(koseler)) else Modifier)
         ) { icerik() }
     }
 }

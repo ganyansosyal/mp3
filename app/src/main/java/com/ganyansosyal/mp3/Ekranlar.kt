@@ -617,24 +617,27 @@ fun SarkiSatiri(
 ) {
     // Kalın kart: dolu yuvarlak zemin + altında koyu kalınlık şeridi (gerçek gölge yok, yük yok).
     // Zemin kapak tonuna boyalı; şarkı değişince tüm kartlar birlikte yumuşakça renk değiştirir.
-    KalinKart(secili = calan || secimSirasi > 0, tikla = tikla) {
+    // Kapak kartın sol/üst/alt kenarına yapışık (kartın köşesine göre kırpılır); çalan şarkıda kartın çerçevesi yeşil.
+    KalinKart(secili = calan || secimSirasi > 0, koseler = 16.dp, cerceve = calan, tikla = tikla) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                .height(72.dp)
+                .padding(end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (secimSirasi >= 0) {
+                Spacer(Modifier.width(10.dp))
                 SecimRozeti(secimSirasi)
                 Spacer(Modifier.width(10.dp))
             }
-            // Süre kapağın altında rozet: başlık yanında yer kaplamaz, kart eşit boyda kalır
-            Box(Modifier.heightIn(min = 56.dp), contentAlignment = Alignment.Center) {
-                if (calan) PlakKapak(s.albumId, caliyor, s.id) else Kapak(s.albumId, Modifier.size(56.dp), 12.dp, s.id)
-                SureRozeti(s.sure, Modifier.align(Alignment.BottomCenter).offset(y = 6.dp))
+            // Süre rozeti kapağın içinde, altta
+            Box(Modifier.size(72.dp)) {
+                Kapak(s.albumId, Modifier.fillMaxSize(), 0.dp, s.id)
+                SureRozeti(s.sure, Modifier.align(Alignment.BottomCenter).offset(y = (-4).dp))
             }
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f).heightIn(min = 56.dp), verticalArrangement = Arrangement.Center) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                 // Tek satır: çalan şarkının adı kayar, diğerlerinin sonu solar
                 Text(
                     s.baslik,
@@ -982,7 +985,8 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                             }
                         } else {
                             itemsIndexed(akis.sonuclar, key = { _, p -> "akis_" + p.id }) { _, p ->
-                                KalinKart(secili = akisSecilen == p.id || (model.akisMi && model.akisParca?.id == p.id), tikla = {
+                                val buCalan = model.akisMi && model.akisParca?.id == p.id
+                                KalinKart(secili = akisSecilen == p.id || buCalan, koseler = 16.dp, cerceve = buCalan, tikla = {
                                     if (akisSecilen == null) {
                                         akisSecilen = p.id
                                         akisKapsam.launch {
@@ -999,17 +1003,22 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                                     }
                                 }) {
                                     Row(
-                                        Modifier.fillMaxWidth().padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 72.dp)
+                                            .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
+                                            .padding(end = 14.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
+                                        // Kapak kartın sol/üst/alt kenarına yapışık
                                         coil.compose.AsyncImage(
                                             model = p.kapak,
                                             contentDescription = null,
                                             contentScale = ContentScale.Crop,
-                                            modifier = Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(Color(0x33FFFFFF))
+                                            modifier = Modifier.width(72.dp).fillMaxHeight().background(Color(0x33FFFFFF))
                                         )
                                         Spacer(Modifier.width(12.dp))
-                                        Column(Modifier.weight(1f)) {
+                                        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
                                             Text(
                                                 p.baslik,
                                                 color = if (model.akisMi && model.akisParca?.id == p.id) Vurgu else Color.White,
