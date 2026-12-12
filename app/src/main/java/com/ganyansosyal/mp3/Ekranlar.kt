@@ -630,7 +630,7 @@ fun SarkiSatiri(
             }
             // Süre kapağın altında rozet: başlık yanında yer kaplamaz, kart eşit boyda kalır
             Box(Modifier.heightIn(min = 56.dp), contentAlignment = Alignment.Center) {
-                if (calan) PlakKapak(s.albumId, caliyor, s.id) else Kapak(s.albumId, Modifier.size(56.dp), 28.dp, s.id)
+                if (calan) PlakKapak(s.albumId, caliyor, s.id) else Kapak(s.albumId, Modifier.size(56.dp), 12.dp, s.id)
                 SureRozeti(s.sure, Modifier.align(Alignment.BottomCenter).offset(y = 6.dp))
             }
             Spacer(Modifier.width(12.dp))
@@ -1006,7 +1006,7 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                                             model = p.kapak,
                                             contentDescription = null,
                                             contentScale = ContentScale.Crop,
-                                            modifier = Modifier.size(56.dp).clip(CircleShape).background(Color(0x33FFFFFF))
+                                            modifier = Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(Color(0x33FFFFFF))
                                         )
                                         Spacer(Modifier.width(12.dp))
                                         Column(Modifier.weight(1f)) {
@@ -1405,10 +1405,10 @@ fun ListeSecDialog(model: Mp3Model, s: Sarki, kapat: () -> Unit) {
 @Composable
 fun PlakKapak(albumId: Long, caliyor: Boolean, sarkiId: Long = -1L) {
     Box(
-        Modifier.size(56.dp).border(2.dp, Vurgu, CircleShape).padding(4.dp),
+        Modifier.size(56.dp).border(2.dp, Vurgu, RoundedCornerShape(14.dp)).padding(4.dp),
         contentAlignment = Alignment.Center
     ) {
-        Kapak(albumId, Modifier.fillMaxSize(), 50.dp, sarkiId)
+        Kapak(albumId, Modifier.fillMaxSize(), 10.dp, sarkiId)
     }
 }
 
