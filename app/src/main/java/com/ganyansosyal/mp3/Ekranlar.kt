@@ -460,8 +460,8 @@ private fun OzelKucuk(sarkiId: Long, modifier: Modifier, koseler: Dp) {
 private fun KapakDugmesi(simge: ImageVector, tikla: () -> Unit) {
     Box(
         Modifier.size(32.dp).clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.22f))
-            .border(0.5.dp, Color.White.copy(alpha = 0.5f), CircleShape)
+            .background(Color.Black.copy(alpha = 0.38f))
+            .border(1.dp, Color.White.copy(alpha = 0.75f), CircleShape)
             .clickable(onClick = tikla),
         contentAlignment = Alignment.Center
     ) {
