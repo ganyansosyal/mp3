@@ -16,6 +16,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
@@ -139,7 +140,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     // 0 = mini oynatıcı, 1 = tam oynatıcı. Süre/eğri oynatıcı geçişiyle aynı.
     val kapakGecis = animateFloatAsState(
         if (tamEkran) 1f else 0f,
-        tween(if (tamEkran) 480 else 450, easing = FastOutSlowInEasing),
+        tween(if (tamEkran) 400 else 420, easing = FastOutSlowInEasing),
         label = "kapakGecis"
     )
     val kapakUcuyor by remember { derivedStateOf { kapakGecis.value > 0f && kapakGecis.value < 1f } }
@@ -275,22 +276,37 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
         val ofsetPx = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.roundToPx() }
         AnimatedVisibility(
             visible = tamEkran,
-            // Kapak mini oynatıcıdan uçarak geleceği için sheet kısa kayar ve belirir
-            enter = fadeIn(tween(360, easing = FastOutSlowInEasing)) +
-                slideInVertically(tween(480, easing = FastOutSlowInEasing)) { ofsetPx },
-            exit = fadeOut(tween(300, easing = FastOutSlowInEasing)) +
-                slideOutVertically(tween(450, easing = FastOutSlowInEasing)) { ofsetPx }
+            // Yalnızca kayma: tam ekran katmanda AnimatedVisibility'nin fadeIn'i her karede ara tampon
+            // (offscreen) oluşturup takılma yapıyordu. Belirme aşağıda ucuz yolla yapılıyor.
+            enter = slideInVertically(tween(480, easing = FastOutSlowInEasing)) { ofsetPx },
+            exit = slideOutVertically(tween(450, easing = FastOutSlowInEasing)) { ofsetPx }
         ) {
-            TamOynatici(
-                model,
-                { ekoAcik = true },
-                kapakKonum = { buyukKapak = it },
-                // Uçan kapak varış noktasına yaklaşınca gerçek kapak yumuşakça belirir
-                kapakAlfa = {
-                    if (miniKapak == null || buyukKapak == null) 1f
-                    else ((kapakGecis.value - 0.88f) / 0.12f).coerceIn(0f, 1f)
+            val belirme by transition.animateFloat(
+                transitionSpec = {
+                    if (targetState == androidx.compose.animation.EnterExitState.Visible)
+                        tween(340, delayMillis = 110, easing = FastOutSlowInEasing)
+                    else tween(260, easing = FastOutSlowInEasing)
+                },
+                label = "oynaticiBelirme"
+            ) { durum -> if (durum == androidx.compose.animation.EnterExitState.Visible) 1f else 0f }
+            Box(
+                Modifier.fillMaxSize().graphicsLayer {
+                    alpha = belirme
+                    // Ara tampon yok: saydamlık her çizim işlemine ayrı uygulanır (çok daha ucuz)
+                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
                 }
-            ) { tamEkran = false }
+            ) {
+                TamOynatici(
+                    model,
+                    { ekoAcik = true },
+                    kapakKonum = { buyukKapak = it },
+                    // Uçan kapak varış noktasına yaklaşınca gerçek kapak yumuşakça belirir
+                    kapakAlfa = {
+                        if (miniKapak == null || buyukKapak == null) 1f
+                        else ((kapakGecis.value - 0.94f) / 0.06f).coerceIn(0f, 1f)
+                    }
+                ) { tamEkran = false }
+            }
         }
         // Mini kapaktan büyük kapağa uçan ortak kapak
         val ucanSarki = model.calan
@@ -1667,7 +1683,7 @@ private fun KapakGecisi(
                 translationX = cx - buyukCap / 2f
                 translationY = cy - buyukCap / 2f
                 // Varışa yaklaşırken (açılış) ya da kalkarken (kapanış) gerçek kapakla çapraz geçiş
-                alpha = if (t > 0.88f) ((1f - t) / 0.12f).coerceIn(0f, 1f) else 1f
+                alpha = if (t > 0.94f) ((1f - t) / 0.06f).coerceIn(0f, 1f) else 1f
             }
             .clip(CircleShape)
     ) {
@@ -1921,7 +1937,18 @@ fun TamOynatici(
 private fun BulanikArka(model: Mp3Model, s: Sarki) {
     val context = LocalContext.current
     val akisUrl = if (s.id == -2L) model.akisParca?.kapak else null
-    val minik by produceState<ImageBitmap?>(null, s.id, s.albumId, akisUrl) {
+    // Önbellekte hazır kapak varsa bulanık arka plan ilk karede hazır olsun (açılışta sonradan belirmesin)
+    val ilk = remember(s.id, s.albumId, akisUrl) {
+        if (akisUrl != null || OzelKapak.varMi(s.id)) null
+        else try {
+            KapakOnbellek.hazir(s.albumId)?.let {
+                val sw = if (it.config == Bitmap.Config.HARDWARE && android.os.Build.VERSION.SDK_INT >= 26)
+                    it.copy(Bitmap.Config.ARGB_8888, false) else it
+                Bitmap.createScaledBitmap(sw, 12, 12, true).asImageBitmap()
+            }
+        } catch (e: Throwable) { null }
+    }
+    val minik by produceState<ImageBitmap?>(ilk, s.id, s.albumId, akisUrl) {
         value = withContext(Dispatchers.IO) {
             val kaynak: Bitmap? = try {
                 when {
