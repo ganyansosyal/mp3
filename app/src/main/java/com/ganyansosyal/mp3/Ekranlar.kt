@@ -7,13 +7,18 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -74,6 +79,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -127,6 +133,16 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     var acikListe by remember { mutableStateOf<String?>(null) }
     var acikKlasor by remember { mutableStateOf<String?>(null) }
     var tamEkran by remember { mutableStateOf(false) }
+    // Mini kapak ile büyük kapağın ekrandaki konumları (ortak geçiş için)
+    var miniKapak by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    var buyukKapak by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    // 0 = mini oynatıcı, 1 = tam oynatıcı. Süre/eğri oynatıcı geçişiyle aynı.
+    val kapakGecis = animateFloatAsState(
+        if (tamEkran) 1f else 0f,
+        tween(if (tamEkran) 480 else 450, easing = FastOutSlowInEasing),
+        label = "kapakGecis"
+    )
+    val kapakUcuyor by remember { derivedStateOf { kapakGecis.value > 0f && kapakGecis.value < 1f } }
     var oynatilanVideo by remember { mutableStateOf<Int?>(null) }
     var kirpilanVideo by remember { mutableStateOf<Video?>(null) }
     var kirpilanSarki by remember { mutableStateOf<Sarki?>(null) }
@@ -211,16 +227,16 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                     // Tam oynatıcı açılırken mini oynatıcı yumuşakça kaybolur, kapanırken geri gelir
                     val miniGorunur by animateFloatAsState(
                         if (tamEkran) 0f else 1f,
-                        tween(if (tamEkran) 220 else 320, easing = FastOutSlowInEasing),
+                        tween(if (tamEkran) 320 else 480, easing = FastOutSlowInEasing),
                         label = "miniGorunur"
                     )
-                    Box(
-                        Modifier.graphicsLayer {
-                            alpha = miniGorunur
-                            translationY = (1f - miniGorunur) * 24.dp.toPx()
-                        }
-                    ) {
-                        MiniOynatici(model) { tamEkran = true }
+                    Box(Modifier.graphicsLayer { alpha = miniGorunur }) {
+                        MiniOynatici(
+                            model,
+                            kapakKonum = { miniKapak = it },
+                            // Geçiş sürerken mini kapak gizli: yerine uçan kapak çizilir
+                            kapakAlfa = { if (kapakGecis.value > 0f && miniKapak != null && buyukKapak != null) 0f else 1f }
+                        ) { tamEkran = true }
                     }
                 }
             }
@@ -251,12 +267,37 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                 }
             }
         }
+        // Oynatıcı açılırken arkadaki liste hafifçe kararır (yalnızca çizim aşamasında okunur)
+        Box(Modifier.fillMaxSize().drawBehind {
+            val k = kapakGecis.value * 0.5f
+            if (k > 0f) drawRect(Color.Black.copy(alpha = k))
+        })
+        val ofsetPx = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.roundToPx() }
         AnimatedVisibility(
             visible = tamEkran,
-            enter = slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it },
-            exit = slideOutVertically(tween(280, easing = FastOutSlowInEasing)) { it }
+            // Kapak mini oynatıcıdan uçarak geleceği için sheet kısa kayar ve belirir
+            enter = fadeIn(tween(360, easing = FastOutSlowInEasing)) +
+                slideInVertically(tween(480, easing = FastOutSlowInEasing)) { ofsetPx },
+            exit = fadeOut(tween(300, easing = FastOutSlowInEasing)) +
+                slideOutVertically(tween(450, easing = FastOutSlowInEasing)) { ofsetPx }
         ) {
-            TamOynatici(model, { ekoAcik = true }) { tamEkran = false }
+            TamOynatici(
+                model,
+                { ekoAcik = true },
+                kapakKonum = { buyukKapak = it },
+                // Uçan kapak varış noktasına yaklaşınca gerçek kapak yumuşakça belirir
+                kapakAlfa = {
+                    if (miniKapak == null || buyukKapak == null) 1f
+                    else ((kapakGecis.value - 0.88f) / 0.12f).coerceIn(0f, 1f)
+                }
+            ) { tamEkran = false }
+        }
+        // Mini kapaktan büyük kapağa uçan ortak kapak
+        val ucanSarki = model.calan
+        val mk = miniKapak
+        val bk = buyukKapak
+        if (kapakUcuyor && ucanSarki != null && mk != null && bk != null) {
+            KapakGecisi(model, ucanSarki, mk, bk) { kapakGecis.value }
         }
         oynatilanVideo?.let { i ->
             VideoOynatici(model.videolar, i, { s ->
@@ -1450,7 +1491,12 @@ fun PlakKapak(albumId: Long, caliyor: Boolean, sarkiId: Long = -1L) {
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun MiniOynatici(model: Mp3Model, ac: () -> Unit) {
+fun MiniOynatici(
+    model: Mp3Model,
+    kapakKonum: (androidx.compose.ui.geometry.Rect) -> Unit = {},
+    kapakAlfa: () -> Float = { 1f },
+    ac: () -> Unit
+) {
     val s = model.calan ?: return
     val ton = LocalTon.current
 
@@ -1479,7 +1525,13 @@ fun MiniOynatici(model: Mp3Model, ac: () -> Unit) {
                 .padding(start = 5.dp, top = 5.dp, end = 10.dp, bottom = 5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.size(50.dp), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .size(50.dp)
+                    .onGloballyPositioned { kapakKonum(it.boundsInRoot()) }
+                    .graphicsLayer { alpha = kapakAlfa() },
+                contentAlignment = Alignment.Center
+            ) {
                 CalanKapak(model, s, Modifier.size(42.dp), 50.dp)
                 // Kendi katmanı: saniyede bir yenilenen halka tüm ekranı değil yalnızca kendini çizer
                 Canvas(Modifier.fillMaxSize().graphicsLayer()) {
@@ -1585,6 +1637,44 @@ fun Cubuk(
 /** Tam ekran oynatıcıdaki halka kapağın boyutu (200–316 arası denenebilir). */
 private val HALKA_BOYUT = 264.dp
 
+/**
+ * Mini oynatıcıdaki kapağın büyük kapağın yerine uçması. Yerleşim sabit (büyük kapak boyutu),
+ * hareket yalnızca çizim aşamasında (graphicsLayer) hesaplanır: her karede yeniden oluşturma yok.
+ */
+@Composable
+private fun KapakGecisi(
+    model: Mp3Model,
+    s: Sarki,
+    mini: androidx.compose.ui.geometry.Rect,
+    buyuk: androidx.compose.ui.geometry.Rect,
+    g: () -> Float
+) {
+    // Gerçek kapak daireleri: mini halka içinde 42/50, büyük halka içinde 0.88
+    val miniCap = mini.width * (42f / 50f)
+    val buyukCap = buyuk.width * 0.88f
+    val dp = with(androidx.compose.ui.platform.LocalDensity.current) { buyukCap.toDp() }
+    Box(
+        Modifier
+            .size(dp)
+            .graphicsLayer {
+                val t = g()
+                val cap = miniCap + (buyukCap - miniCap) * t
+                val cx = mini.center.x + (buyuk.center.x - mini.center.x) * t
+                val cy = mini.center.y + (buyuk.center.y - mini.center.y) * t
+                val olcek = cap / buyukCap
+                scaleX = olcek
+                scaleY = olcek
+                translationX = cx - buyukCap / 2f
+                translationY = cy - buyukCap / 2f
+                // Varışa yaklaşırken (açılış) ya da kalkarken (kapanış) gerçek kapakla çapraz geçiş
+                alpha = if (t > 0.88f) ((1f - t) / 0.12f).coerceIn(0f, 1f) else 1f
+            }
+            .clip(CircleShape)
+    ) {
+        CalanKapak(model, s, Modifier.fillMaxSize(), 0.dp, buyuk = true)
+    }
+}
+
 @Composable
 private fun DonenPlak(model: Mp3Model, s: Sarki, modifier: Modifier = Modifier) {
     val aci = remember { Animatable(0f) }
@@ -1628,7 +1718,13 @@ private fun DonenPlak(model: Mp3Model, s: Sarki, modifier: Modifier = Modifier) 
 }
 
 @Composable
-fun TamOynatici(model: Mp3Model, ekoAc: () -> Unit, kapat: () -> Unit) {
+fun TamOynatici(
+    model: Mp3Model,
+    ekoAc: () -> Unit,
+    kapakKonum: (androidx.compose.ui.geometry.Rect) -> Unit = {},
+    kapakAlfa: () -> Float = { 1f },
+    kapat: () -> Unit
+) {
     val s = model.calan
     val ton = LocalTon.current
     var uykuDialog by remember { mutableStateOf(false) }
@@ -1714,7 +1810,12 @@ fun TamOynatici(model: Mp3Model, ekoAc: () -> Unit, kapat: () -> Unit) {
                 )
             }
             Box(Modifier.fillMaxWidth().height(HALKA_BOYUT)) {
-                DonenPlak(model, s, Modifier.size(HALKA_BOYUT).align(Alignment.Center))
+                DonenPlak(
+                    model, s,
+                    Modifier.size(HALKA_BOYUT).align(Alignment.Center)
+                        .onGloballyPositioned { kapakKonum(it.boundsInRoot()) }
+                        .graphicsLayer { alpha = kapakAlfa() }
+                )
                 Row(
                     Modifier.align(Alignment.BottomEnd).padding(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
