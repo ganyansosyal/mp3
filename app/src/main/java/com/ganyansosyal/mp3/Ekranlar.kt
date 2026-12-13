@@ -23,6 +23,8 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
@@ -156,7 +158,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     val akisKapakUrl = if (model.akisMi) model.akisParca?.kapak else null
     val akisTonu = akisTon(akisKapakUrl)
     val hedefTon = if (akisKapakUrl != null) (akisTonu ?: kayitliTon ?: UstRenk)
-        else model.calan?.let { hamTon(it.albumId, it.id) } ?: kayitliTon ?: UstRenk
+        else model.calan?.let { hamTon(it.albumId, it.id) } ?: UstRenk
     val tonDurum = animateColorAsState(hedefTon, tween(700, easing = FastOutSlowInEasing), label = "ustRenk")
     val ustRenk by tonDurum
     val tonGetir: () -> Color = remember(tonDurum) { { tonDurum.value } }
@@ -1532,16 +1534,26 @@ fun MiniOynatici(
                 }
                 .border(1.5.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
                 .clickable(onClick = ac)
-                .padding(start = 8.dp, top = 5.dp, end = 10.dp, bottom = 5.dp),
+                .padding(start = 5.dp, top = 5.dp, end = 10.dp, bottom = 5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 Modifier
-                    .size(48.dp)
+                    .size(50.dp)
                     .onGloballyPositioned { kapakKonum(it.boundsInRoot()) }
-                    .graphicsLayer { alpha = kapakAlfa() }
+                    .graphicsLayer { alpha = kapakAlfa() },
+                contentAlignment = Alignment.Center
             ) {
-                CalanKapak(model, s, Modifier.fillMaxSize(), MINI_KOSE)
+                CalanKapak(model, s, Modifier.size(42.dp), 50.dp)
+                // Kendi katmanı: saniyede bir yenilenen halka tüm ekranı değil yalnızca kendini çizer
+                Canvas(Modifier.fillMaxSize().graphicsLayer()) {
+                    val oran = if (model.sure > 0) (model.konum.toFloat() / model.sure).coerceIn(0f, 1f) else 0f
+                    val kalin = 2.dp.toPx()
+                    val yer = androidx.compose.ui.geometry.Offset(kalin / 2f, kalin / 2f)
+                    val boy = androidx.compose.ui.geometry.Size(size.width - kalin, size.height - kalin)
+                    drawArc(Color.White.copy(alpha = 0.25f), -90f, 360f, false, yer, boy, style = Stroke(kalin))
+                    drawArc(Color.White, -90f, 360f * oran, false, yer, boy, style = Stroke(kalin, cap = StrokeCap.Round))
+                }
             }
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
@@ -1649,15 +1661,17 @@ private fun KapakGecisi(
     buyuk: androidx.compose.ui.geometry.Rect,
     g: () -> Float
 ) {
-    // Mini ve büyük kapak aynı yumuşak köşeli karedir; uçarken boy ve köşe yarıçapı birlikte değişir
+    // Mini kapak daire, büyük kapak yumuşak kare; uçarken boy ve köşe yarıçapı birlikte değişir
     val bw = buyuk.width
+    // Mini kapak halka içinde 42/50 boyunda DAİRE
+    val miniCap = mini.width * (42f / 50f)
     val dp = with(androidx.compose.ui.platform.LocalDensity.current) { bw.toDp() }
     Box(
         Modifier
             .size(dp)
             .graphicsLayer {
                 val t = g()
-                val cap = mini.width + (bw - mini.width) * t
+                val cap = miniCap + (bw - miniCap) * t
                 val cx = mini.center.x + (buyuk.center.x - mini.center.x) * t
                 val cy = mini.center.y + (buyuk.center.y - mini.center.y) * t
                 val olcek = cap / bw
@@ -1665,8 +1679,8 @@ private fun KapakGecisi(
                 scaleY = olcek
                 translationX = cx - bw / 2f
                 translationY = cy - bw / 2f
-                // Ekranda görünen köşe: mini 12dp -> büyük 28dp (ölçek kadar bölünür)
-                val kose = (MINI_KOSE.toPx() + (BUYUK_KOSE.toPx() - MINI_KOSE.toPx()) * t) / olcek
+                // Ekranda görünen köşe: mini daire (yarıçap = boyun yarısı) -> büyük 28dp (ölçek kadar bölünür)
+                val kose = (miniCap / 2f + (BUYUK_KOSE.toPx() - miniCap / 2f) * t) / olcek
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(
                     androidx.compose.foundation.shape.CornerSize(kose)
                 )
@@ -1677,7 +1691,6 @@ private fun KapakGecisi(
     }
 }
 
-private val MINI_KOSE = 12.dp
 private val BUYUK_KOSE = 28.dp
 
 @Composable
@@ -1785,11 +1798,11 @@ fun TamOynatici(
                         .onGloballyPositioned { kapakKonum(it.boundsInRoot()) }
                         .graphicsLayer { alpha = kapakAlfa() }
                 )
-                Row(
-                    Modifier.align(Alignment.BottomEnd).padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    KapakDugmesi(Ikon.ResimEkle) { kapakSec.launch("image/*") }
+                // Kapak değiştirme düğmesi kapağın İÇİNDE, sağ alt köşede durur
+                Box(Modifier.size(HALKA_BOYUT).align(Alignment.Center)) {
+                    Box(Modifier.align(Alignment.BottomEnd).padding(12.dp)) {
+                        KapakDugmesi(Ikon.ResimEkle) { kapakSec.launch("image/*") }
+                    }
                 }
             }
             Spacer(Modifier.height(32.dp))
