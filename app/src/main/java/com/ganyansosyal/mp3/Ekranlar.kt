@@ -1669,6 +1669,7 @@ private fun KapakGecisi(
     // Mini kapak halka içinde 42/50 boyunda DAİRE
     val miniCap = mini.width * (42f / 50f)
     val dp = with(androidx.compose.ui.platform.LocalDensity.current) { bw.toDp() }
+    // Dış kutu konum ve ölçeği taşır (kırpma yok); kapak içeride köşeden kırpılır, düğme kapağa yapışık uçar
     Box(
         Modifier
             .size(dp)
@@ -1682,15 +1683,29 @@ private fun KapakGecisi(
                 scaleY = olcek
                 translationX = cx - bw / 2f
                 translationY = cy - bw / 2f
-                // Ekranda görünen köşe: mini daire (yarıçap = boyun yarısı) -> büyük 28dp (ölçek kadar bölünür)
-                val kose = (miniCap / 2f + (BUYUK_KOSE.toPx() - miniCap / 2f) * t) / olcek
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(
-                    androidx.compose.foundation.shape.CornerSize(kose)
-                )
-                clip = true
             }
     ) {
-        CalanKapak(model, s, Modifier.fillMaxSize(), 0.dp, buyuk = true)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val t = g()
+                    val cap = miniCap + (bw - miniCap) * t
+                    val olcek = cap / bw
+                    // Ekranda görünen köşe: mini daire (yarıçap = boyun yarısı) -> büyük 28dp (ölçek kadar bölünür)
+                    val kose = (miniCap / 2f + (BUYUK_KOSE.toPx() - miniCap / 2f) * t) / olcek
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(
+                        androidx.compose.foundation.shape.CornerSize(kose)
+                    )
+                    clip = true
+                }
+        ) {
+            CalanKapak(model, s, Modifier.fillMaxSize(), 0.dp, buyuk = true)
+        }
+        // Kapak değiştirme düğmesi: kapakla birlikte büyür, yerinden oynamaz
+        Box(Modifier.align(Alignment.BottomEnd).padding(8.dp)) {
+            KapakDugmesi(Ikon.ResimEkle) { }
+        }
     }
 }
 
@@ -1802,7 +1817,8 @@ fun TamOynatici(
                         .graphicsLayer { alpha = kapakAlfa() }
                 )
                 // Kapak değiştirme düğmesi kapağın İÇİNDE, sağ alt köşede durur
-                Box(Modifier.size(HALKA_BOYUT).align(Alignment.Center)) {
+                // Kapak uçarken düğme gizli kalır; uçuş bitince kapakla aynı anda belirir
+                Box(Modifier.size(HALKA_BOYUT).align(Alignment.Center).graphicsLayer { alpha = kapakAlfa() }) {
                     Box(Modifier.align(Alignment.BottomEnd).padding(8.dp)) {
                         KapakDugmesi(Ikon.ResimEkle) { kapakSec.launch("image/*") }
                     }
