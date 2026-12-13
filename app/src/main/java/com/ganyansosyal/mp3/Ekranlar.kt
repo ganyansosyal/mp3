@@ -144,6 +144,16 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
         label = "kapakGecis"
     )
     val kapakUcuyor by remember { derivedStateOf { kapakGecis.value > 0f && kapakGecis.value < 1f } }
+    // Dönen plak ile uçan kapak AYNI açıyı kullanır: yerine inince sıçrama/titreme olmaz
+    val plakAci = remember { Animatable(0f) }
+    LaunchedEffect(model.caliyor) {
+        if (model.caliyor) {
+            while (true) {
+                plakAci.animateTo(plakAci.value + 360f, tween(30000, easing = LinearEasing))
+                plakAci.snapTo(plakAci.value % 360f)
+            }
+        }
+    }
     var oynatilanVideo by remember { mutableStateOf<Int?>(null) }
     var kirpilanVideo by remember { mutableStateOf<Video?>(null) }
     var kirpilanSarki by remember { mutableStateOf<Sarki?>(null) }
@@ -228,7 +238,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                     // Tam oynatıcı açılırken mini oynatıcı yumuşakça kaybolur, kapanırken geri gelir
                     val miniGorunur by animateFloatAsState(
                         if (tamEkran) 0f else 1f,
-                        tween(if (tamEkran) 320 else 480, easing = FastOutSlowInEasing),
+                        tween(if (tamEkran) 320 else 420, easing = FastOutSlowInEasing),
                         label = "miniGorunur"
                     )
                     Box(Modifier.graphicsLayer { alpha = miniGorunur }) {
@@ -278,14 +288,15 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
             visible = tamEkran,
             // Yalnızca kayma: tam ekran katmanda AnimatedVisibility'nin fadeIn'i her karede ara tampon
             // (offscreen) oluşturup takılma yapıyordu. Belirme aşağıda ucuz yolla yapılıyor.
-            enter = slideInVertically(tween(480, easing = FastOutSlowInEasing)) { ofsetPx },
-            exit = slideOutVertically(tween(450, easing = FastOutSlowInEasing)) { ofsetPx }
+            // Kayma yok: büyük kapağın konumu sabit kalır, uçan kapak sabit hedefe gider
+            enter = androidx.compose.animation.EnterTransition.None,
+            exit = androidx.compose.animation.ExitTransition.None
         ) {
             val belirme by transition.animateFloat(
                 transitionSpec = {
                     if (targetState == androidx.compose.animation.EnterExitState.Visible)
                         tween(340, delayMillis = 110, easing = FastOutSlowInEasing)
-                    else tween(260, easing = FastOutSlowInEasing)
+                    else tween(420, easing = FastOutSlowInEasing)
                 },
                 label = "oynaticiBelirme"
             ) { durum -> if (durum == androidx.compose.animation.EnterExitState.Visible) 1f else 0f }
@@ -299,11 +310,12 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                 TamOynatici(
                     model,
                     { ekoAcik = true },
+                    plakAci = plakAci,
                     kapakKonum = { buyukKapak = it },
-                    // Uçan kapak varış noktasına yaklaşınca gerçek kapak yumuşakça belirir
+                    // Uçuş bitince gerçek kapak anında yerini alır (yarı saydam geçiş yok)
                     kapakAlfa = {
                         if (miniKapak == null || buyukKapak == null) 1f
-                        else ((kapakGecis.value - 0.94f) / 0.06f).coerceIn(0f, 1f)
+                        else if (kapakGecis.value >= 1f) 1f else 0f
                     }
                 ) { tamEkran = false }
             }
@@ -313,7 +325,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
         val mk = miniKapak
         val bk = buyukKapak
         if (kapakUcuyor && ucanSarki != null && mk != null && bk != null) {
-            KapakGecisi(model, ucanSarki, mk, bk) { kapakGecis.value }
+            KapakGecisi(model, ucanSarki, mk, bk, plakAci) { kapakGecis.value }
         }
         oynatilanVideo?.let { i ->
             VideoOynatici(model.videolar, i, { s ->
@@ -1663,6 +1675,7 @@ private fun KapakGecisi(
     s: Sarki,
     mini: androidx.compose.ui.geometry.Rect,
     buyuk: androidx.compose.ui.geometry.Rect,
+    aci: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
     g: () -> Float
 ) {
     // Gerçek kapak daireleri: mini halka içinde 42/50, büyük halka içinde 0.88
@@ -1682,26 +1695,34 @@ private fun KapakGecisi(
                 scaleY = olcek
                 translationX = cx - buyukCap / 2f
                 translationY = cy - buyukCap / 2f
-                // Varışa yaklaşırken (açılış) ya da kalkarken (kapanış) gerçek kapakla çapraz geçiş
-                alpha = if (t > 0.94f) ((1f - t) / 0.06f).coerceIn(0f, 1f) else 1f
             }
             .clip(CircleShape)
     ) {
-        CalanKapak(model, s, Modifier.fillMaxSize(), 0.dp, buyuk = true)
+        // Gerçek plakla aynı açıda döner
+        Box(Modifier.fillMaxSize().graphicsLayer { rotationZ = aci.value }) {
+            CalanKapak(model, s, Modifier.fillMaxSize(), 0.dp, buyuk = true)
+        }
+        // Gerçek plaktaki halka ve orta delik, varışa doğru belirir
+        Box(
+            Modifier.fillMaxSize().graphicsLayer { alpha = g().coerceIn(0f, 1f) }
+                .border(4.dp, Color.White.copy(alpha = 0.10f), CircleShape)
+        )
+        Box(
+            Modifier.size(20.dp).align(Alignment.Center)
+                .graphicsLayer { alpha = g().coerceIn(0f, 1f) }
+                .clip(CircleShape).background(Color(0xFF0B1220))
+                .border(3.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+        )
     }
 }
 
 @Composable
-private fun DonenPlak(model: Mp3Model, s: Sarki, modifier: Modifier = Modifier) {
-    val aci = remember { Animatable(0f) }
-    LaunchedEffect(model.caliyor) {
-        if (model.caliyor) {
-            while (true) {
-                aci.animateTo(aci.value + 360f, tween(30000, easing = LinearEasing))
-                aci.snapTo(aci.value % 360f)
-            }
-        }
-    }
+private fun DonenPlak(
+    model: Mp3Model,
+    s: Sarki,
+    aci: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
+    modifier: Modifier = Modifier
+) {
     Box(modifier, contentAlignment = Alignment.Center) {
         // Kapağın renginde yumuşak parıltı
         Box(
@@ -1737,6 +1758,7 @@ private fun DonenPlak(model: Mp3Model, s: Sarki, modifier: Modifier = Modifier) 
 fun TamOynatici(
     model: Mp3Model,
     ekoAc: () -> Unit,
+    plakAci: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
     kapakKonum: (androidx.compose.ui.geometry.Rect) -> Unit = {},
     kapakAlfa: () -> Float = { 1f },
     kapat: () -> Unit
@@ -1827,7 +1849,7 @@ fun TamOynatici(
             }
             Box(Modifier.fillMaxWidth().height(HALKA_BOYUT)) {
                 DonenPlak(
-                    model, s,
+                    model, s, plakAci,
                     Modifier.size(HALKA_BOYUT).align(Alignment.Center)
                         .onGloballyPositioned { kapakKonum(it.boundsInRoot()) }
                         .graphicsLayer { alpha = kapakAlfa() }
