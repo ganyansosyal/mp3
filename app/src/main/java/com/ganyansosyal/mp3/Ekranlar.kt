@@ -459,10 +459,13 @@ private fun OzelKucuk(sarkiId: Long, modifier: Modifier, koseler: Dp) {
 @Composable
 private fun KapakDugmesi(simge: ImageVector, tikla: () -> Unit) {
     Box(
-        Modifier.size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).clickable(onClick = tikla),
+        Modifier.size(32.dp).clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.22f))
+            .border(0.5.dp, Color.White.copy(alpha = 0.5f), CircleShape)
+            .clickable(onClick = tikla),
         contentAlignment = Alignment.Center
     ) {
-        Icon(simge, null, tint = Color.White, modifier = Modifier.size(22.dp))
+        Icon(simge, null, tint = Color.White, modifier = Modifier.size(16.dp))
     }
 }
 
@@ -1800,7 +1803,7 @@ fun TamOynatici(
                 )
                 // Kapak değiştirme düğmesi kapağın İÇİNDE, sağ alt köşede durur
                 Box(Modifier.size(HALKA_BOYUT).align(Alignment.Center)) {
-                    Box(Modifier.align(Alignment.BottomEnd).padding(12.dp)) {
+                    Box(Modifier.align(Alignment.BottomEnd).padding(8.dp)) {
                         KapakDugmesi(Ikon.ResimEkle) { kapakSec.launch("image/*") }
                     }
                 }
