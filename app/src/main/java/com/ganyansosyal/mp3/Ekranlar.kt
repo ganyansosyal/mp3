@@ -9,18 +9,14 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -100,8 +96,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.SolidColor
@@ -144,16 +138,6 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
         label = "kapakGecis"
     )
     val kapakUcuyor by remember { derivedStateOf { kapakGecis.value > 0f && kapakGecis.value < 1f } }
-    // Dönen plak ile uçan kapak AYNI açıyı kullanır: yerine inince sıçrama/titreme olmaz
-    val plakAci = remember { Animatable(0f) }
-    LaunchedEffect(model.caliyor) {
-        if (model.caliyor) {
-            while (true) {
-                plakAci.animateTo(plakAci.value + 360f, tween(30000, easing = LinearEasing))
-                plakAci.snapTo(plakAci.value % 360f)
-            }
-        }
-    }
     var oynatilanVideo by remember { mutableStateOf<Int?>(null) }
     var kirpilanVideo by remember { mutableStateOf<Video?>(null) }
     var kirpilanSarki by remember { mutableStateOf<Sarki?>(null) }
@@ -283,7 +267,6 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
             val k = kapakGecis.value * 0.5f
             if (k > 0f) drawRect(Color.Black.copy(alpha = k))
         })
-        val ofsetPx = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.roundToPx() }
         AnimatedVisibility(
             visible = tamEkran,
             // Yalnızca kayma: tam ekran katmanda AnimatedVisibility'nin fadeIn'i her karede ara tampon
@@ -310,7 +293,6 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                 TamOynatici(
                     model,
                     { ekoAcik = true },
-                    plakAci = plakAci,
                     kapakKonum = { buyukKapak = it },
                     // Uçuş bitince gerçek kapak anında yerini alır (yarı saydam geçiş yok)
                     kapakAlfa = {
@@ -325,7 +307,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
         val mk = miniKapak
         val bk = buyukKapak
         if (kapakUcuyor && ucanSarki != null && mk != null && bk != null) {
-            KapakGecisi(model, ucanSarki, mk, bk, plakAci) { kapakGecis.value }
+            KapakGecisi(model, ucanSarki, mk, bk) { kapakGecis.value }
         }
         oynatilanVideo?.let { i ->
             VideoOynatici(model.videolar, i, { s ->
@@ -1550,26 +1532,16 @@ fun MiniOynatici(
                 }
                 .border(1.5.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
                 .clickable(onClick = ac)
-                .padding(start = 5.dp, top = 5.dp, end = 10.dp, bottom = 5.dp),
+                .padding(start = 8.dp, top = 5.dp, end = 10.dp, bottom = 5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 Modifier
-                    .size(50.dp)
+                    .size(48.dp)
                     .onGloballyPositioned { kapakKonum(it.boundsInRoot()) }
-                    .graphicsLayer { alpha = kapakAlfa() },
-                contentAlignment = Alignment.Center
+                    .graphicsLayer { alpha = kapakAlfa() }
             ) {
-                CalanKapak(model, s, Modifier.size(42.dp), 50.dp)
-                // Kendi katmanı: saniyede bir yenilenen halka tüm ekranı değil yalnızca kendini çizer
-                Canvas(Modifier.fillMaxSize().graphicsLayer()) {
-                    val oran = if (model.sure > 0) (model.konum.toFloat() / model.sure).coerceIn(0f, 1f) else 0f
-                    val kalin = 2.dp.toPx()
-                    val yer = androidx.compose.ui.geometry.Offset(kalin / 2f, kalin / 2f)
-                    val boy = androidx.compose.ui.geometry.Size(size.width - kalin, size.height - kalin)
-                    drawArc(Color.White.copy(alpha = 0.25f), -90f, 360f, false, yer, boy, style = Stroke(kalin))
-                    drawArc(Color.White, -90f, 360f * oran, false, yer, boy, style = Stroke(kalin, cap = StrokeCap.Round))
-                }
+                CalanKapak(model, s, Modifier.fillMaxSize(), MINI_KOSE)
             }
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
@@ -1675,90 +1647,49 @@ private fun KapakGecisi(
     s: Sarki,
     mini: androidx.compose.ui.geometry.Rect,
     buyuk: androidx.compose.ui.geometry.Rect,
-    aci: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
     g: () -> Float
 ) {
-    // Gerçek kapak daireleri: mini halka içinde 42/50, büyük halka içinde 0.88
-    val miniCap = mini.width * (42f / 50f)
-    val buyukCap = buyuk.width * 0.88f
-    val dp = with(androidx.compose.ui.platform.LocalDensity.current) { buyukCap.toDp() }
+    // Mini ve büyük kapak aynı yumuşak köşeli karedir; uçarken boy ve köşe yarıçapı birlikte değişir
+    val bw = buyuk.width
+    val dp = with(androidx.compose.ui.platform.LocalDensity.current) { bw.toDp() }
     Box(
         Modifier
             .size(dp)
             .graphicsLayer {
                 val t = g()
-                val cap = miniCap + (buyukCap - miniCap) * t
+                val cap = mini.width + (bw - mini.width) * t
                 val cx = mini.center.x + (buyuk.center.x - mini.center.x) * t
                 val cy = mini.center.y + (buyuk.center.y - mini.center.y) * t
-                val olcek = cap / buyukCap
+                val olcek = cap / bw
                 scaleX = olcek
                 scaleY = olcek
-                translationX = cx - buyukCap / 2f
-                translationY = cy - buyukCap / 2f
+                translationX = cx - bw / 2f
+                translationY = cy - bw / 2f
+                // Ekranda görünen köşe: mini 12dp -> büyük 28dp (ölçek kadar bölünür)
+                val kose = (MINI_KOSE.toPx() + (BUYUK_KOSE.toPx() - MINI_KOSE.toPx()) * t) / olcek
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(
+                    androidx.compose.foundation.shape.CornerSize(kose)
+                )
+                clip = true
             }
-            .clip(CircleShape)
     ) {
-        // Gerçek plakla aynı açıda döner
-        Box(Modifier.fillMaxSize().graphicsLayer { rotationZ = aci.value }) {
-            CalanKapak(model, s, Modifier.fillMaxSize(), 0.dp, buyuk = true)
-        }
-        // Gerçek plaktaki halka ve orta delik, varışa doğru belirir
-        Box(
-            Modifier.fillMaxSize().graphicsLayer { alpha = g().coerceIn(0f, 1f) }
-                .border(4.dp, Color.White.copy(alpha = 0.10f), CircleShape)
-        )
-        Box(
-            Modifier.size(20.dp).align(Alignment.Center)
-                .graphicsLayer { alpha = g().coerceIn(0f, 1f) }
-                .clip(CircleShape).background(Color(0xFF0B1220))
-                .border(3.dp, Color.White.copy(alpha = 0.35f), CircleShape)
-        )
+        CalanKapak(model, s, Modifier.fillMaxSize(), 0.dp, buyuk = true)
     }
 }
 
+private val MINI_KOSE = 12.dp
+private val BUYUK_KOSE = 28.dp
+
 @Composable
-private fun DonenPlak(
-    model: Mp3Model,
-    s: Sarki,
-    aci: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
-    modifier: Modifier = Modifier
-) {
-    Box(modifier, contentAlignment = Alignment.Center) {
-        // Kapağın renginde yumuşak parıltı
-        Box(
-            Modifier.fillMaxSize(0.86f).clip(CircleShape)
-                .drawBehind { drawCircle(Color.White.copy(alpha = 0.08f), size.minDimension / 2f * 1.08f) }
-        )
-        // Dönen büyük yuvarlak kapak
-        Box(
-            Modifier.fillMaxSize(0.88f).graphicsLayer { rotationZ = aci.value }
-                .clip(CircleShape).border(4.dp, Color.White.copy(alpha = 0.10f), CircleShape)
-        ) {
-            CalanKapak(model, s, Modifier.fillMaxSize(), 0.dp, buyuk = true)
-        }
-        // Orta iğne deliği
-        Box(
-            Modifier.size(20.dp).clip(CircleShape).background(Color(0xFF0B1220))
-                .border(3.dp, Color.White.copy(alpha = 0.35f), CircleShape)
-        )
-        // İlerleme halkası (sabit; konum yalnızca çizimde okunur)
-        Canvas(Modifier.fillMaxSize()) {
-            val kalin = 4.dp.toPx()
-            val yar = size.minDimension / 2f - kalin / 2f
-            val tl = Offset(center.x - yar, center.y - yar)
-            val bt = Size(yar * 2f, yar * 2f)
-            drawArc(Color.White.copy(alpha = 0.16f), 0f, 360f, false, tl, bt, style = Stroke(kalin))
-            val oran = if (model.sure > 0) (model.konum.toFloat() / model.sure).coerceIn(0f, 1f) else 0f
-            drawArc(Vurgu, -90f, 360f * oran, false, tl, bt, style = Stroke(kalin, cap = StrokeCap.Round))
-        }
-    }
+private fun BuyukKapak(model: Mp3Model, s: Sarki, modifier: Modifier = Modifier) {
+    // Sabit, yumuşak köşeli kare kapak (dönmez)
+    CalanKapak(model, s, modifier, BUYUK_KOSE, buyuk = true)
 }
 
 @Composable
 fun TamOynatici(
     model: Mp3Model,
     ekoAc: () -> Unit,
-    plakAci: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
     kapakKonum: (androidx.compose.ui.geometry.Rect) -> Unit = {},
     kapakAlfa: () -> Float = { 1f },
     kapat: () -> Unit
@@ -1848,8 +1779,8 @@ fun TamOynatici(
                 )
             }
             Box(Modifier.fillMaxWidth().height(HALKA_BOYUT)) {
-                DonenPlak(
-                    model, s, plakAci,
+                BuyukKapak(
+                    model, s,
                     Modifier.size(HALKA_BOYUT).align(Alignment.Center)
                         .onGloballyPositioned { kapakKonum(it.boundsInRoot()) }
                         .graphicsLayer { alpha = kapakAlfa() }
