@@ -53,6 +53,7 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
         private set
 
     var favoriler by mutableStateOf<Set<Long>>(emptySet())
+        private set
 
     // Kullanıcının sürükleyerek verdiği şarkı sırası (şarkı kimlikleri); boşsa varsayılan sıra
     private var ozelSira: List<Long> = emptyList()
@@ -79,7 +80,6 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
             onbellegeYaz(sonuc)
         }
     }
-        private set
 
     var aramaAcik by mutableStateOf(false)
         private set
