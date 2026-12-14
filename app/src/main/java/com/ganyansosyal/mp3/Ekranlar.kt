@@ -109,6 +109,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -1052,6 +1054,7 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                 val listeYGuncel = androidx.compose.runtime.rememberUpdatedState(listeY)
                 val surukleKapsam = rememberCoroutineScope()
                 val surukleIsi = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+                val surukleSayac = remember { intArrayOf(0) }
                 // Sürükleme satırda değil listenin kendisinde izlenir: satır kaydırmayla ekran dışına çıksa da jest kopmaz
                 val surukleTutus = Modifier.pointerInput(suruklenebilir) {
                     if (!suruklenebilir) return@pointerInput
@@ -1062,6 +1065,8 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                             it.key is Long && uzun.position.y >= it.offset && uzun.position.y < it.offset + it.size
                         } ?: return@awaitEachGesture
                         val id = bilgi.key as Long
+                        surukleIsi[0]?.cancel()
+                        val surum = ++surukleSayac[0]
                         surukleId = id
                         yerelSira = listeYGuncel.value
                         parmakY = uzun.position.y
@@ -1071,6 +1076,7 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                         // Her karede: konumu sınırla, sırayı güncelle, kenarda sürekli kaydır (parmak sabit kalsa da)
                         surukleIsi[0] = surukleKapsam.launch {
                             var bekle = 0
+                            var hiz = 0f
                             while (isActive) {
                                 withFrameNanos { }
                                 val l = yerelSira ?: break
@@ -1123,15 +1129,9 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                                     ustMesafe < bolge -> -((bolge - ustMesafe) / bolge).coerceIn(0f, 1f) * 26f
                                     else -> 0f
                                 }
-                                // Satırın yeri ekranın dışına taşıyorsa liste onu görünür tutacak kadar kayar
-                                val altSinir = (vp.viewportEndOffset - vp.afterContentPadding).toFloat()
-                                val goster = when {
-                                    b.offset < vp.viewportStartOffset -> (b.offset - vp.viewportStartOffset).toFloat()
-                                    b.offset + b.size > altSinir -> b.offset + b.size - altSinir
-                                    else -> 0f
-                                }
-                                val toplamKayma = if (goster != 0f) goster else d
-                                if (toplamKayma != 0f) listeDurumu.dispatchRawDelta(toplamKayma)
+                                // Kayma hızı yumuşakça artar/azalır (ani sıçrama olmasın)
+                                hiz += (d - hiz) * 0.2f
+                                if (kotlin.math.abs(hiz) > 0.5f) listeDurumu.dispatchRawDelta(hiz)
                             }
                         }
                         try {
@@ -1145,11 +1145,36 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                             }
                         } finally {
                             surukleIsi[0]?.cancel()
-                            surukleIsi[0] = null
                             val son = yerelSira
-                            surukleId = null
-                            yerelSira = null
                             if (son != null) model.siraKaydet(son.map { it.id })
+                            // Bırakınca satır yumuşakça yerine oturur; yarı görünüyorsa liste onu tam gösterir
+                            surukleIsi[0] = surukleKapsam.launch {
+                                try {
+                                    val vp = listeDurumu.layoutInfo
+                                    val b = vp.visibleItemsInfo.firstOrNull { it.key == id }
+                                    if (b != null) {
+                                        val altSinir = vp.viewportEndOffset - vp.afterContentPadding
+                                        val delta = when {
+                                            b.offset < vp.viewportStartOffset -> (b.offset - vp.viewportStartOffset).toFloat()
+                                            b.offset + b.size > altSinir -> (b.offset + b.size - altSinir).toFloat()
+                                            else -> 0f
+                                        }
+                                        val bas = istenenTop
+                                        launch {
+                                            if (delta != 0f) listeDurumu.animateScrollBy(delta, androidx.compose.animation.core.tween(220))
+                                        }
+                                        animate(0f, 1f, animationSpec = androidx.compose.animation.core.tween(180)) { pr, _ ->
+                                            val o = listeDurumu.layoutInfo.visibleItemsInfo.firstOrNull { it.key == id }?.offset
+                                            if (o != null) istenenTop = bas + (o - bas) * pr
+                                        }
+                                    }
+                                } finally {
+                                    if (surukleSayac[0] == surum) {
+                                        surukleId = null
+                                        yerelSira = null
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1273,6 +1298,16 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                             label = "surukleOlcek"
                         )
                         val surukleDuzen = Modifier
+                            .then(
+                                if (!suruklenen) Modifier.animateItem(
+                                    fadeInSpec = null,
+                                    fadeOutSpec = null,
+                                    placementSpec = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(
+                                        stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
+                                        visibilityThreshold = androidx.compose.ui.unit.IntOffset.VisibilityThreshold
+                                    )
+                                ) else Modifier
+                            )
                             .zIndex(if (suruklenen) 1f else 0f)
                             .graphicsLayer {
                                 scaleX = olcek
