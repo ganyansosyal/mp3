@@ -1076,7 +1076,17 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                                 val l = yerelSira ?: break
                                 val vp = listeDurumu.layoutInfo
                                 val gor = vp.visibleItemsInfo
-                                val b = gor.firstOrNull { it.key == id } ?: continue
+                                val b = gor.firstOrNull { it.key == id }
+                                if (b == null) {
+                                    // Satır ekran dışına düştüyse (silindiyse) olduğu yere geri getir
+                                    val k = gor.firstOrNull { it.key is Long }
+                                    if (k != null) {
+                                        val pk = l.indexOfFirst { it.id == k.key }
+                                        val pi = l.indexOfFirst { it.id == id }
+                                        if (pk >= 0 && pi >= 0) listeDurumu.scrollToItem((k.index + (pi - pk)).coerceAtLeast(0))
+                                    }
+                                    continue
+                                }
                                 val ilk = gor.firstOrNull { it.key is Long }
                                 val son0 = gor.lastOrNull { it.key is Long }
                                 var enUst = vp.viewportStartOffset.toFloat()
@@ -1113,7 +1123,15 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                                     ustMesafe < bolge -> -((bolge - ustMesafe) / bolge).coerceIn(0f, 1f) * 26f
                                     else -> 0f
                                 }
-                                if (d != 0f) listeDurumu.dispatchRawDelta(d)
+                                // Satırın yeri ekranın dışına taşıyorsa liste onu görünür tutacak kadar kayar
+                                val altSinir = (vp.viewportEndOffset - vp.afterContentPadding).toFloat()
+                                val goster = when {
+                                    b.offset < vp.viewportStartOffset -> (b.offset - vp.viewportStartOffset).toFloat()
+                                    b.offset + b.size > altSinir -> b.offset + b.size - altSinir
+                                    else -> 0f
+                                }
+                                val toplamKayma = if (goster != 0f) goster else d
+                                if (toplamKayma != 0f) listeDurumu.dispatchRawDelta(toplamKayma)
                             }
                         }
                         try {
