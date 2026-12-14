@@ -1181,6 +1181,22 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                                     val l = yerelSira ?: return@detectDragGesturesAfterLongPress
                                     val bilgi = listeDurumu.layoutInfo.visibleItemsInfo.firstOrNull { it.key == s.id }
                                         ?: return@detectDragGesturesAfterLongPress
+                                    // Satır ilk şarkının üstüne (arama satırı/başlık) ya da son şarkının altına/ekran dışına çıkamaz
+                                    val sinirla = {
+                                        val vp0 = listeDurumu.layoutInfo
+                                        val gor = vp0.visibleItemsInfo
+                                        val ilk = gor.firstOrNull { it.key is Long }
+                                        val son0 = gor.lastOrNull { it.key is Long }
+                                        var enUst = vp0.viewportStartOffset.toFloat()
+                                        // Önündeki öğe şarkı değilse (arama satırı vb.) ilk şarkı budur: üstüne çıkılamaz
+                                        val ilkOnce = if (ilk != null) gor.firstOrNull { it.index == ilk.index - 1 } else null
+                                        if (ilk != null && ilkOnce != null && ilkOnce.key !is Long) enUst = maxOf(enUst, ilk.offset.toFloat())
+                                        var enAlt = (vp0.viewportEndOffset - vp0.afterContentPadding - bilgi.size).toFloat()
+                                        if (son0 != null && son0.index == vp0.totalItemsCount - 1) enAlt = minOf(enAlt, (son0.offset + son0.size - bilgi.size).toFloat())
+                                        val simdiki = listeDurumu.layoutInfo.visibleItemsInfo.firstOrNull { it.key == s.id }?.offset ?: bilgi.offset
+                                        surukleKayma = surukleKayma.coerceIn(enUst - simdiki, maxOf(enUst, enAlt) - simdiki)
+                                    }
+                                    sinirla()
                                     val merkez = (bilgi.offset + bilgi.size / 2f + surukleKayma).toInt()
                                     val hedef = listeDurumu.layoutInfo.visibleItemsInfo.firstOrNull {
                                         it.key is Long && it.key != s.id && merkez >= it.offset && merkez < it.offset + it.size
@@ -1208,6 +1224,7 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                                     if (d != 0f) {
                                         listeDurumu.dispatchRawDelta(d)
                                         surukleKayma += d
+                                        sinirla()
                                     }
                                 },
                                 onDragEnd = {
