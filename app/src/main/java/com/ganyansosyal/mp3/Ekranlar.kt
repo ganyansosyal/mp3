@@ -1303,8 +1303,7 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                                     fadeInSpec = null,
                                     fadeOutSpec = null,
                                     placementSpec = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(
-                                        stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
-                                        visibilityThreshold = androidx.compose.ui.unit.IntOffset.VisibilityThreshold
+                                        stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
                                     )
                                 ) else Modifier
                             )
