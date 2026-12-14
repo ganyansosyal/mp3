@@ -53,6 +53,32 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
         private set
 
     var favoriler by mutableStateOf<Set<Long>>(emptySet())
+
+    // Kullanıcının sürükleyerek verdiği şarkı sırası (şarkı kimlikleri); boşsa varsayılan sıra
+    private var ozelSira: List<Long> = emptyList()
+
+    /** Kayıtlı sıraya göre dizer; sırada olmayan yeni şarkılar en üstte, kendi sırasıyla kalır. */
+    private fun siraUygula(liste: List<Sarki>): List<Sarki> {
+        if (ozelSira.isEmpty()) return liste
+        val yer = HashMap<Long, Int>(ozelSira.size * 2)
+        ozelSira.forEachIndexed { i, id -> yer[id] = i }
+        val (bilinen, yeni) = liste.partition { it.id in yer }
+        return yeni + bilinen.sortedBy { yer[it.id] ?: Int.MAX_VALUE }
+    }
+
+    /** Sürükleme bitince çağrılır: verilen şarkılar listedeki kendi yerlerine yeni sırayla yerleşir. */
+    fun siraKaydet(yeniSira: List<Long>) {
+        val kume = yeniSira.toSet()
+        val it2 = yeniSira.iterator()
+        val tam = sarkilar.map { if (it.id in kume && it2.hasNext()) it2.next() else it.id }
+        ozelSira = tam
+        prefs.edit().putString("sira", tam.joinToString(",")).apply()
+        val sonuc = tam.mapNotNull { harita[it] }
+        if (sonuc.size == sarkilar.size) {
+            sarkilar = sonuc
+            onbellegeYaz(sonuc)
+        }
+    }
         private set
 
     var aramaAcik by mutableStateOf(false)
@@ -115,6 +141,7 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
         )
         guclendirme = prefs.getInt("guc", 0)
         favoriler = prefs.getString("fav", "")?.split(",")?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet()
+        ozelSira = prefs.getString("sira", "")?.split(",")?.mapNotNull { it.toLongOrNull() } ?: emptyList()
         SesGuclendirici.ayarla(guclendirme)
         Ekolayzer.yukle(app)
         onbellekten()
@@ -177,7 +204,7 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
 
     fun tara() {
         viewModelScope.launch {
-            val sonuc = withContext(Dispatchers.IO) { sarkilariTara(getApplication()) }
+            val sonuc = withContext(Dispatchers.IO) { siraUygula(sarkilariTara(getApplication())) }
             // Liste önbellektekiyle aynıysa dokunma: ekran yeniden çizilmez, kapaklar yeniden yüklenmez
             if (sonuc != sarkilar) {
                 sarkilar = sonuc
@@ -224,8 +251,9 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
                 Sarki(o.getLong("i"), o.getString("b"), o.getString("s"), o.getLong("d"), o.getLong("a"), o.optString("f", "").ifBlank { null }, o.optString("k", ""))
             }
             if (liste.isNotEmpty()) {
-                sarkilar = liste
-                harita = liste.associateBy { it.id }
+                val dizili = siraUygula(liste)
+                sarkilar = dizili
+                harita = dizili.associateBy { it.id }
                 yukleniyor = false
                 kapaklariIsit(liste)
             }

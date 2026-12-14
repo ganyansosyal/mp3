@@ -75,6 +75,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.zIndex
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -696,12 +699,13 @@ fun SarkiSatiri(
     tikla: () -> Unit,
     // -1: seçim modu kapalı, 0: modda ama seçili değil, 1..: seçili (birleştirme sırası)
     secimSirasi: Int = -1,
+    modifier: Modifier = Modifier,
     ek: @Composable () -> Unit
 ) {
     // Kalın kart: dolu yuvarlak zemin + altında koyu kalınlık şeridi (gerçek gölge yok, yük yok).
     // Zemin kapak tonuna boyalı; şarkı değişince tüm kartlar birlikte yumuşakça renk değiştirir.
     // Kapak kartın içinde, kenarlardan boşluklu yuvarlak kutuda; çalan şarkıda kartın solunda yeşil şerit.
-    KalinKart(secili = calan || secimSirasi > 0, koseler = 16.dp, cerceve = calan, tikla = tikla) {
+    KalinKart(modifier = modifier, secili = calan || secimSirasi > 0, koseler = 16.dp, cerceve = calan, tikla = tikla) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -1030,6 +1034,12 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                 LaunchedEffect(listeDurumu.isScrollInProgress) {
                     if (listeDurumu.isScrollInProgress) odakYonet.clearFocus()
                 }
+                // Sürükleyerek sıralama: arama/birleştirme/internet sonuçlarında kapalı
+                val suruklenebilir = q.isEmpty() && yq.isEmpty() && !internetAra && !birlestirme.aktif
+                var yerelSira by remember { mutableStateOf<List<Sarki>?>(null) }
+                var surukleId by remember { mutableStateOf<Long?>(null) }
+                var surukleKayma by remember { mutableFloatStateOf(0f) }
+                val titresim = androidx.compose.ui.platform.LocalHapticFeedback.current
                 LazyColumn(Modifier.weight(1f), state = listeDurumu, contentPadding = PaddingValues(bottom = 8.dp)) {
                     // Arama önerileri: dokununca o öneriyle internet araması başlar
                     items(oneriler.size, key = { "oneri_" + oneriler[it] }) { i ->
@@ -1126,7 +1136,7 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                         }
                     }
                     // İnternet sonuçlarında indirilenler zaten işaretli; altta ayrıca telefon listesi gösterme
-                    val altListe = if (internetAra) emptyList() else listeY
+                    val altListe = yerelSira ?: (if (internetAra) emptyList() else listeY)
                     if (!internetAra && liste.isNotEmpty()) item(key = "oynat_satiri") {
                         OynatSatiri(
                             model, listeY,
@@ -1142,6 +1152,80 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                         )
                     }
                     itemsIndexed(altListe, key = { _, s -> s.id }, contentType = { _, _ -> "sarki" }) { i, s ->
+                        val guncelListe = androidx.compose.runtime.rememberUpdatedState(altListe)
+                        val suruklenen = surukleId == s.id
+                        // Tutulan satır hafifçe (%3) büyür; sadece çizim katmanında, yeniden düzen/hesap yok
+                        val olcek by androidx.compose.animation.core.animateFloatAsState(
+                            if (suruklenen) 1.03f else 1f,
+                            androidx.compose.animation.core.tween(120),
+                            label = "surukleOlcek"
+                        )
+                        val surukleDuzen = Modifier
+                            .zIndex(if (suruklenen) 1f else 0f)
+                            .graphicsLayer {
+                                scaleX = olcek
+                                scaleY = olcek
+                                translationY = if (suruklenen) surukleKayma else 0f
+                            }
+                        val surukleTutus = if (suruklenebilir) Modifier.pointerInput(s.id) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
+                                    surukleId = s.id
+                                    surukleKayma = 0f
+                                    yerelSira = guncelListe.value
+                                    titresim.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                },
+                                onDrag = { degisim, kayma ->
+                                    degisim.consume()
+                                    surukleKayma += kayma.y
+                                    val l = yerelSira ?: return@detectDragGesturesAfterLongPress
+                                    val bilgi = listeDurumu.layoutInfo.visibleItemsInfo.firstOrNull { it.key == s.id }
+                                        ?: return@detectDragGesturesAfterLongPress
+                                    val merkez = (bilgi.offset + bilgi.size / 2f + surukleKayma).toInt()
+                                    val hedef = listeDurumu.layoutInfo.visibleItemsInfo.firstOrNull {
+                                        it.key is Long && it.key != s.id && merkez >= it.offset && merkez < it.offset + it.size
+                                    }
+                                    if (hedef != null) {
+                                        val a = l.indexOfFirst { it.id == s.id }
+                                        val b = l.indexOfFirst { it.id == hedef.key }
+                                        if (a >= 0 && b >= 0 && a != b) {
+                                            val m = l.toMutableList()
+                                            m.add(b, m.removeAt(a))
+                                            yerelSira = m
+                                            // Yeni yerleşimde parmakla aynı hizada kalsın
+                                            surukleKayma += (bilgi.offset - hedef.offset).toFloat()
+                                        }
+                                    }
+                                    // Kenara yaklaşınca liste kendiliğinden kayar
+                                    val ust = bilgi.offset + surukleKayma
+                                    val alt = ust + bilgi.size
+                                    val vp = listeDurumu.layoutInfo
+                                    val d = when {
+                                        alt > vp.viewportEndOffset - 40f -> 22f
+                                        ust < vp.viewportStartOffset + 40f -> -22f
+                                        else -> 0f
+                                    }
+                                    if (d != 0f) {
+                                        listeDurumu.dispatchRawDelta(d)
+                                        surukleKayma += d
+                                    }
+                                },
+                                onDragEnd = {
+                                    val son = yerelSira
+                                    surukleId = null
+                                    surukleKayma = 0f
+                                    if (son != null) model.siraKaydet(son.map { it.id })
+                                    yerelSira = null
+                                },
+                                onDragCancel = {
+                                    val son = yerelSira
+                                    surukleId = null
+                                    surukleKayma = 0f
+                                    if (son != null) model.siraKaydet(son.map { it.id })
+                                    yerelSira = null
+                                }
+                            )
+                        } else Modifier
                         SarkiSatiri(s, s.id == model.calanId, s.id == model.calanId && model.caliyor, i > 0, {
                             if (birlestirme.aktif) {
                                 // Birleştirme seçim modu: dokunmak şarkıyı seçer/bırakır, çalmaz
@@ -1152,7 +1236,7 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                                 // Arama açık kalsın; sadece klavye kapanır
                                 odakYonet.clearFocus()
                             }
-                        }, if (birlestirme.aktif) birlestirme.sira(s.id) else -1) {
+                        }, if (birlestirme.aktif) birlestirme.sira(s.id) else -1, surukleDuzen.then(surukleTutus)) {
                             // Seçim modunda yanlışlıkla favori/menü açılmasın
                             if (!birlestirme.aktif) {
                                 val fav = s.id in model.favoriler
