@@ -108,6 +108,12 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.isActive
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -1038,9 +1044,98 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                 val suruklenebilir = q.isEmpty() && yq.isEmpty() && !internetAra && !birlestirme.aktif
                 var yerelSira by remember { mutableStateOf<List<Sarki>?>(null) }
                 var surukleId by remember { mutableStateOf<Long?>(null) }
-                var surukleKayma by remember { mutableFloatStateOf(0f) }
+                // Sürüklenen satırın liste içindeki hedef üst konumu (parmağa göre); satır ekrandan çıkmaz
+                var istenenTop by remember { mutableFloatStateOf(0f) }
+                var parmakY by remember { mutableFloatStateOf(0f) }
+                var tutmaOfset by remember { mutableFloatStateOf(0f) }
                 val titresim = androidx.compose.ui.platform.LocalHapticFeedback.current
-                LazyColumn(Modifier.weight(1f), state = listeDurumu, contentPadding = PaddingValues(bottom = 8.dp)) {
+                val listeYGuncel = androidx.compose.runtime.rememberUpdatedState(listeY)
+                val surukleKapsam = rememberCoroutineScope()
+                val surukleIsi = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+                // Sürükleme satırda değil listenin kendisinde izlenir: satır kaydırmayla ekran dışına çıksa da jest kopmaz
+                val surukleTutus = Modifier.pointerInput(suruklenebilir) {
+                    if (!suruklenebilir) return@pointerInput
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val uzun = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+                        val bilgi = listeDurumu.layoutInfo.visibleItemsInfo.firstOrNull {
+                            it.key is Long && uzun.position.y >= it.offset && uzun.position.y < it.offset + it.size
+                        } ?: return@awaitEachGesture
+                        val id = bilgi.key as Long
+                        surukleId = id
+                        yerelSira = listeYGuncel.value
+                        parmakY = uzun.position.y
+                        tutmaOfset = uzun.position.y - bilgi.offset
+                        istenenTop = bilgi.offset.toFloat()
+                        titresim.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                        // Her karede: konumu sınırla, sırayı güncelle, kenarda sürekli kaydır (parmak sabit kalsa da)
+                        surukleIsi[0] = surukleKapsam.launch {
+                            var bekle = 0
+                            while (isActive) {
+                                withFrameNanos { }
+                                val l = yerelSira ?: break
+                                val vp = listeDurumu.layoutInfo
+                                val gor = vp.visibleItemsInfo
+                                val b = gor.firstOrNull { it.key == id } ?: continue
+                                val ilk = gor.firstOrNull { it.key is Long }
+                                val son0 = gor.lastOrNull { it.key is Long }
+                                var enUst = vp.viewportStartOffset.toFloat()
+                                val ilkOnce = if (ilk != null) gor.firstOrNull { it.index == ilk.index - 1 } else null
+                                if (ilk != null && ilkOnce != null && ilkOnce.key !is Long) enUst = maxOf(enUst, ilk.offset.toFloat())
+                                var enAlt = (vp.viewportEndOffset - vp.afterContentPadding - b.size).toFloat()
+                                if (son0 != null && son0.index == vp.totalItemsCount - 1) enAlt = minOf(enAlt, (son0.offset + son0.size - b.size).toFloat())
+                                val ust = (parmakY - tutmaOfset).coerceIn(enUst, maxOf(enUst, enAlt))
+                                istenenTop = ust
+                                if (bekle > 0) {
+                                    bekle--
+                                } else {
+                                    val merkez = ust + b.size / 2f
+                                    val hedef = gor.firstOrNull {
+                                        it.key is Long && it.key != id && merkez >= it.offset && merkez < it.offset + it.size
+                                    }
+                                    if (hedef != null) {
+                                        val a = l.indexOfFirst { it.id == id }
+                                        val c = l.indexOfFirst { it.id == hedef.key }
+                                        if (a >= 0 && c >= 0 && a != c) {
+                                            val m = l.toMutableList()
+                                            m.add(c, m.removeAt(a))
+                                            yerelSira = m
+                                            // Düzen yenilenene kadar tekrar yer değiştirme olmasın
+                                            bekle = 2
+                                        }
+                                    }
+                                }
+                                val bolge = 72f
+                                val ustMesafe = parmakY - vp.viewportStartOffset
+                                val altMesafe = vp.viewportEndOffset - parmakY
+                                val d = when {
+                                    altMesafe < bolge -> ((bolge - altMesafe) / bolge).coerceIn(0f, 1f) * 26f
+                                    ustMesafe < bolge -> -((bolge - ustMesafe) / bolge).coerceIn(0f, 1f) * 26f
+                                    else -> 0f
+                                }
+                                if (d != 0f) listeDurumu.dispatchRawDelta(d)
+                            }
+                        }
+                        try {
+                            while (true) {
+                                val olay = awaitPointerEvent(PointerEventPass.Initial)
+                                val dg = olay.changes.firstOrNull { it.id == down.id } ?: break
+                                parmakY = dg.position.y
+                                val bitti = !dg.pressed
+                                olay.changes.forEach { it.consume() }
+                                if (bitti) break
+                            }
+                        } finally {
+                            surukleIsi[0]?.cancel()
+                            surukleIsi[0] = null
+                            val son = yerelSira
+                            surukleId = null
+                            yerelSira = null
+                            if (son != null) model.siraKaydet(son.map { it.id })
+                        }
+                    }
+                }
+                LazyColumn(Modifier.weight(1f).then(surukleTutus), state = listeDurumu, contentPadding = PaddingValues(bottom = 8.dp)) {
                     // Arama önerileri: dokununca o öneriyle internet araması başlar
                     items(oneriler.size, key = { "oneri_" + oneriler[it] }) { i ->
                         val o = oneriler[i]
@@ -1152,7 +1247,6 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                         )
                     }
                     itemsIndexed(altListe, key = { _, s -> s.id }, contentType = { _, _ -> "sarki" }) { i, s ->
-                        val guncelListe = androidx.compose.runtime.rememberUpdatedState(altListe)
                         val suruklenen = surukleId == s.id
                         // Tutulan satır hafifçe (%3) büyür; sadece çizim katmanında, yeniden düzen/hesap yok
                         val olcek by androidx.compose.animation.core.animateFloatAsState(
@@ -1165,84 +1259,12 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                             .graphicsLayer {
                                 scaleX = olcek
                                 scaleY = olcek
-                                translationY = if (suruklenen) surukleKayma else 0f
+                                // Satırın güncel yerleşimine göre parmağa yapışık kalır (sıra değişse de zıplamaz)
+                                translationY = if (suruklenen) {
+                                    val o = listeDurumu.layoutInfo.visibleItemsInfo.firstOrNull { it.key == s.id }?.offset
+                                    if (o != null) istenenTop - o else 0f
+                                } else 0f
                             }
-                        val surukleTutus = if (suruklenebilir) Modifier.pointerInput(s.id) {
-                            detectDragGesturesAfterLongPress(
-                                onDragStart = {
-                                    surukleId = s.id
-                                    surukleKayma = 0f
-                                    yerelSira = guncelListe.value
-                                    titresim.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                                },
-                                onDrag = { degisim, kayma ->
-                                    degisim.consume()
-                                    surukleKayma += kayma.y
-                                    val l = yerelSira ?: return@detectDragGesturesAfterLongPress
-                                    val bilgi = listeDurumu.layoutInfo.visibleItemsInfo.firstOrNull { it.key == s.id }
-                                        ?: return@detectDragGesturesAfterLongPress
-                                    // Satır ilk şarkının üstüne (arama satırı/başlık) ya da son şarkının altına/ekran dışına çıkamaz
-                                    val sinirla = {
-                                        val vp0 = listeDurumu.layoutInfo
-                                        val gor = vp0.visibleItemsInfo
-                                        val ilk = gor.firstOrNull { it.key is Long }
-                                        val son0 = gor.lastOrNull { it.key is Long }
-                                        var enUst = vp0.viewportStartOffset.toFloat()
-                                        // Önündeki öğe şarkı değilse (arama satırı vb.) ilk şarkı budur: üstüne çıkılamaz
-                                        val ilkOnce = if (ilk != null) gor.firstOrNull { it.index == ilk.index - 1 } else null
-                                        if (ilk != null && ilkOnce != null && ilkOnce.key !is Long) enUst = maxOf(enUst, ilk.offset.toFloat())
-                                        var enAlt = (vp0.viewportEndOffset - vp0.afterContentPadding - bilgi.size).toFloat()
-                                        if (son0 != null && son0.index == vp0.totalItemsCount - 1) enAlt = minOf(enAlt, (son0.offset + son0.size - bilgi.size).toFloat())
-                                        val simdiki = listeDurumu.layoutInfo.visibleItemsInfo.firstOrNull { it.key == s.id }?.offset ?: bilgi.offset
-                                        surukleKayma = surukleKayma.coerceIn(enUst - simdiki, maxOf(enUst, enAlt) - simdiki)
-                                    }
-                                    sinirla()
-                                    val merkez = (bilgi.offset + bilgi.size / 2f + surukleKayma).toInt()
-                                    val hedef = listeDurumu.layoutInfo.visibleItemsInfo.firstOrNull {
-                                        it.key is Long && it.key != s.id && merkez >= it.offset && merkez < it.offset + it.size
-                                    }
-                                    if (hedef != null) {
-                                        val a = l.indexOfFirst { it.id == s.id }
-                                        val b = l.indexOfFirst { it.id == hedef.key }
-                                        if (a >= 0 && b >= 0 && a != b) {
-                                            val m = l.toMutableList()
-                                            m.add(b, m.removeAt(a))
-                                            yerelSira = m
-                                            // Yeni yerleşimde parmakla aynı hizada kalsın
-                                            surukleKayma += (bilgi.offset - hedef.offset).toFloat()
-                                        }
-                                    }
-                                    // Kenara yaklaşınca liste kendiliğinden kayar
-                                    val ust = bilgi.offset + surukleKayma
-                                    val alt = ust + bilgi.size
-                                    val vp = listeDurumu.layoutInfo
-                                    val d = when {
-                                        alt > vp.viewportEndOffset - 40f -> 22f
-                                        ust < vp.viewportStartOffset + 40f -> -22f
-                                        else -> 0f
-                                    }
-                                    if (d != 0f) {
-                                        listeDurumu.dispatchRawDelta(d)
-                                        surukleKayma += d
-                                        sinirla()
-                                    }
-                                },
-                                onDragEnd = {
-                                    val son = yerelSira
-                                    surukleId = null
-                                    surukleKayma = 0f
-                                    if (son != null) model.siraKaydet(son.map { it.id })
-                                    yerelSira = null
-                                },
-                                onDragCancel = {
-                                    val son = yerelSira
-                                    surukleId = null
-                                    surukleKayma = 0f
-                                    if (son != null) model.siraKaydet(son.map { it.id })
-                                    yerelSira = null
-                                }
-                            )
-                        } else Modifier
                         SarkiSatiri(s, s.id == model.calanId, s.id == model.calanId && model.caliyor, i > 0, {
                             if (birlestirme.aktif) {
                                 // Birleştirme seçim modu: dokunmak şarkıyı seçer/bırakır, çalmaz
@@ -1253,7 +1275,7 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                                 // Arama açık kalsın; sadece klavye kapanır
                                 odakYonet.clearFocus()
                             }
-                        }, if (birlestirme.aktif) birlestirme.sira(s.id) else -1, surukleDuzen.then(surukleTutus)) {
+                        }, if (birlestirme.aktif) birlestirme.sira(s.id) else -1, surukleDuzen) {
                             // Seçim modunda yanlışlıkla favori/menü açılmasın
                             if (!birlestirme.aktif) {
                                 val fav = s.id in model.favoriler
