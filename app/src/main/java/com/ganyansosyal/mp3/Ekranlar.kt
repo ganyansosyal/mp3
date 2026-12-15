@@ -159,8 +159,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     var menuWifi by remember { mutableStateOf(false) }
     var menuGuc by remember { mutableStateOf(false) }
     var ekoAcik by remember { mutableStateOf(false) }
-    // Müziklerim'deki kalp: açıkken sadece favoriler görünür
-    var sadeceFav by remember { mutableStateOf(false) }
+    val favSayi = remember(model.sarkilar, model.favoriler) { model.sarkilar.count { it.id in model.favoriler } }
     val cekmece = rememberDrawerState(DrawerValue.Closed)
     // Çalan şarkının kapak tonu; çalan yoksa eski mavi. Mini oynatıcıdaki aynı ton hesabı.
     val baglam = LocalContext.current
@@ -226,7 +225,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
-                UstBar(sekme, model.caliyor, { kapsam.launch { cekmece.open() } }, { sekme = 6 }) {
+                UstBar(sekme, favSayi, model.caliyor, { kapsam.launch { cekmece.open() } }, { sekme = 6 }) {
                     sekme = it
                     acikListe = null
                     acikKlasor = null
@@ -259,7 +258,8 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
             ) {
                 // Sekme değişimi animasyonsuz: anında geçer
                 when (sekme) {
-                    0 -> MuzikEkrani(model, sadeceFav, izinIste, { eklenecek = it }, { kirpilanSarki = it }, mixHazir = { sekme = 4 }, favDegis = { sadeceFav = !sadeceFav })
+                    0 -> MuzikEkrani(model, false, izinIste, { eklenecek = it }, { kirpilanSarki = it }, mixHazir = { sekme = 4 })
+                    1 -> MuzikEkrani(model, true, izinIste, { eklenecek = it }, { kirpilanSarki = it }, mixHazir = { sekme = 4 })
                     4 -> Column {
                         GeriBaslik(stringResource(R.string.sekme_mix)) { sekme = 2 }
                         Box(Modifier.weight(1f)) {
@@ -345,7 +345,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
 }
 
 @Composable
-fun UstBar(secili: Int, dans: Boolean, menuAc: () -> Unit, aramaAc: () -> Unit, sec: (Int) -> Unit) {
+fun UstBar(secili: Int, favSayi: Int, dans: Boolean, menuAc: () -> Unit, aramaAc: () -> Unit, sec: (Int) -> Unit) {
     val ton = LocalTon.current
     Column(Modifier.statusBarsPadding()) {
         Row(
@@ -374,8 +374,12 @@ fun UstBar(secili: Int, dans: Boolean, menuAc: () -> Unit, aramaAc: () -> Unit, 
             Modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Hap(stringResource(R.string.app_name), secili == 6) { sec(6) }
+            Hap(stringResource(R.string.sekme_kesfet), secili == 6) { sec(6) }
             Hap(stringResource(R.string.sekme_muzik), secili == 0) { sec(0) }
+            Hap(
+                stringResource(R.string.sekme_favori) + if (favSayi > 0) " $favSayi" else "",
+                secili == 1
+            ) { sec(1) }
             Hap(stringResource(R.string.sekme_liste), secili == 2 || secili == 4 || secili == 5) { sec(2) }
             Hap(stringResource(R.string.sekme_video), secili == 3) { sec(3) }
         }
@@ -764,10 +768,7 @@ fun OynatSatiri(
     // Verilirse "N şarkı" yerine telefondaki şarkılar içinde arama kutusu gösterilir
     yerelAra: String? = null,
     yerelDegis: ((String) -> Unit)? = null,
-    toplam: Int = liste.size,
-    favori: Boolean = false,
-    // Verilirse (Müziklerim) "sadece favoriler" kalbi gösterilir
-    favDegis: (() -> Unit)? = null
+    toplam: Int = liste.size
 ) {
     val buListedeCaliyor = liste.any { it.id == model.calanId }
     Row(
@@ -819,15 +820,6 @@ fun OynatSatiri(
             kutu = 40.dp,
             boyut = 22.dp
         )
-        if (favDegis != null) {
-            SimgeDugme(
-                if (favori) Ikon.KalpDolu else Ikon.Kalp,
-                favDegis,
-                if (favori) Vurgu else Soluk,
-                kutu = 40.dp,
-                boyut = 22.dp
-            )
-        }
         Spacer(Modifier.width(8.dp))
         Box(
             Modifier
@@ -928,7 +920,7 @@ internal fun MenuOgesi(simge: androidx.compose.ui.graphics.vector.ImageVector, y
 }
 
 @Composable
-fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (Sarki) -> Unit, kirp: (Sarki) -> Unit, mix: Boolean = false, mixHazir: () -> Unit = {}, favDegis: (() -> Unit)? = null) {
+fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (Sarki) -> Unit, kirp: (Sarki) -> Unit, mix: Boolean = false, mixHazir: () -> Unit = {}) {
     val odakYonet0 = LocalFocusManager.current
     val klavye = LocalSoftwareKeyboardController.current
     // Klavyeyi gerçekten kapatır (sadece odağı bırakmak bazı telefonlarda yetmiyor)
@@ -1001,11 +993,7 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
     } else if (model.sarkilar.isEmpty()) {
         if (!model.yukleniyor) Bos(stringResource(R.string.bos_muzik))
     } else if (favori && temel.isEmpty()) {
-        // Kalp düğmesi burada da dursun: filtre kapatılabilsin
-        Column(Modifier.fillMaxSize()) {
-            OynatSatiri(model, temel, favori = true, favDegis = favDegis)
-            Bos(stringResource(R.string.bos_favori))
-        }
+        Bos(stringResource(R.string.bos_favori))
     } else if (mix && temel.isEmpty()) {
         Bos(stringResource(R.string.bos_mix))
     } else {
@@ -1172,9 +1160,7 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                             model, listeY,
                             yerelAra = yerelAra,
                             yerelDegis = { v -> yerelAra = v },
-                            toplam = temel.size,
-                            favori = favori,
-                            favDegis = favDegis
+                            toplam = temel.size
                         )
                     }
                     if (listeY.isEmpty()) item(key = "yerel_bos") {
