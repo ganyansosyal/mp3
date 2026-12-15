@@ -1526,7 +1526,9 @@ fun ListeEkrani(model: Mp3Model, acik: String?, sekmeyeGit: (Int) -> Unit, ac: (
         }
     } else {
         val sarkilar = (model.listeler[acik] ?: emptyList()).mapNotNull { model.harita[it] }
-        LazyColumn(contentPadding = PaddingValues(bottom = 8.dp)) {
+        val listeDurumu = androidx.compose.foundation.lazy.rememberLazyListState()
+        val surukle = rememberSurukle(listeDurumu, sarkilar) { model.listeSirala(acik, it) }
+        LazyColumn(surukle.tutus, state = listeDurumu, contentPadding = PaddingValues(bottom = 8.dp)) {
             item {
                 Column {
                     SimgeDugme(Ikon.Geri, { ac(null) }, kutu = 48.dp)
@@ -1551,8 +1553,9 @@ fun ListeEkrani(model: Mp3Model, acik: String?, sekmeyeGit: (Int) -> Unit, ac: (
                 }
             } else {
                 item { OynatSatiri(model, sarkilar) }
-                itemsIndexed(sarkilar, key = { _, s -> s.id }, contentType = { _, _ -> "sarki" }) { i, s ->
-                    SarkiSatiri(s, s.id == model.calanId, s.id == model.calanId && model.caliyor, i > 0, { model.cal(sarkilar, i) }) {
+                itemsIndexed(surukle.gorunen, key = { _, s -> s.id }, contentType = { _, _ -> "sarki" }) { i, s ->
+                    val duzen = surukle.satir(this, s.id)
+                    SarkiSatiri(s, s.id == model.calanId, s.id == model.calanId && model.caliyor, i > 0, { model.cal(sarkilar, i) }, -1, duzen) {
                         SimgeDugme(Ikon.Kapat, { model.listedenCikar(acik, s.id) }, Soluk, boyut = 20.dp)
                     }
                 }
@@ -2260,7 +2263,9 @@ fun KlasorEkrani(model: Mp3Model, acik: String?, ac: (String?) -> Unit) {
         }
     } else {
         val sarkilar = klasorler.firstOrNull { it.first == acik }?.second.orEmpty()
-        LazyColumn(contentPadding = PaddingValues(bottom = 8.dp)) {
+        val listeDurumu = androidx.compose.foundation.lazy.rememberLazyListState()
+        val surukle = rememberSurukle(listeDurumu, sarkilar) { model.siraKaydet(it) }
+        LazyColumn(surukle.tutus, state = listeDurumu, contentPadding = PaddingValues(bottom = 8.dp)) {
             item {
                 Column {
                     SimgeDugme(Ikon.Geri, { ac(null) }, kutu = 48.dp)
@@ -2273,8 +2278,9 @@ fun KlasorEkrani(model: Mp3Model, acik: String?, ac: (String?) -> Unit) {
                 }
             }
             if (sarkilar.isNotEmpty()) item { OynatSatiri(model, sarkilar) }
-            itemsIndexed(sarkilar, key = { _, s -> s.id }, contentType = { _, _ -> "sarki" }) { i, s ->
-                SarkiSatiri(s, s.id == model.calanId, s.id == model.calanId && model.caliyor, i > 0, { model.cal(sarkilar, i) }) {
+            itemsIndexed(surukle.gorunen, key = { _, s -> s.id }, contentType = { _, _ -> "sarki" }) { i, s ->
+                    val duzen = surukle.satir(this, s.id)
+                SarkiSatiri(s, s.id == model.calanId, s.id == model.calanId && model.caliyor, i > 0, { model.cal(sarkilar, i) }, -1, duzen) {
                     val fav = s.id in model.favoriler
                     SimgeDugme(if (fav) Ikon.KalpDolu else Ikon.Kalp, { model.favoriDegistir(s.id) }, if (fav) Vurgu else Soluk, kutu = 40.dp, boyut = 22.dp)
                 }

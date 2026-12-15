@@ -438,6 +438,13 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
         listeleriKaydet()
     }
 
+    /** Özel listede sürükleyerek verilen yeni sıra; telefonda bulunamayan şarkılar listeden silinmez. */
+    fun listeSirala(ad: String, yeniSira: List<Long>) {
+        val mevcut = listeler[ad] ?: return
+        listeler = listeler + (ad to (yeniSira + (mevcut - yeniSira.toSet())))
+        listeleriKaydet()
+    }
+
     fun listedenCikar(ad: String, id: Long) {
         val mevcut = listeler[ad] ?: return
         listeler = listeler + (ad to (mevcut - id))
