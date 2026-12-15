@@ -19,6 +19,9 @@ import kotlinx.coroutines.launch
 class AkisAramaModel : ViewModel() {
     private val sorgu = MutableStateFlow("")
 
+    /** Mp3 sekmesinde en son aranan metin. */
+    var gonderilen by mutableStateOf("")
+
     var sonuclar by mutableStateOf<List<AkisParca>>(emptyList())
         private set
     var yukleniyor by mutableStateOf(false)

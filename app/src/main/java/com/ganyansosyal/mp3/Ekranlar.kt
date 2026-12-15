@@ -154,7 +154,6 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     var oynatilanVideo by remember { mutableStateOf<Int?>(null) }
     var kirpilanVideo by remember { mutableStateOf<Video?>(null) }
     var kirpilanSarki by remember { mutableStateOf<Sarki?>(null) }
-    val favSayi = remember(model.sarkilar, model.favoriler) { model.sarkilar.count { it.id in model.favoriler } }
     var eklenecek by remember { mutableStateOf<Sarki?>(null) }
     var menuUyku by remember { mutableStateOf(false) }
     var menuWifi by remember { mutableStateOf(false) }
@@ -184,8 +183,9 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     }
     BackHandler(enabled = tamEkran) { tamEkran = false }
     BackHandler(enabled = !tamEkran && cekmece.isOpen) { kapsam.launch { cekmece.close() } }
-    BackHandler(enabled = !tamEkran && (sekme <= 1 || sekme == 4) && model.aramaAcik) { model.aramaDegistir() }
+    BackHandler(enabled = !tamEkran && !ekoAcik && sekme == 6) { sekme = 0 }
     BackHandler(enabled = !tamEkran && sekme == 2 && acikListe != null) { acikListe = null }
+    BackHandler(enabled = !tamEkran && !ekoAcik && !cekmece.isOpen && (sekme == 1 || sekme == 4)) { sekme = 2 }
     BackHandler(enabled = !tamEkran && sekme == 5 && acikKlasor != null) { acikKlasor = null }
     BackHandler(enabled = ekoAcik) { ekoAcik = false }
 
@@ -223,8 +223,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
-                UstBar(sekme, favSayi, model.aramaAcik, model.caliyor, { kapsam.launch { cekmece.open() } }, { model.aramaDegistir() }) {
-                    if (model.aramaAcik) model.aramaDegistir()
+                UstBar(sekme, model.caliyor, { kapsam.launch { cekmece.open() } }, { sekme = 6 }) {
                     sekme = it
                     acikListe = null
                     acikKlasor = null
@@ -258,16 +257,19 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                 // Sekme değişimi animasyonsuz: anında geçer
                 when (sekme) {
                     0 -> MuzikEkrani(model, false, izinIste, { eklenecek = it }, { kirpilanSarki = it }, mixHazir = {
-                        if (model.aramaAcik) model.aramaDegistir()
                         sekme = 4
                     })
-                    1 -> MuzikEkrani(model, true, izinIste, { eklenecek = it }, { kirpilanSarki = it }, mixHazir = {
-                        if (model.aramaAcik) model.aramaDegistir()
-                        sekme = 4
-                    })
-                    4 -> MuzikEkrani(model, false, izinIste, { eklenecek = it }, { kirpilanSarki = it }, mix = true)
+                    1 -> Column {
+                        ListeBasligi(stringResource(R.string.sekme_favori)) { sekme = 2 }
+                        MuzikEkrani(model, true, izinIste, { eklenecek = it }, { kirpilanSarki = it }, mixHazir = { sekme = 4 })
+                    }
+                    4 -> Column {
+                        ListeBasligi(stringResource(R.string.sekme_mix)) { sekme = 2 }
+                        MuzikEkrani(model, false, izinIste, { eklenecek = it }, { kirpilanSarki = it }, mix = true)
+                    }
                     5 -> KlasorEkrani(model, acikKlasor) { acikKlasor = it }
-                    2 -> ListeEkrani(model, acikListe) { acikListe = it }
+                    2 -> ListeEkrani(model, acikListe, { sekme = it }) { acikListe = it }
+                    6 -> AramaSayfasi(model)
                     else -> VideoEkrani(model, izinIste, { i -> kirpilanVideo = model.videolar.getOrNull(i) }) { i ->
                         model.duraklat()
                         oynatilanVideo = i
@@ -341,7 +343,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
 }
 
 @Composable
-fun UstBar(secili: Int, favSayi: Int, aramaAcik: Boolean, dans: Boolean, menuAc: () -> Unit, aramaDegistir: () -> Unit, sec: (Int) -> Unit) {
+fun UstBar(secili: Int, dans: Boolean, menuAc: () -> Unit, aramaAc: () -> Unit, sec: (Int) -> Unit) {
     val ton = LocalTon.current
     Column(Modifier.statusBarsPadding()) {
         Row(
@@ -361,28 +363,18 @@ fun UstBar(secili: Int, favSayi: Int, aramaAcik: Boolean, dans: Boolean, menuAc:
             )
             if (secili <= 1 || secili == 4) {
                 Box(Modifier.size(36.dp).kalinYuzey({ yuzeyZemin(ton()) }, 18.dp, 3.dp)) {
-                    SimgeDugme(
-                        if (aramaAcik) Ikon.Kapat else Ikon.Ara,
-                        aramaDegistir,
-                        if (aramaAcik) Vurgu else Color.White,
-                        kutu = 36.dp,
-                        boyut = 20.dp
-                    )
+                    SimgeDugme(Ikon.Ara, aramaAc, Color.White, kutu = 36.dp, boyut = 20.dp)
                 }
             }
         }
         Row(
             Modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            Hap(stringResource(R.string.app_name), secili == 6) { sec(6) }
             Hap(stringResource(R.string.sekme_muzik), secili == 0) { sec(0) }
             Hap(stringResource(R.string.sekme_klasor), secili == 5) { sec(5) }
-            Hap(stringResource(R.string.sekme_mix), secili == 4) { sec(4) }
-            Hap(
-                stringResource(R.string.sekme_favori) + if (favSayi > 0) " $favSayi" else "",
-                secili == 1
-            ) { sec(1) }
-            Hap(stringResource(R.string.sekme_liste), secili == 2) { sec(2) }
+            Hap(stringResource(R.string.sekme_liste), secili == 2 || secili == 1 || secili == 4) { sec(2) }
             Hap(stringResource(R.string.sekme_video), secili == 3) { sec(3) }
         }
     }
@@ -395,7 +387,7 @@ fun Hap(yazi: String, secili: Boolean, tikla: () -> Unit) {
         Modifier
             .kalinYuzey({ if (secili) Vurgu else yuzeyZemin(ton()) }, 50.dp, 3.dp)
             .clickable(onClick = tikla)
-            .padding(horizontal = 14.dp, vertical = 5.dp)
+            .padding(horizontal = 10.dp, vertical = 5.dp)
     ) {
         Text(
             yazi,
@@ -992,50 +984,27 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                 colors = ButtonDefaults.buttonColors(containerColor = Vurgu, contentColor = Color.Black)
             ) { Text(stringResource(R.string.izin_ver), fontWeight = FontWeight.Bold) }
         }
-    } else if (model.sarkilar.isEmpty() && !(model.aramaAcik && !favori && !mix)) {
-        // Kütüphane boşken arama açıksa aşağıdaki listeye düşer: arama kutusu görünsün, internetten arama yapılabilsin
+    } else if (model.sarkilar.isEmpty()) {
         if (!model.yukleniyor) Bos(stringResource(R.string.bos_muzik))
     } else if (favori && temel.isEmpty()) {
         Bos(stringResource(R.string.bos_favori))
     } else if (mix && temel.isEmpty()) {
         Bos(stringResource(R.string.bos_mix))
     } else {
-        val q = duzle(model.ara.trim())
-        // Arama: yazmayı bırakınca (0,25 sn) ve ana iş parçacığı dışında süzülür; boş aramada anında tam liste
-        val aranan by produceState(temel, temel, q) {
-            if (q.isEmpty()) return@produceState
-            delay(250)
-            value = withContext(Dispatchers.Default) {
-                temel.filter { duzle(it.baslik).contains(q) || duzle(it.sanatci).contains(q) }
-            }
-        }
-        val liste = if (q.isEmpty()) temel else aranan
         // Müziklerim/Favoriler içinde arama (sadece telefondaki şarkılar); sekme değişince sıfırlanır
         var yerelAra by remember { mutableStateOf("") }
         val yq = duzle(yerelAra.trim())
-        val listeY = remember(liste, yq) {
-            if (yq.isEmpty()) liste else liste.filter { duzle(it.baslik).contains(yq) || duzle(it.sanatci).contains(yq) }
+        val listeY = remember(temel, yq) {
+            if (yq.isEmpty()) temel else temel.filter { duzle(it.baslik).contains(yq) || duzle(it.sanatci).contains(yq) }
         }
         val baglam = LocalContext.current
         LaunchedEffect(temel) {
             withContext(Dispatchers.IO) { temel.take(60).forEach { KapakOnbellek.al(baglam, it.albumId) } }
         }
-        // İnternet araması yalnızca klavyedeki ara tuşuna basınca başlar (her harfte istek gitmesin)
-        var gonderilen by remember { mutableStateOf("") }
-        LaunchedEffect(model.ara, model.aramaAcik) { if (!model.aramaAcik || model.ara.isBlank()) gonderilen = "" }
         Column(Modifier.fillMaxSize()) {
             if (birlestirme.aktif) BirlestirUstUyari({ birlestirme.kapat() })
-            if (model.aramaAcik) AramaKutusu(model.ara, { model.aramaYaz(it) }, { gonderilen = model.ara.trim() })
-            val akis: AkisAramaModel = androidx.lifecycle.viewmodel.compose.viewModel()
-            val akisKapsam = rememberCoroutineScope()
-            var akisSecilen by remember { mutableStateOf<String?>(null) }
-            val internetAra = !favori && !mix && model.aramaAcik && gonderilen.length >= 2 && !birlestirme.aktif
-            LaunchedEffect(gonderilen, internetAra) { akis.yaz(if (internetAra) gonderilen else "") }
-            val oneriAcik = !favori && !mix && model.aramaAcik && !birlestirme.aktif && model.ara.trim().length >= 2 && gonderilen != model.ara.trim()
-            LaunchedEffect(model.ara, oneriAcik) { akis.oneriYaz(if (oneriAcik) model.ara else "") }
-            val oneriler = if (oneriAcik) akis.oneriler else emptyList()
-            if (liste.isEmpty() && !internetAra && oneriler.isEmpty()) {
-                Box(Modifier.weight(1f)) { Bos(stringResource(if (q.isEmpty()) R.string.bos_muzik else R.string.sonuc_yok)) }
+            if (temel.isEmpty()) {
+                Box(Modifier.weight(1f)) { Bos(stringResource(R.string.bos_muzik)) }
             } else {
                 val listeDurumu = androidx.compose.foundation.lazy.rememberLazyListState()
                 // Sonuçlar kaydırılmaya başlanınca klavye kapansın
@@ -1043,7 +1012,7 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                     if (listeDurumu.isScrollInProgress) odakYonet.clearFocus()
                 }
                 // Sürükleyerek sıralama: arama/birleştirme/internet sonuçlarında kapalı
-                val suruklenebilir = q.isEmpty() && yq.isEmpty() && !internetAra && !birlestirme.aktif
+                val suruklenebilir = yq.isEmpty() && !birlestirme.aktif
                 var yerelSira by remember { mutableStateOf<List<Sarki>?>(null) }
                 var surukleId by remember { mutableStateOf<Long?>(null) }
                 // Sürüklenen satırın liste içindeki hedef üst konumu (parmağa göre); satır ekrandan çıkmaz
@@ -1179,111 +1148,16 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                     }
                 }
                 LazyColumn(Modifier.weight(1f).then(surukleTutus), state = listeDurumu, contentPadding = PaddingValues(bottom = 8.dp)) {
-                    // Arama önerileri: dokununca o öneriyle internet araması başlar
-                    items(oneriler.size, key = { "oneri_" + oneriler[it] }) { i ->
-                        val o = oneriler[i]
-                        // Kapak rengine uyum için sabit renk yok: yarı saydam siyah, zemini koyulaştırır
-                        val sekil = RoundedCornerShape(
-                            topStart = if (i == 0) 20.dp else 0.dp, topEnd = if (i == 0) 20.dp else 0.dp,
-                            bottomStart = if (i == oneriler.lastIndex) 20.dp else 0.dp, bottomEnd = if (i == oneriler.lastIndex) 20.dp else 0.dp
-                        )
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .padding(horizontal = 16.dp)
-                                .clip(sekil)
-                                .background(Color.Black.copy(alpha = 0.5f))
-                                .clickable { model.aramaYaz(o); gonderilen = o; odakYonet.clearFocus() }
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Ikon.Ara, null, tint = Soluk, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(14.dp))
-                            Text(o, color = Color.White, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    if (internetAra) {
-                        if (akis.yukleniyor) {
-                            item(key = "internet_yukleniyor") {
-                                Text(Sabitler.ARANIYOR, color = Soluk, fontSize = 14.sp, modifier = Modifier.padding(start = 16.dp, top = 4.dp))
-                            }
-                        } else if (akis.sonuclar.isEmpty()) {
-                            item(key = "internet_bos") {
-                                Text(
-                                    akis.hata ?: Sabitler.INTERNET_SONUC_YOK,
-                                    color = Soluk, fontSize = 14.sp,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                                )
-                            }
-                        } else {
-                            itemsIndexed(akis.sonuclar, key = { _, p -> "akis_" + p.id }) { _, p ->
-                                val buCalan = model.akisMi && model.akisParca?.id == p.id
-                                KalinKart(secili = akisSecilen == p.id || buCalan, koseler = 16.dp, cerceve = buCalan, tikla = {
-                                    if (akisSecilen == null) {
-                                        akisSecilen = p.id
-                                        akisKapsam.launch {
-                                            val ses = AkisDeposu.sesUrl(p.url)
-                                            akisSecilen = null
-                                            if (ses != null) {
-                                                model.akisCal(listOf(p.copy(url = ses)), 0)
-                                                // Arama açık kalsın: kullanıcı sırayla dinleyip karar versin
-                                                odakYonet.clearFocus()
-                                            } else {
-                                                android.widget.Toast.makeText(ctxS, Sabitler.CALINAMADI, android.widget.Toast.LENGTH_SHORT).show()
-                                            }
-                                        }
-                                    }
-                                }) {
-                                    Row(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = 84.dp)
-                                            .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
-                                            .padding(start = 12.dp, end = 14.dp, bottom = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        // Kapak kartın içinde, kenarlardan boşluklu yuvarlak kutuda
-                                        coil.compose.AsyncImage(
-                                            model = p.kapak,
-                                            contentDescription = null,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)).background(Color(0x33FFFFFF))
-                                        )
-                                        Spacer(Modifier.width(12.dp))
-                                        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                                            Text(
-                                                p.baslik,
-                                                color = if (model.akisMi && model.akisParca?.id == p.id) Vurgu else Color.White,
-                                                fontSize = 16.sp,
-                                                fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis
-                                            )
-                                            if (p.sureSn > 0) {
-                                                Text(sureYaz(p.sureSn * 1000L), color = Soluk, fontSize = 13.sp, maxLines = 1)
-                                            }
-                                        }
-                                        IndirDugmesi(p)
-                                    }
-                                }
-                            }
-                            // Listenin sonuna inilince sıradaki sayfa yüklenir
-                            item(key = "internet_devam") {
-                                LaunchedEffect(akis.sonuclar.size) { akis.dahaYukle() }
-                                if (akis.devamVar || akis.dahaYukleniyor) {
-                                    Text(Sabitler.ARANIYOR, color = Soluk, fontSize = 14.sp, modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp))
-                                }
-                            }
-                        }
-                    }
-                    // İnternet sonuçlarında indirilenler zaten işaretli; altta ayrıca telefon listesi gösterme
-                    val altListe = yerelSira ?: (if (internetAra) emptyList() else listeY)
-                    if (!internetAra && liste.isNotEmpty()) item(key = "oynat_satiri") {
+                    val altListe = yerelSira ?: listeY
+                    item(key = "oynat_satiri") {
                         OynatSatiri(
                             model, listeY,
-                            yerelAra = if (mix) null else yerelAra,
-                            yerelDegis = if (mix) null else { v -> yerelAra = v },
+                            yerelAra = yerelAra,
+                            yerelDegis = { v -> yerelAra = v },
                             toplam = temel.size
                         )
                     }
-                    if (!internetAra && liste.isNotEmpty() && listeY.isEmpty()) item(key = "yerel_bos") {
+                    if (listeY.isEmpty()) item(key = "yerel_bos") {
                         Text(
                             stringResource(R.string.sonuc_yok), color = Soluk, fontSize = 14.sp,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
@@ -1391,12 +1265,12 @@ private fun duzle(s: String): String =
     }.joinToString("")
 
 @Composable
-fun AramaKutusu(deger: String, degisti: (String) -> Unit, ara: () -> Unit = {}) {
+fun AramaKutusu(deger: String, degisti: (String) -> Unit, ara: () -> Unit = {}, odaklan: Boolean = true) {
     val odak = remember { FocusRequester() }
     val ton = LocalTon.current
     val klavye = LocalSoftwareKeyboardController.current
     val odakYonet = LocalFocusManager.current
-    LaunchedEffect(Unit) { odak.requestFocus() }
+    LaunchedEffect(Unit) { if (odaklan) odak.requestFocus() }
     Row(
         Modifier
             .fillMaxWidth()
@@ -1571,7 +1445,32 @@ private fun ListeKarti(model: Mp3Model, ad: String, ac: () -> Unit, sil: () -> U
 }
 
 @Composable
-fun ListeEkrani(model: Mp3Model, acik: String?, ac: (String?) -> Unit) {
+fun ListeBasligi(ad: String, geri: () -> Unit) {
+    Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        SimgeDugme(Ikon.Geri, geri, kutu = 44.dp)
+        Text(ad, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+    }
+}
+
+/** Favoriler ve Mix için sabit, tam genişlik satır. */
+@Composable
+private fun SabitListe(ad: String, simge: androidx.compose.ui.graphics.vector.ImageVector, tikla: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.Black.copy(alpha = 0.3f))
+            .clickable(onClick = tikla)
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(simge, null, tint = Vurgu, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(14.dp))
+        Text(ad, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+fun ListeEkrani(model: Mp3Model, acik: String?, sekmeyeGit: (Int) -> Unit, ac: (String?) -> Unit) {
     var yeniDialog by remember { mutableStateOf(false) }
 
     var silinecek by remember { mutableStateOf<String?>(null) }
@@ -1584,6 +1483,14 @@ fun ListeEkrani(model: Mp3Model, acik: String?, ac: (String?) -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                val favSayi = model.sarkilar.count { it.id in model.favoriler }
+                val ad = stringResource(R.string.sekme_favori)
+                SabitListe(if (favSayi > 0) "$ad $favSayi" else ad, Ikon.KalpDolu) { sekmeyeGit(1) }
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                SabitListe(stringResource(R.string.sekme_mix), Ikon.Kutuphane) { sekmeyeGit(4) }
+            }
             gridItems(model.listeler.keys.toList(), key = { it }) { ad ->
                 ListeKarti(model, ad, { ac(ad) }, { silinecek = ad })
             }
