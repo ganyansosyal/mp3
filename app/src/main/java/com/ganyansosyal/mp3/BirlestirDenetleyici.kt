@@ -3,6 +3,10 @@
 package com.ganyansosyal.mp3
 
 import android.content.Context
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaMuxer
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
@@ -29,10 +33,13 @@ import androidx.media3.transformer.Transformer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.nio.ByteBuffer
+import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.resume
 
 /** Cihazı yormamak için tek seferde birleştirilebilecek en fazla şarkı sayısı. */
@@ -138,7 +145,13 @@ fun rememberBirlestirme(model: Mp3Model): BirlestirDenetleyici {
 private suspend fun sarkilariBirlestir(ctx: Context, sarkilar: List<Sarki>, ad: String, ilerleme: (Float) -> Unit): Boolean {
     val gecici = File(ctx.cacheDir, "mix_${System.currentTimeMillis()}.m4a")
     try {
-        val tamam = withContext(Dispatchers.Main) { birlestirDosya(ctx, sarkilar, gecici, ilerleme) }
+        // Önce hızlı yol (yeniden sıkıştırmadan kopyala); şarkılar uymazsa Transformer ile dönüştür
+        var tamam = withContext(Dispatchers.IO) { hizliBirlestir(ctx, sarkilar, gecici, ilerleme, coroutineContext) }
+        if (!tamam) {
+            gecici.delete()
+            ilerleme(0f)
+            tamam = withContext(Dispatchers.Main) { birlestirDosya(ctx, sarkilar, gecici, ilerleme) }
+        }
         if (!tamam) return false
         // Yeni kayıt ilk şarkının kapağını alır; muzigeYaz geçici dosyayı da siler
         val toplam = sarkilar.sumOf { it.sure }
@@ -146,6 +159,102 @@ private suspend fun sarkilariBirlestir(ctx: Context, sarkilar: List<Sarki>, ad: 
         return withContext(Dispatchers.IO) { muzigeYaz(ctx, gecici, mix) } != null
     } finally {
         gecici.delete()
+    }
+}
+
+/** Dosyadaki AAC ses izini seçer; AAC değilse null. */
+private fun aacIzi(okuyucu: MediaExtractor): MediaFormat? {
+    for (i in 0 until okuyucu.trackCount) {
+        val bicim = okuyucu.getTrackFormat(i)
+        if (bicim.getString(MediaFormat.KEY_MIME) == MediaFormat.MIMETYPE_AUDIO_AAC) {
+            okuyucu.selectTrack(i)
+            return bicim
+        }
+    }
+    return null
+}
+
+/** İki AAC izi arka arkaya kopyalanabilir mi: örnekleme hızı, kanal sayısı ve kodek ayarı aynı olmalı. */
+private fun ayniSes(a: MediaFormat, b: MediaFormat): Boolean =
+    a.getInteger(MediaFormat.KEY_SAMPLE_RATE) == b.getInteger(MediaFormat.KEY_SAMPLE_RATE) &&
+        a.getInteger(MediaFormat.KEY_CHANNEL_COUNT) == b.getInteger(MediaFormat.KEY_CHANNEL_COUNT) &&
+        a.getByteBuffer("csd-0") == b.getByteBuffer("csd-0")
+
+/**
+ * Sesi çözüp yeniden sıkıştırmadan AAC paketlerini tek M4A dosyasına kopyalar.
+ * Şarkılardan biri uymazsa (AAC değil, ses ayarı farklı, okunamıyor) false döner.
+ */
+private fun hizliBirlestir(
+    ctx: Context,
+    sarkilar: List<Sarki>,
+    hedef: File,
+    ilerleme: (Float) -> Unit,
+    is_: CoroutineContext
+): Boolean {
+    var yazici: MediaMuxer? = null
+    return try {
+        // Yazmaya başlamadan hepsini kontrol et
+        var ilk: MediaFormat? = null
+        for (s in sarkilar) {
+            val okuyucu = MediaExtractor()
+            try {
+                okuyucu.setDataSource(ctx, s.uri, null)
+                val bicim = aacIzi(okuyucu) ?: return false
+                val once = ilk
+                if (once == null) ilk = bicim else if (!ayniSes(once, bicim)) return false
+            } finally {
+                okuyucu.release()
+            }
+        }
+        val cikis = MediaMuxer(hedef.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        yazici = cikis
+        val iz = cikis.addTrack(ilk ?: return false)
+        cikis.start()
+
+        val tampon = ByteBuffer.allocate(256 * 1024)
+        val bilgi = MediaCodec.BufferInfo()
+        val toplamUs = sarkilar.sumOf { it.sure }.coerceAtLeast(1L) * 1000f
+        var kayma = 0L // sıradaki şarkının başlayacağı zaman
+        var yuzde = 0
+        for (s in sarkilar) {
+            val okuyucu = MediaExtractor()
+            try {
+                okuyucu.setDataSource(ctx, s.uri, null)
+                aacIzi(okuyucu) ?: return false
+                val bas = okuyucu.sampleTime
+                var son = kayma - 1
+                var adim = 23_220L // bir AAC paketi (44,1 kHz); gerçek aralık okundukça güncellenir
+                while (true) {
+                    is_.ensureActive()
+                    val boy = okuyucu.readSampleData(tampon, 0)
+                    if (boy < 0) break
+                    val zaman = maxOf(kayma + okuyucu.sampleTime - bas, son + 1)
+                    if (son >= kayma) adim = zaman - son
+                    son = zaman
+                    val bayrak = if (okuyucu.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0)
+                        MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
+                    bilgi.set(0, boy, zaman, bayrak)
+                    cikis.writeSampleData(iz, tampon, bilgi)
+                    val y = (zaman / toplamUs * 100).toInt().coerceIn(0, 100)
+                    if (y != yuzde) {
+                        yuzde = y
+                        ilerleme(y / 100f)
+                    }
+                    okuyucu.advance()
+                }
+                kayma = son + adim
+            } finally {
+                okuyucu.release()
+            }
+        }
+        cikis.stop()
+        true
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        false
+    } finally {
+        runCatching { yazici?.release() }
     }
 }
 
