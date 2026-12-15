@@ -159,6 +159,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     var menuWifi by remember { mutableStateOf(false) }
     var menuGuc by remember { mutableStateOf(false) }
     var ekoAcik by remember { mutableStateOf(false) }
+    val favSayi = remember(model.sarkilar, model.favoriler) { model.sarkilar.count { it.id in model.favoriler } }
     val cekmece = rememberDrawerState(DrawerValue.Closed)
     // Çalan şarkının kapak tonu; çalan yoksa eski mavi. Mini oynatıcıdaki aynı ton hesabı.
     val baglam = LocalContext.current
@@ -185,7 +186,6 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     BackHandler(enabled = !tamEkran && cekmece.isOpen) { kapsam.launch { cekmece.close() } }
     BackHandler(enabled = !tamEkran && !ekoAcik && sekme == 6) { sekme = 0 }
     BackHandler(enabled = !tamEkran && sekme == 2 && acikListe != null) { acikListe = null }
-    BackHandler(enabled = !tamEkran && !ekoAcik && !cekmece.isOpen && (sekme == 1 || sekme == 4)) { sekme = 2 }
     BackHandler(enabled = !tamEkran && sekme == 5 && acikKlasor != null) { acikKlasor = null }
     BackHandler(enabled = ekoAcik) { ekoAcik = false }
 
@@ -223,7 +223,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
-                UstBar(sekme, model.caliyor, { kapsam.launch { cekmece.open() } }, { sekme = 6 }) {
+                UstBar(sekme, favSayi, model.caliyor, { kapsam.launch { cekmece.open() } }, { sekme = 6 }) {
                     sekme = it
                     acikListe = null
                     acikKlasor = null
@@ -259,16 +259,10 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                     0 -> MuzikEkrani(model, false, izinIste, { eklenecek = it }, { kirpilanSarki = it }, mixHazir = {
                         sekme = 4
                     })
-                    1 -> Column {
-                        ListeBasligi(stringResource(R.string.sekme_favori)) { sekme = 2 }
-                        MuzikEkrani(model, true, izinIste, { eklenecek = it }, { kirpilanSarki = it }, mixHazir = { sekme = 4 })
-                    }
-                    4 -> Column {
-                        ListeBasligi(stringResource(R.string.sekme_mix)) { sekme = 2 }
-                        MuzikEkrani(model, false, izinIste, { eklenecek = it }, { kirpilanSarki = it }, mix = true)
-                    }
+                    1 -> MuzikEkrani(model, true, izinIste, { eklenecek = it }, { kirpilanSarki = it }, mixHazir = { sekme = 4 })
+                    4 -> MuzikEkrani(model, false, izinIste, { eklenecek = it }, { kirpilanSarki = it }, mix = true)
                     5 -> KlasorEkrani(model, acikKlasor) { acikKlasor = it }
-                    2 -> ListeEkrani(model, acikListe, { sekme = it }) { acikListe = it }
+                    2 -> ListeEkrani(model, acikListe) { acikListe = it }
                     6 -> AramaSayfasi(model)
                     else -> VideoEkrani(model, izinIste, { i -> kirpilanVideo = model.videolar.getOrNull(i) }) { i ->
                         model.duraklat()
@@ -343,7 +337,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
 }
 
 @Composable
-fun UstBar(secili: Int, dans: Boolean, menuAc: () -> Unit, aramaAc: () -> Unit, sec: (Int) -> Unit) {
+fun UstBar(secili: Int, favSayi: Int, dans: Boolean, menuAc: () -> Unit, aramaAc: () -> Unit, sec: (Int) -> Unit) {
     val ton = LocalTon.current
     Column(Modifier.statusBarsPadding()) {
         Row(
@@ -361,7 +355,8 @@ fun UstBar(secili: Int, dans: Boolean, menuAc: () -> Unit, aramaAc: () -> Unit, 
                 color = Color.White,
                 modifier = Modifier.weight(1f)
             )
-            if (secili <= 1 || secili == 4) {
+            // Büyüteç internette arar; Favoriler ve Mix kendi arama kutusunu kullanır
+            if (secili == 0) {
                 Box(Modifier.size(36.dp).kalinYuzey({ yuzeyZemin(ton()) }, 18.dp, 3.dp)) {
                     SimgeDugme(Ikon.Ara, aramaAc, Color.White, kutu = 36.dp, boyut = 20.dp)
                 }
@@ -373,8 +368,13 @@ fun UstBar(secili: Int, dans: Boolean, menuAc: () -> Unit, aramaAc: () -> Unit, 
         ) {
             Hap(stringResource(R.string.app_name), secili == 6) { sec(6) }
             Hap(stringResource(R.string.sekme_muzik), secili == 0) { sec(0) }
+            Hap(
+                stringResource(R.string.sekme_favori) + if (favSayi > 0) " $favSayi" else "",
+                secili == 1
+            ) { sec(1) }
+            Hap(stringResource(R.string.sekme_liste), secili == 2) { sec(2) }
+            Hap(stringResource(R.string.sekme_mix), secili == 4) { sec(4) }
             Hap(stringResource(R.string.sekme_klasor), secili == 5) { sec(5) }
-            Hap(stringResource(R.string.sekme_liste), secili == 2 || secili == 1 || secili == 4) { sec(2) }
             Hap(stringResource(R.string.sekme_video), secili == 3) { sec(3) }
         }
     }
@@ -1445,32 +1445,7 @@ private fun ListeKarti(model: Mp3Model, ad: String, ac: () -> Unit, sil: () -> U
 }
 
 @Composable
-fun ListeBasligi(ad: String, geri: () -> Unit) {
-    Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        SimgeDugme(Ikon.Geri, geri, kutu = 44.dp)
-        Text(ad, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-    }
-}
-
-/** Favoriler ve Mix için sabit, tam genişlik satır. */
-@Composable
-private fun SabitListe(ad: String, simge: androidx.compose.ui.graphics.vector.ImageVector, tikla: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color.Black.copy(alpha = 0.3f))
-            .clickable(onClick = tikla)
-            .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(simge, null, tint = Vurgu, modifier = Modifier.size(24.dp))
-        Spacer(Modifier.width(14.dp))
-        Text(ad, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-    }
-}
-
-@Composable
-fun ListeEkrani(model: Mp3Model, acik: String?, sekmeyeGit: (Int) -> Unit, ac: (String?) -> Unit) {
+fun ListeEkrani(model: Mp3Model, acik: String?, ac: (String?) -> Unit) {
     var yeniDialog by remember { mutableStateOf(false) }
 
     var silinecek by remember { mutableStateOf<String?>(null) }
@@ -1483,14 +1458,6 @@ fun ListeEkrani(model: Mp3Model, acik: String?, sekmeyeGit: (Int) -> Unit, ac: (
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                val favSayi = model.sarkilar.count { it.id in model.favoriler }
-                val ad = stringResource(R.string.sekme_favori)
-                SabitListe(if (favSayi > 0) "$ad $favSayi" else ad, Ikon.KalpDolu) { sekmeyeGit(1) }
-            }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                SabitListe(stringResource(R.string.sekme_mix), Ikon.Kutuphane) { sekmeyeGit(4) }
-            }
             gridItems(model.listeler.keys.toList(), key = { it }) { ad ->
                 ListeKarti(model, ad, { ac(ad) }, { silinecek = ad })
             }
@@ -1527,8 +1494,13 @@ fun ListeEkrani(model: Mp3Model, acik: String?, sekmeyeGit: (Int) -> Unit, ac: (
     } else {
         val sarkilar = (model.listeler[acik] ?: emptyList()).mapNotNull { model.harita[it] }
         val listeDurumu = androidx.compose.foundation.lazy.rememberLazyListState()
-        val surukle = rememberSurukle(listeDurumu, sarkilar) { model.listeSirala(acik, it) }
-        LazyColumn(surukle.tutus, state = listeDurumu, contentPadding = PaddingValues(bottom = 8.dp)) {
+        var icAra by remember(acik) { mutableStateOf("") }
+        val sorgu = duzle(icAra.trim())
+        val bulunan = if (sorgu.isEmpty()) sarkilar
+            else sarkilar.filter { duzle(it.baslik).contains(sorgu) || duzle(it.sanatci).contains(sorgu) }
+        val surukle = rememberSurukle(listeDurumu, bulunan) { model.listeSirala(acik, it) }
+        // Arama yazılıyken sıralama kapalı
+        LazyColumn(if (sorgu.isEmpty()) surukle.tutus else Modifier, state = listeDurumu, contentPadding = PaddingValues(bottom = 8.dp)) {
             item {
                 Column {
                     SimgeDugme(Ikon.Geri, { ac(null) }, kutu = 48.dp)
@@ -1552,10 +1524,10 @@ fun ListeEkrani(model: Mp3Model, acik: String?, sekmeyeGit: (Int) -> Unit, ac: (
                     )
                 }
             } else {
-                item { OynatSatiri(model, sarkilar) }
+                item { OynatSatiri(model, sarkilar, yerelAra = icAra, yerelDegis = { icAra = it }) }
                 itemsIndexed(surukle.gorunen, key = { _, s -> s.id }, contentType = { _, _ -> "sarki" }) { i, s ->
                     val duzen = surukle.satir(this, s.id)
-                    SarkiSatiri(s, s.id == model.calanId, s.id == model.calanId && model.caliyor, i > 0, { model.cal(sarkilar, i) }, -1, duzen) {
+                    SarkiSatiri(s, s.id == model.calanId, s.id == model.calanId && model.caliyor, i > 0, { model.cal(sarkilar, sarkilar.indexOf(s).coerceAtLeast(0)) }, -1, duzen) {
                         SimgeDugme(Ikon.Kapat, { model.listedenCikar(acik, s.id) }, Soluk, boyut = 20.dp)
                     }
                 }
@@ -2264,8 +2236,13 @@ fun KlasorEkrani(model: Mp3Model, acik: String?, ac: (String?) -> Unit) {
     } else {
         val sarkilar = klasorler.firstOrNull { it.first == acik }?.second.orEmpty()
         val listeDurumu = androidx.compose.foundation.lazy.rememberLazyListState()
-        val surukle = rememberSurukle(listeDurumu, sarkilar) { model.siraKaydet(it) }
-        LazyColumn(surukle.tutus, state = listeDurumu, contentPadding = PaddingValues(bottom = 8.dp)) {
+        var icAra by remember(acik) { mutableStateOf("") }
+        val sorgu = duzle(icAra.trim())
+        val bulunan = if (sorgu.isEmpty()) sarkilar
+            else sarkilar.filter { duzle(it.baslik).contains(sorgu) || duzle(it.sanatci).contains(sorgu) }
+        val surukle = rememberSurukle(listeDurumu, bulunan) { model.siraKaydet(it) }
+        // Arama yazılıyken sıralama kapalı
+        LazyColumn(if (sorgu.isEmpty()) surukle.tutus else Modifier, state = listeDurumu, contentPadding = PaddingValues(bottom = 8.dp)) {
             item {
                 Column {
                     SimgeDugme(Ikon.Geri, { ac(null) }, kutu = 48.dp)
@@ -2277,10 +2254,10 @@ fun KlasorEkrani(model: Mp3Model, acik: String?, ac: (String?) -> Unit) {
                     )
                 }
             }
-            if (sarkilar.isNotEmpty()) item { OynatSatiri(model, sarkilar) }
+            if (sarkilar.isNotEmpty()) item { OynatSatiri(model, sarkilar, yerelAra = icAra, yerelDegis = { icAra = it }) }
             itemsIndexed(surukle.gorunen, key = { _, s -> s.id }, contentType = { _, _ -> "sarki" }) { i, s ->
                     val duzen = surukle.satir(this, s.id)
-                SarkiSatiri(s, s.id == model.calanId, s.id == model.calanId && model.caliyor, i > 0, { model.cal(sarkilar, i) }, -1, duzen) {
+                SarkiSatiri(s, s.id == model.calanId, s.id == model.calanId && model.caliyor, i > 0, { model.cal(sarkilar, sarkilar.indexOf(s).coerceAtLeast(0)) }, -1, duzen) {
                     val fav = s.id in model.favoriler
                     SimgeDugme(if (fav) Ikon.KalpDolu else Ikon.Kalp, { model.favoriDegistir(s.id) }, if (fav) Vurgu else Soluk, kutu = 40.dp, boyut = 22.dp)
                 }
