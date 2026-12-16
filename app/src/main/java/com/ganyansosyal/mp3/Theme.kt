@@ -17,7 +17,7 @@ val Zemin = Color(0xFF121212)
 val Kart = Color(0xFF1E1E1E)
 val Yuzey = Color(0xFF282828)
 val Soluk = Color(0xFFB3B3B3)
-val UstRenk = Color(0xFF16405E) // üst gradyan başlangıcı
+val UstRenk = Color(0xFF315249) // üst gradyan başlangıcı
 val VarsayilanTon = Color(0xFF2B3A4A) // kapağı olmayan şarkıda mini/tam oynatıcı rengi
 
 // Tek yerden değişir: Spotify yeşili. Mavi isterseniz 0xFF2196F3 yapın.

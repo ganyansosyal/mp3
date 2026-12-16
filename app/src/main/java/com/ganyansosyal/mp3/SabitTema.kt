@@ -30,7 +30,8 @@ object SabitTema {
         Triple(Color(0xFF576D85), "Mavi gri", "Slate"),
         Triple(Color(0xFF757575), "Gri", "Gray"),
         Triple(Color(0xFF7F4F41), "Kahve", "Brown"),
-        Triple(Color(0xFF2D677F), "Petrol", "Teal")
+        Triple(Color(0xFF2D677F), "Petrol", "Teal"),
+        Triple(Color(0xFF315249), "Yeşil", "Green")
     )
     val hepsi get() = tonlar
 
@@ -102,14 +103,14 @@ fun SabitTemaKarti() {
                     ) {
                         Box(
                             Modifier
-                                .size(36.dp)
+                                .size(32.dp)
                                 .border(2.dp, if (secildi) Vurgu else Color(0x55FFFFFF), CircleShape)
                                 .padding(4.dp)
                                 .clip(CircleShape)
                                 .background(renk)
                         )
                         Spacer(Modifier.height(4.dp))
-                        Text(if (turkce) ad else adEn, color = if (secildi) Color.White else Soluk, fontSize = 11.sp)
+                        Text(if (turkce) ad else adEn, color = if (secildi) Color.White else Soluk, fontSize = 10.sp, maxLines = 1)
                     }
                 }
             }
