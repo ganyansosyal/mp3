@@ -487,7 +487,8 @@ fun Kapak(albumId: Long, modifier: Modifier, koseler: Dp = 6.dp, sarkiId: Long =
     val context = LocalContext.current
     val ilk = remember(albumId) { KapakOnbellek.hazir(albumId) }
     // Arama bitmeden maskot gösterilmesin (yüklenirken kapak yerine maskot yanıp sönmesin)
-    var arandi by remember(albumId) { mutableStateOf(ilk != null) }
+    // Kapağın olmadığı daha önce anlaşıldıysa maskot ilk karede hazır çizilir (oynatıcı açılıp kapanırken boş kare/zıplama olmasın)
+    var arandi by remember(albumId) { mutableStateOf(ilk != null || KapakOnbellek.yokMu(albumId)) }
     val bitmap by produceState<Bitmap?>(initialValue = ilk, albumId) {
         var b = KapakOnbellek.hazir(albumId)
         var deneme = 0
