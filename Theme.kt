@@ -1,0 +1,126 @@
+package com.ganyansosyal.mp3
+
+import android.content.Context
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+val Zemin = Color(0xFF121212)
+val Kart = Color(0xFF1E1E1E)
+val Yuzey = Color(0xFF282828)
+val Soluk = Color(0xFFB3B3B3)
+val UstRenk = Color(0xFF315249) // üst gradyan başlangıcı
+val VarsayilanTon = Color(0xFF2B3A4A) // kapağı olmayan şarkıda mini/tam oynatıcı rengi
+
+// Tek yerden değişir: Spotify yeşili. Mavi isterseniz 0xFF2196F3 yapın.
+val Vurgu = Color(0xFF1ED760)
+
+// Kart kenarları (boyut değiştirmez, sadece çizgi ve zemin)
+val Cerceve = Color(0x33FFFFFF)
+val KartZemin = Color(0x0FFFFFFF)
+val VurguZemin = Color(0xFF12402A)
+
+// Gradyanın alt ucu: siyaha değil, aynı rengin çok hafif koyusu (0f = hiç koyulaşma, 1f = siyah)
+fun altTon(c: Color): Color = lerp(c, Color.Black, 0.65f)
+
+/** Son görülen kapak tonu: uygulama açılırken ve şarkı değişirken yanlış renk yanıp sönmesin diye saklanır. */
+object SonTon {
+    @Volatile var renk: Color? = null
+
+    fun yukle(c: Context) {
+        if (renk != null) return
+        val v = c.getSharedPreferences("ton", Context.MODE_PRIVATE).getInt("son", 0)
+        if (v != 0) renk = Color(v)
+    }
+
+    fun kaydet(c: Context, r: Color) {
+        if (renk == r) return
+        renk = r
+        c.getSharedPreferences("ton", Context.MODE_PRIVATE).edit().putInt("son", r.toArgb()).apply()
+    }
+}
+
+/** Albüm başına hesaplanan ton önbelleği: aynı kapak için tonHesapla bir kez çalışır. */
+object TonOnbellek {
+    private val harita = HashMap<Long, Color>()
+    @Synchronized fun al(id: Long): Color? = harita[id]
+    @Synchronized fun koy(id: Long, c: Color) { harita[id] = c }
+
+    // Kullanıcının şarkıya eklediği özel kapaklar: şarkı numarasıyla ayrı tutulur (albüm numarasıyla karışmaz)
+    private val ozel = HashMap<Long, Color>()
+    @Synchronized fun alOzel(sarkiId: Long): Color? = ozel[sarkiId]
+    @Synchronized fun koyOzel(sarkiId: Long, c: Color) { ozel[sarkiId] = c }
+    @Synchronized fun silOzel(sarkiId: Long) { ozel.remove(sarkiId) }
+}
+
+// Arka plan "Yuvarlaklar" deseni şiddeti (0..1). Demoda seçilen: %30.
+const val DesenSiddeti = 0.30f
+
+/** Rengin tonunu (derece), açıklığını kaydırıp verilen şeffaflıkla döndürür (HSL). */
+fun hslTon(c: Color, dh: Float, dl: Float, alfa: Float): Color {
+    val r = c.red; val g = c.green; val b = c.blue
+    val mx = max(r, max(g, b)); val mn = min(r, min(g, b))
+    val d = mx - mn
+    var l = (mx + mn) / 2f
+    val s = if (d == 0f) 0f else d / (1f - abs(2f * l - 1f))
+    var h = when {
+        d == 0f -> 0f
+        mx == r -> ((g - b) / d).mod(6f)
+        mx == g -> (b - r) / d + 2f
+        else -> (r - g) / d + 4f
+    } * 60f
+    h = (h + dh + 360f) % 360f
+    l = (l + dl).coerceIn(0f, 0.95f)
+    val k = (1f - abs(2f * l - 1f)) * s
+    val x = k * (1f - abs((h / 60f) % 2f - 1f))
+    val m = l - k / 2f
+    val (r1, g1, b1) = when ((h / 60f).toInt()) {
+        0 -> Triple(k, x, 0f)
+        1 -> Triple(x, k, 0f)
+        2 -> Triple(0f, k, x)
+        3 -> Triple(0f, x, k)
+        4 -> Triple(x, 0f, k)
+        else -> Triple(k, 0f, x)
+    }
+    return Color(r1 + m, g1 + m, b1 + m, alfa)
+}
+
+/** Üç yumuşak daire: kapak renginden türeyen, ekrana göre oranlı. */
+fun DrawScope.yuvarlaklar(ton: Color, a: Float = DesenSiddeti) {
+    val w = size.width
+    val h = size.height
+    drawCircle(hslTon(ton, 55f, 0.22f, 0.26f * a), w * 0.285f, Offset(w * 0.80f, h * 0.88f))
+    drawCircle(hslTon(ton, -25f, 0.22f, 0.22f * a), w * 0.361f, Offset(w * 0.08f, h * 0.52f))
+    drawCircle(hslTon(ton, 30f, 0.26f, 0.34f * a), w * 0.247f, Offset(w * 0.86f, h * 0.16f))
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun Mp3Tema(content: @Composable () -> Unit) {
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = Vurgu,
+            onPrimary = Color.Black,
+            background = Zemin,
+            surface = Zemin,
+            surfaceVariant = Kart,
+            onBackground = Color.White,
+            onSurface = Color.White
+        ),
+        content = {
+            // Liste başında/sonunda yaylanma (esneme) efekti kapalı
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.foundation.LocalOverscrollConfiguration provides null,
+                content = content
+            )
+        }
+    )
+}
