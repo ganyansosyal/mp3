@@ -73,7 +73,7 @@ fun SabitTemaKarti() {
             .fillMaxWidth()
             .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp)
             .kalinYuzey({ kartZemin(ton(), false) }, 24.dp, 4.dp)
-            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .padding(horizontal = 8.dp, vertical = 4.dp)
     ) {
         Row(
             Modifier
@@ -82,7 +82,6 @@ fun SabitTemaKarti() {
                 .toggleable(SabitTema.acik, role = Role.Switch) { SabitTema.ayarla(c, yeniAcik = it) },
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(if (turkce) "Sabit tema" else "Fixed theme", color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
             Box(
                 Modifier
                     .size(44.dp, 24.dp)
@@ -92,6 +91,8 @@ fun SabitTemaKarti() {
             ) {
                 Box(Modifier.offset(x = kaydir).size(18.dp).clip(CircleShape).background(Color.White))
             }
+            Spacer(Modifier.width(8.dp))
+            Text(if (turkce) "Sabit tema" else "Fixed theme", color = Color.White, fontSize = 15.sp)
         }
         AnimatedVisibility(SabitTema.acik) {
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
