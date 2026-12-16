@@ -168,7 +168,8 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     // LocalTon ile tüm ekranlara (arka plan, kartlar, mini/tam oynatıcı, menü, diyalog) dağıtılır.
     val akisKapakUrl = if (model.akisMi) model.akisParca?.kapak else null
     val akisTonu = akisTon(akisKapakUrl)
-    val hedefTon = if (akisKapakUrl != null) (akisTonu ?: kayitliTon ?: UstRenk)
+    remember { SabitTema.yukle(baglam) }
+    val hedefTon = SabitTema.ton ?: if (akisKapakUrl != null) (akisTonu ?: kayitliTon ?: UstRenk)
         else model.calan?.let { hamTon(it.albumId, it.id) } ?: UstRenk
     val tonDurum = animateColorAsState(hedefTon, tween(700, easing = FastOutSlowInEasing), label = "ustRenk")
     val ustRenk by tonDurum
@@ -1838,7 +1839,7 @@ fun TamOynatici(
     ) {
     // Arka plan: kapağın bulanık hali. Ağır blur efekti yok: kapak 12x12 piksele küçültülüp
     // ekrana gerilir, kendiliğinden bulanık görünür. Maliyeti sıfıra yakın, her Android sürümünde çalışır.
-    if (s != null) {
+    if (s != null && !SabitTema.acik) { // sabit temada düz renk kalsın
         BulanikArka(model, s)
         // Yazılar her kapakta okunsun diye koyu katman
         Box(
@@ -2162,6 +2163,7 @@ fun MenuPaneli(ustRenk: () -> Color, dans: Boolean, gucYuzde: Int, eko: () -> Un
                     drawRect(Brush.verticalGradient(listOf(ustRenk(), altTon(ustRenk()))))
                     yuvarlaklar(ustRenk())
                 }
+                .verticalScroll(rememberScrollState())
         ) {
             Row(
                 Modifier.statusBarsPadding().padding(start = 16.dp, top = 20.dp, bottom = 12.dp),
@@ -2185,6 +2187,7 @@ fun MenuPaneli(ustRenk: () -> Color, dans: Boolean, gucYuzde: Int, eko: () -> Un
                 UykuSayaci.kalanSn > 0,
                 uyku
             )
+            SabitTemaKarti()
             WifiMenuKarti(wifi)
             val ctx = androidx.compose.ui.platform.LocalContext.current
             MenuSatiri(Ikon.Yildiz, stringResource(R.string.bizi_puanla), stringResource(R.string.bizi_puanla_alt), false) {
