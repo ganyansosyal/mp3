@@ -46,6 +46,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.core:core-ktx:1.13.1")
+    // Baseline profile'ın Play dışı kurulumlarda da (APK, test) uygulanması için
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     implementation("androidx.fragment:fragment-ktx:1.8.5")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.media3:media3-exoplayer:1.4.1")
