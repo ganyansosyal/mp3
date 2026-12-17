@@ -1,0 +1,12 @@
+# Baseline profile (elle yazılmış, joker karakterli).
+# Uygulamanın kendi sınıfları kurulumda derlenir; ilk açılışta yorumlayıcıda (yavaş) çalışmaz.
+# AGP bu dosyayı release derlemesinde otomatik olarak APK/AAB'ye ekler.
+# H = sıcak, S = başlangıçta, P = sonradan çağrılan.
+HSPLcom/ganyansosyal/mp3/**;->**(**)**
+Lcom/ganyansosyal/mp3/**;
+
+# Açılışta çalışan Media3 parçaları
+HSPLandroidx/media3/session/MediaController**;->**(**)**
+HSPLandroidx/media3/session/MediaSession**;->**(**)**
+HSPLandroidx/media3/exoplayer/ExoPlayer**;->**(**)**
+HSPLandroidx/media3/datasource/cache/**;->**(**)**
