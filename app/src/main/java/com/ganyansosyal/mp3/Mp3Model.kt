@@ -131,6 +131,9 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // init bloğundan ÖNCE tanımlı olmalı (Kotlin alanları sırayla başlatır)
+    private val el = android.os.Handler(android.os.Looper.getMainLooper())
+
     init {
         CevrimdisiIndir.yenile = { tara() }
         VideoIndir.yenile = { videoTara() }
@@ -147,8 +150,12 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
         onbellekten()
         sonCalaniGeriKoy()
         listeleriYukle()
-        baglan()
+        // Oynatıcı servisi (ExoPlayer, önbellek, medya oturumu) ana iş parçacığında kurulur; ilk kareler
+        // çizilirken aynı anda başlarsa açılış takılır. Ekran çizildikten kısa süre sonra bağlanır.
+        // Son çalan şarkı zaten sonCalaniGeriKoy ile ekranda görünür, bu yüzden kullanıcı farkı görmez.
+        el.postDelayed({ baglan() }, 350)
     }
+
 
     // Açılışta son çalan şarkı hemen gösterilir: alttaki mini oynatıcı sonradan çıkıp listeyi kaydırmaz,
     // arka plan rengi de sonradan değişmez
@@ -474,6 +481,7 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        el.removeCallbacksAndMessages(null)
         CevrimdisiIndir.yenile = null
         VideoIndir.yenile = null
         try { getApplication<Application>().unregisterReceiver(indirmeAlici) } catch (e: Exception) { }

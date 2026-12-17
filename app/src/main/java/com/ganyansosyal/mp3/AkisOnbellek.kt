@@ -29,6 +29,9 @@ object AkisOnbellek {
             StandaloneDatabaseProvider(ctx.applicationContext)
         ).also { cache = it }
 
+    /** Önbelleği arka planda önceden açar (ilk açılışta ana iş parçacığı disk beklemesin). */
+    fun isit(ctx: Context) { al(ctx) }
+
     fun kaynakFabrikasi(ctx: Context): MediaSource.Factory {
         val http = DefaultHttpDataSource.Factory()
             .setConnectTimeoutMs(10_000)
