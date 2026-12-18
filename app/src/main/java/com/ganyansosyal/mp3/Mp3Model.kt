@@ -222,6 +222,8 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
             }
             yukleniyor = false
             geriYukle()
+            // Yeni eklenen/indirilen şarkıların dalgası arka planda hazırlanır
+            dalgaOnHazirla(getApplication(), sonuc)
         }
     }
 

@@ -5,8 +5,16 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.ByteBuffer
@@ -21,7 +29,7 @@ import kotlin.math.sqrt
  * coroutine iptal edilince durur. Çözülemezse null döner (ekran düz çizgiyle devam eder).
  */
 private fun dalgaDosyasi(ctx: Context, uri: Uri, kova: Int) =
-    File(File(ctx.cacheDir, "dalga"), "${uri.toString().hashCode()}_$kova.bin")
+    File(File(ctx.filesDir, "dalga"), "${uri.toString().hashCode()}_$kova.bin")
 
 private fun dalgaOku(f: File, kova: Int): FloatArray? = try {
     if (f.length() != kova * 4L) null
@@ -40,13 +48,55 @@ private fun dalgaYaz(f: File, d: FloatArray) {
     } catch (e: Exception) { }
 }
 
-/** Dalga diskte önbelleklenir: aynı şarkı ikinci açılışta anında gelir. */
+// Hesaplamalar ekranın yaşam döngüsünden bağımsız çalışır: ekran kapansa da iş biter ve diske yazılır
+private val dalgaKapsam = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+private val dalgaIsleri = HashMap<String, Deferred<FloatArray?>>()
+private var dalgaToplu: Job? = null
+
+/**
+ * Dalga kalıcı depoya (filesDir) yazılır: aynı şarkı ikinci açılışta anında gelir.
+ * Aynı şarkı için hem arka plan hazırlığı hem ekran isterse tek hesap paylaşılır.
+ */
 suspend fun dalgaCikar(ctx: Context, uri: Uri, kova: Int = 200): FloatArray? = withContext(Dispatchers.IO) {
-    val dosya = dalgaDosyasi(ctx, uri, kova)
+    val uyg = ctx.applicationContext
+    val dosya = dalgaDosyasi(uyg, uri, kova)
     dalgaOku(dosya, kova)?.let { return@withContext it }
-    val sonuc = dalgaHesapla(ctx, uri, kova)
-    if (sonuc != null) dalgaYaz(dosya, sonuc)
-    sonuc
+    val isi: Deferred<FloatArray?>
+    var yeni = false
+    synchronized(dalgaIsleri) {
+        val mevcut = dalgaIsleri[dosya.name]
+        if (mevcut != null) isi = mevcut
+        else {
+            isi = dalgaKapsam.async(start = CoroutineStart.LAZY) {
+                try {
+                    dalgaHesapla(uyg, uri, kova)?.also { dalgaYaz(dosya, it) }
+                } finally {
+                    synchronized(dalgaIsleri) { dalgaIsleri.remove(dosya.name) }
+                }
+            }
+            dalgaIsleri[dosya.name] = isi
+            yeni = true
+        }
+    }
+    if (yeni) isi.start()
+    isi.await()
+}
+
+/**
+ * Şarkı listesi için dalgaları arka planda önceden hazırlar; kullanıcı kırpma ekranını
+ * açtığında dalga hazır olur. Hazır olanlar atlanır, çalışma sırayla ve hafif yapılır.
+ */
+fun dalgaOnHazirla(ctx: Context, liste: List<Sarki>) {
+    val uyg = ctx.applicationContext
+    dalgaToplu?.cancel()
+    dalgaToplu = dalgaKapsam.launch {
+        for (s in liste) {
+            if (!isActive) break
+            if (s.sure <= 0L || s.sure > 15 * 60_000L) continue
+            dalgaCikar(uyg, s.uri)
+            delay(150)
+        }
+    }
 }
 
 private suspend fun dalgaHesapla(ctx: Context, uri: Uri, kova: Int): FloatArray? = withContext(Dispatchers.Default) {
