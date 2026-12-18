@@ -441,7 +441,7 @@ fun CalanKapak(model: Mp3Model, s: Sarki, modifier: Modifier, koseler: Dp = 6.dp
             )
         }
     } else {
-        Kapak(s.albumId, modifier, koseler)
+        Kapak(s.albumId, modifier, koseler, bulanik = true)
     }
 }
 
@@ -480,7 +480,7 @@ private fun KapakDugmesi(simge: ImageVector, tikla: () -> Unit) {
 }
 
 @Composable
-fun Kapak(albumId: Long, modifier: Modifier, koseler: Dp = 6.dp, sarkiId: Long = -1L) {
+fun Kapak(albumId: Long, modifier: Modifier, koseler: Dp = 6.dp, sarkiId: Long = -1L, bulanik: Boolean = false) {
     if (sarkiId >= 0 && OzelKapak.varMi(sarkiId)) {
         OzelKucuk(sarkiId, modifier, koseler)
         return
@@ -503,11 +503,33 @@ fun Kapak(albumId: Long, modifier: Modifier, koseler: Dp = 6.dp, sarkiId: Long =
         arandi = true
     }
     val gorsel = remember(bitmap) { bitmap?.asImageBitmap() }
+    // Büyük kapak: siyah bantlar kesilir, kapak ortada tam görünür, boşluğu kendi bulanık hali doldurur
+    val bulanikGorsel by produceState<BulanikKapak?>(if (bulanik) BulanikOnbellek.al(albumId) else null, bitmap, bulanik) {
+        val b = bitmap
+        value = if (bulanik && b != null) withContext(Dispatchers.Default) { BulanikOnbellek.hazirla(albumId, b) } else null
+    }
     Box(
         modifier.clip(RoundedCornerShape(koseler)).background(Yuzey),
         contentAlignment = Alignment.Center
     ) {
-        if (gorsel != null) {
+        if (gorsel != null && bulanik) {
+            val bk = bulanikGorsel
+            if (bk != null) {
+                Image(
+                    bitmap = bk.arka,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Image(
+                    bitmap = bk.on,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        } else if (gorsel != null) {
             Image(
                 bitmap = gorsel,
                 contentDescription = null,

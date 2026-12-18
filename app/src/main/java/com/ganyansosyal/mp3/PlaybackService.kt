@@ -3,6 +3,7 @@ package com.ganyansosyal.mp3
 import android.app.PendingIntent
 import android.content.Intent
 import androidx.media3.common.AudioAttributes
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -37,6 +38,9 @@ class PlaybackService : MediaSessionService() {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 SesGuclendirici.bagla(audioSessionId)
             }
+            // Uygulama kapalıyken şarkı bitip sıradakine geçerse, uygulama açılınca doğru şarkı hemen görünsün
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { sonSiraKaydet(oynatici) }
+            override fun onIsPlayingChanged(isPlaying: Boolean) { if (!isPlaying) sonSiraKaydet(oynatici) }
         })
         Ekolayzer.yukle(this)
         SesGuclendirici.bagla(oynatici.audioSessionId)
@@ -54,6 +58,15 @@ class PlaybackService : MediaSessionService() {
             .setSessionActivity(ac)
             .setBitmapLoader(KapakYukleyici(this))
             .build()
+    }
+
+    private fun sonSiraKaydet(p: Player) {
+        val m = p.currentMediaItem ?: return
+        if (m.mediaId.startsWith("akis_")) return // internetten çalanlar kaydedilmez
+        getSharedPreferences("durum", MODE_PRIVATE).edit()
+            .putInt("son_sira", p.currentMediaItemIndex)
+            .putLong("son_konum", p.currentPosition)
+            .apply()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = oturum
