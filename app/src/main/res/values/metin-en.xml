@@ -151,6 +151,8 @@
 
     <!-- Video Clip Studio -->
     <string name="sekme_mix">Mix</string>
+    <string name="sekme_kesme">Song Cuts</string>
+    <string name="bos_kesme">No cut songs yet. Trim a song and it will show up here.</string>
     <string name="bos_mix">No mixes yet. Merge songs from a song’s menu.</string>
     <string name="klasor_sayisi">%1$d folders</string>
     <string name="sekme_kesfet">Discover</string>
