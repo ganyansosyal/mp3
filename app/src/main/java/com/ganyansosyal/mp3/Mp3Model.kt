@@ -53,6 +53,8 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
         private set
 
     var favoriler by mutableStateOf<Set<Long>>(emptySet())
+    /** Kırpılarak oluşturulan şarkılar: Müziklerim'de değil Listelerim > Şarkı Kesme'de görünür. */
+    var kesmeIdler by mutableStateOf<Set<Long>>(emptySet())
         private set
 
     // Kullanıcının sürükleyerek verdiği şarkı sırası (şarkı kimlikleri); boşsa varsayılan sıra
@@ -144,6 +146,7 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
         )
         guclendirme = prefs.getInt("guc", 0)
         favoriler = prefs.getString("fav", "")?.split(",")?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet()
+        kesmeIdler = prefs.getString("kesme", "")?.split(",")?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet()
         ozelSira = prefs.getString("sira", "")?.split(",")?.mapNotNull { it.toLongOrNull() } ?: emptyList()
         SesGuclendirici.ayarla(guclendirme)
         Ekolayzer.yukle(app)
@@ -384,6 +387,11 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
         guclendirme = yuzde.coerceIn(0, 100)
         SesGuclendirici.ayarla(guclendirme)
         prefs.edit().putInt("guc", guclendirme).apply()
+    }
+
+    fun kesmeEkle(id: Long) {
+        kesmeIdler = kesmeIdler + id
+        prefs.edit().putString("kesme", kesmeIdler.joinToString(",")).apply()
     }
 
     fun favoriDegistir(id: Long) {

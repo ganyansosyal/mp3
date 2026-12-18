@@ -99,7 +99,7 @@ private val BalonAlani = 30.dp
  * Renkler sabit değil: kapaktan gelen [LocalTon] ve [MaterialTheme.colorScheme] kullanılır.
  */
 @Composable
-fun SesDuzenleyiciSayfasi(model: Mp3Model, s: Sarki, kapat: () -> Unit) {
+fun SesDuzenleyiciSayfasi(model: Mp3Model, s: Sarki, kesmeAc: () -> Unit = {}, kapat: () -> Unit) {
     val ctx = LocalContext.current
     val toplam = s.sure.coerceAtLeast(2000L).toFloat()
     // Varsayılan seçim: tüm şarkı; süreyi kullanıcı tutamaçlarla belirler
@@ -217,7 +217,25 @@ fun SesDuzenleyiciSayfasi(model: Mp3Model, s: Sarki, kapat: () -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(start = 4.dp, top = 2.dp)
                 )
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(20.dp))
+
+                // Büyük süre: ekranın odağı
+                Text(
+                    videoSure((bit - bas).toLong()),
+                    color = yazi,
+                    fontSize = 48.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    stringResource(R.string.kirp_sure),
+                    color = yazi.copy(alpha = 0.6f),
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(14.dp))
 
                 DalgaAlani(
                     dalga = dalga,
@@ -228,30 +246,20 @@ fun SesDuzenleyiciSayfasi(model: Mp3Model, s: Sarki, kapat: () -> Unit) {
                     onBas = ::basAyarla,
                     onBit = ::bitAyarla,
                     onTik = { ms -> if (ms in bas..bit) git(ms.toLong()) },
-                    modifier = Modifier.fillMaxWidth().height(200.dp)
+                    modifier = Modifier.fillMaxWidth().height(170.dp)
                 )
-
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    stringResource(R.string.kirp_sure) + " " + videoSure((bit - bas).toLong()),
-                    color = vurgu,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(18.dp))
 
                 // Saniye saniye hassas ayar (tutamaç parmakla kaba, bunlar ince ayar)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AyarKarti(
+                    ZamanAyari(
                         stringResource(R.string.kirp_baslangic),
                         videoSure(bas.toLong()),
                         { basAyarla(bas - 1000f) },
                         { basAyarla(bas + 1000f) },
                         Modifier.weight(1f)
                     )
-                    AyarKarti(
+                    ZamanAyari(
                         stringResource(R.string.kirp_bitis),
                         videoSure(bit.toLong()),
                         { bitAyarla(bit - 1000f) },
@@ -259,23 +267,21 @@ fun SesDuzenleyiciSayfasi(model: Mp3Model, s: Sarki, kapat: () -> Unit) {
                         Modifier.weight(1f)
                     )
                 }
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(24.dp))
 
-                Spacer(Modifier.height(20.dp))
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         Modifier
-                            .size(52.dp)
+                            .size(56.dp)
                             .clip(CircleShape)
                             .background(vurgu)
                             .clickable { oynatDuraklat() },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(if (oynuyor) Ikon.Duraklat else Ikon.Oynat, null, tint = vurguYazi, modifier = Modifier.size(28.dp))
+                        Icon(if (oynuyor) Ikon.Duraklat else Ikon.Oynat, null, tint = vurguYazi, modifier = Modifier.size(30.dp))
                     }
-                    SarkiKirpDugme(stringResource(R.string.iptal), false, Modifier.weight(1f)) { kapat() }
-                    SarkiKirpDugme(stringResource(R.string.kirp_kaydet), true, Modifier.weight(1.6f)) {
+                    DuzDugme(stringResource(R.string.iptal), false, Modifier.weight(1f)) { kapat() }
+                    DuzDugme(stringResource(R.string.kirp_kaydet), true, Modifier.weight(1.4f)) {
                         oynatici.pause()
                         secimAcik = true
                     }
@@ -292,11 +298,74 @@ fun SesDuzenleyiciSayfasi(model: Mp3Model, s: Sarki, kapat: () -> Unit) {
             hazirla = { kirpVeKaydet(ctx, model, s, bas.toLong(), bit.toLong()) { ilerleme = it } },
             tamam = {
                 secimAcik = false
+                // Kırpılan şarkı Şarkı Kesme'ye kaydedildi: o liste hemen açılır
+                kesmeAc()
                 kapat()
             },
             kapat = { secimAcik = false }
         )
     }
+}
+
+/** Düz, modern buton: gölge ve kalın kenar yok, tam yuvarlak. */
+@Composable
+private fun DuzDugme(yazi: String, birincil: Boolean, modifier: Modifier, tikla: () -> Unit) {
+    val renkYazi = MaterialTheme.colorScheme.onSurface
+    val vurgu = MaterialTheme.colorScheme.primary
+    Box(
+        modifier
+            .height(56.dp)
+            .clip(CircleShape)
+            .background(if (birincil) vurgu else renkYazi.copy(alpha = 0.12f))
+            .clickable(onClick = tikla),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            yazi,
+            color = if (birincil) MaterialTheme.colorScheme.onPrimary else renkYazi,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
+    }
+}
+
+/** Başlangıç/bitiş için ince ayar: büyük (44dp) − ve + düğmeleri, ortada süre. */
+@Composable
+private fun ZamanAyari(etiket: String, deger: String, eksi: () -> Unit, arti: () -> Unit, modifier: Modifier) {
+    val yazi = MaterialTheme.colorScheme.onSurface
+    Column(
+        modifier
+            .clip(RoundedCornerShape(22.dp))
+            .background(yazi.copy(alpha = 0.08f))
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(etiket, color = yazi.copy(alpha = 0.6f), fontSize = 12.sp)
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ZamanDugmesi(Ikon.Eksi, eksi)
+            Text(
+                deger,
+                color = yazi,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                modifier = Modifier.weight(1f)
+            )
+            ZamanDugmesi(Ikon.Ekle, arti)
+        }
+    }
+}
+
+@Composable
+private fun ZamanDugmesi(simge: androidx.compose.ui.graphics.vector.ImageVector, tikla: () -> Unit) {
+    val yazi = MaterialTheme.colorScheme.onSurface
+    Box(
+        Modifier.size(44.dp).clip(CircleShape).background(yazi.copy(alpha = 0.14f)).clickable(onClick = tikla),
+        contentAlignment = Alignment.Center
+    ) { Icon(simge, null, tint = yazi, modifier = Modifier.size(20.dp)) }
 }
 
 /**
@@ -467,6 +536,8 @@ private suspend fun kirpVeKaydet(
         return null
     }
     val id = withContext(Dispatchers.IO) { muzigeYaz(ctx, gecici, s) } ?: return null
+    // Müziklerim'de değil Şarkı Kesme listesinde görünsün (tara'dan önce işaretlenir)
+    model.kesmeEkle(id)
     model.tara()
     return ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
 }

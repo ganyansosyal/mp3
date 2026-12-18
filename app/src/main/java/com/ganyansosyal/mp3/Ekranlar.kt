@@ -184,7 +184,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     BackHandler(enabled = !tamEkran && sekme == 2 && acikListe != null) { acikListe = null }
     BackHandler(enabled = !tamEkran && sekme == 5 && acikKlasor != null) { acikKlasor = null }
     // Mix ve Klasörler Listelerim'in içinde: geri tuşu oraya döner
-    BackHandler(enabled = !tamEkran && !ekoAcik && (sekme == 4 || (sekme == 5 && acikKlasor == null))) { sekme = 2 }
+    BackHandler(enabled = !tamEkran && !ekoAcik && (sekme == 4 || sekme == 7 || (sekme == 5 && acikKlasor == null))) { sekme = 2 }
     BackHandler(enabled = ekoAcik) { ekoAcik = false }
 
     DisposableEffect(model) {
@@ -253,11 +253,17 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                             MuzikEkrani(model, false, izinIste, { eklenecek = it }, { kirpilanSarki = it }, mix = true)
                         }
                     }
+                    7 -> Column {
+                        GeriBaslik(stringResource(R.string.sekme_kesme)) { sekme = 2 }
+                        Box(Modifier.weight(1f)) {
+                            MuzikEkrani(model, false, izinIste, { eklenecek = it }, { kirpilanSarki = it }, kesme = true)
+                        }
+                    }
                     5 -> Column {
                         if (acikKlasor == null) GeriBaslik(stringResource(R.string.sekme_klasor)) { sekme = 2 }
                         Box(Modifier.weight(1f)) { KlasorEkrani(model, acikKlasor) { acikKlasor = it } }
                     }
-                    2 -> ListeEkrani(model, acikListe, mixAc = { sekme = 4 }, klasorAc = { sekme = 5 }) { acikListe = it }
+                    2 -> ListeEkrani(model, acikListe, mixAc = { sekme = 4 }, klasorAc = { sekme = 5 }, kesmeAc = { sekme = 7 }) { acikListe = it }
                     6 -> AramaSayfasi(model)
                     else -> VideoEkrani(model, izinIste, { i -> kirpilanVideo = model.videolar.getOrNull(i) }) { i ->
                         model.duraklat()
@@ -301,7 +307,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
             }) { oynatilanVideo = null }
         }
         kirpilanVideo?.let { v -> VideoDuzenleyiciSayfasi(v, { model.videoTara() }) { kirpilanVideo = null } }
-        kirpilanSarki?.let { s -> SesDuzenleyiciSayfasi(model, s) { kirpilanSarki = null } }
+        kirpilanSarki?.let { s -> SesDuzenleyiciSayfasi(model, s, kesmeAc = { sekme = 7 }) { kirpilanSarki = null } }
         if (ekoAcik) EkolayzerEkrani({ ustRenk }) { ekoAcik = false }
         eklenecek?.let { s -> ListeSecDialog(model, s) { eklenecek = null } }
         if (menuUyku) UykuDialog { menuUyku = false }
@@ -348,7 +354,7 @@ fun UstBar(secili: Int, favSayi: Int, dans: Boolean, menuAc: () -> Unit, aramaAc
                 stringResource(R.string.sekme_favori) + if (favSayi > 0) " $favSayi" else "",
                 secili == 1
             ) { sec(1) }
-            Hap(stringResource(R.string.sekme_liste), secili == 2 || secili == 4 || secili == 5) { sec(2) }
+            Hap(stringResource(R.string.sekme_liste), secili == 2 || secili == 4 || secili == 5 || secili == 7) { sec(2) }
             Hap(stringResource(R.string.sekme_video), secili == 3) { sec(3) }
         }
     }
@@ -905,7 +911,7 @@ internal fun MenuOgesi(simge: androidx.compose.ui.graphics.vector.ImageVector, y
 }
 
 @Composable
-fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (Sarki) -> Unit, kirp: (Sarki) -> Unit, mix: Boolean = false, mixHazir: () -> Unit = {}) {
+fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (Sarki) -> Unit, kirp: (Sarki) -> Unit, mix: Boolean = false, mixHazir: () -> Unit = {}, kesme: Boolean = false) {
     val odakYonet0 = LocalFocusManager.current
     val klavye = LocalSoftwareKeyboardController.current
     // Klavyeyi gerçekten kapatır (sadece odağı bırakmak bazı telefonlarda yetmiyor)
@@ -956,8 +962,10 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
         }
     }
     // Mix'ler yalnızca Mix sekmesinde (ve favoriye eklenirse Favoriler'de) görünür
-    val temel = remember(model.sarkilar, model.favoriler, favori, mix) {
-        if (favori) model.sarkilar.filter { it.id in model.favoriler } else model.sarkilar.filter { it.mixMi == mix }
+    // Kırpılanlar (Şarkı Kesme) yalnızca kendi sekmesinde görünür
+    val temel = remember(model.sarkilar, model.favoriler, model.kesmeIdler, favori, mix, kesme) {
+        if (favori) model.sarkilar.filter { it.id in model.favoriler }
+        else model.sarkilar.filter { it.mixMi == mix && (it.id in model.kesmeIdler) == kesme }
     }
     if (!model.izinVar) {
         Column(
@@ -981,6 +989,8 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
         Bos(stringResource(R.string.bos_favori))
     } else if (mix && temel.isEmpty()) {
         Bos(stringResource(R.string.bos_mix))
+    } else if (kesme && temel.isEmpty()) {
+        Bos(stringResource(R.string.bos_kesme))
     } else {
         // Müziklerim/Favoriler içinde arama (sadece telefondaki şarkılar); sekme değişince sıfırlanır
         var yerelAra by remember { mutableStateOf("") }
@@ -1461,7 +1471,7 @@ private fun BolumKarti(simge: androidx.compose.ui.graphics.vector.ImageVector, a
 }
 
 @Composable
-fun ListeEkrani(model: Mp3Model, acik: String?, mixAc: () -> Unit, klasorAc: () -> Unit, ac: (String?) -> Unit) {
+fun ListeEkrani(model: Mp3Model, acik: String?, mixAc: () -> Unit, klasorAc: () -> Unit, kesmeAc: () -> Unit, ac: (String?) -> Unit) {
     var yeniDialog by remember { mutableStateOf(false) }
 
     var silinecek by remember { mutableStateOf<String?>(null) }
@@ -1477,10 +1487,14 @@ fun ListeEkrani(model: Mp3Model, acik: String?, mixAc: () -> Unit, klasorAc: () 
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     val mixSayi = model.sarkilar.count { it.mixMi }
-                    val klasorSayi = model.sarkilar.filter { !it.mixMi && it.klasor.isNotEmpty() }.distinctBy { it.klasor }.size
+                    val klasorSayi = model.sarkilar.filter { !it.mixMi && it.id !in model.kesmeIdler && it.klasor.isNotEmpty() }.distinctBy { it.klasor }.size
                     BolumKarti(Ikon.Karistir, stringResource(R.string.sekme_mix), stringResource(R.string.sarki_sayisi, mixSayi), Color(0xFF5A2D82), Modifier.weight(1f), mixAc)
                     BolumKarti(Ikon.Klasor, stringResource(R.string.sekme_klasor), stringResource(R.string.klasor_sayisi, klasorSayi), Color(0xFF1E6B52), Modifier.weight(1f), klasorAc)
                 }
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                val kesmeSayi = model.sarkilar.count { it.id in model.kesmeIdler }
+                BolumKarti(Ikon.Makas, stringResource(R.string.sekme_kesme), stringResource(R.string.sarki_sayisi, kesmeSayi), Color(0xFFB45309), Modifier.fillMaxWidth(), kesmeAc)
             }
             gridItems(model.listeler.keys.toList(), key = { it }) { ad ->
                 ListeKarti(model, ad, { ac(ad) }, { silinecek = ad })
@@ -2223,8 +2237,8 @@ fun SeritAyirac() {
 /** Klasörler sekmesi: şarkılar bulundukları klasöre göre gruplanır; klasöre dokununca içindekiler açılır. */
 @Composable
 fun KlasorEkrani(model: Mp3Model, acik: String?, ac: (String?) -> Unit) {
-    val klasorler = remember(model.sarkilar) {
-        model.sarkilar.filter { !it.mixMi && it.klasor.isNotEmpty() }
+    val klasorler = remember(model.sarkilar, model.kesmeIdler) {
+        model.sarkilar.filter { !it.mixMi && it.id !in model.kesmeIdler && it.klasor.isNotEmpty() }
             .groupBy { it.klasor }
             .toList()
             .sortedBy { it.first.substringAfterLast('/').lowercase() }
