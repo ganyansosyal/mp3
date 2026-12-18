@@ -1,3 +1,7 @@
 <resources>
-    <style name="Theme.App" parent="android:Theme.Material.NoActionBar" />
+    <style name="Theme.App" parent="android:Theme.Material.NoActionBar">
+        <!-- Varsayılan gri pencere zemini yerine uygulamanın koyu yeşil zemini -->
+        <item name="android:windowBackground">@drawable/acilis_zemin</item>
+        <item name="android:colorBackground">#FF111D1A</item>
+    </style>
 </resources>
