@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.App" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@drawable/acilis_zemin</item>
+        <item name="android:colorBackground">#FF111D1A</item>
+        <!-- Android 12+: sistem açılış ekranı (uygulama simgesi) bu renkte açılır -->
+        <item name="android:windowSplashScreenBackground">#FF223A33</item>
+    </style>
+</resources>
