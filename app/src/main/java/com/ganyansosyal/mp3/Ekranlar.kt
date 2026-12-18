@@ -148,7 +148,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     // 0 = mini oynatıcı, 1 = tam oynatıcı. Süre/eğri oynatıcı geçişiyle aynı.
     val kapakGecis = animateFloatAsState(
         if (tamEkran) 1f else 0f,
-        tween(if (tamEkran) 750 else 650, easing = androidx.compose.animation.core.CubicBezierEasing(0.4f, 0f, 0.2f, 1f)),
+        tween(600, easing = androidx.compose.animation.core.CubicBezierEasing(0.3f, 0f, 0.2f, 1f)),
         label = "kapakGecis"
     )
     var oynatilanVideo by remember { mutableStateOf<Int?>(null) }
@@ -199,7 +199,8 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
         drawerContent = {
             MenuPaneli(
                 ustRenk = { ustRenk },
-                dans = model.caliyor,
+                // Menü kayarken penguen dansı durur: açılış/kapanış kare atlamasın
+                dans = model.caliyor && !cekmece.isAnimationRunning,
                 gucYuzde = model.guclendirme,
                 eko = { kapsam.launch { cekmece.close() }; ekoAcik = true },
                 guc = { kapsam.launch { cekmece.close() }; menuGuc = true },
@@ -274,7 +275,16 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
         if (kapakGecis.value > 0f) {
             Box(
                 Modifier.fillMaxSize().graphicsLayer {
-                    translationY = (1f - kapakGecis.value) * size.height
+                    // Yakınlaşarak netleşir: ölçek 1.15 -> 1, saydamlık 0 -> 1, bulanıklık -> 0
+                    val g = kapakGecis.value
+                    val ters = 1f - g
+                    scaleX = 1f + 0.15f * ters
+                    scaleY = 1f + 0.15f * ters
+                    alpha = g
+                    if (android.os.Build.VERSION.SDK_INT >= 31 && ters > 0.01f) {
+                        val r = 24f * ters
+                        renderEffect = androidx.compose.ui.graphics.BlurEffect(r, r)
+                    }
                 }
             ) {
                 TamOynatici(
