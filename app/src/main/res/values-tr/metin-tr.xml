@@ -151,6 +151,8 @@
 
     <!-- Video Klip Stüdyosu -->
     <string name="sekme_mix">Mix</string>
+    <string name="sekme_kesme">Şarkı Kesme</string>
+    <string name="bos_kesme">Henüz kesilmiş şarkı yok. Bir şarkıyı kırpınca burada görünür.</string>
     <string name="bos_mix">Henüz mix yok. Bir şarkının menüsünden birleştir.</string>
     <string name="klasor_sayisi">%1$d klasör</string>
     <string name="sekme_kesfet">Keşfet</string>
