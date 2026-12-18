@@ -9,12 +9,61 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import android.os.Bundle
+import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import com.google.common.collect.ImmutableList
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 import androidx.media3.session.MediaSessionService
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     private var oturum: MediaSession? = null
+
+    // Bildirimdeki X düğmesi: çalmayı durdurur ve bildirimi kapatır
+    private val kapatKomutu = SessionCommand("mp3_kapat", Bundle.EMPTY)
+
+    private fun kapatDugmesi(): CommandButton {
+        val turkce = resources.configuration.locales[0].language == "tr"
+        return CommandButton.Builder()
+            .setDisplayName(if (turkce) "Kapat" else "Close")
+            .setIconResId(R.drawable.ic_kapat)
+            .setSessionCommand(kapatKomutu)
+            .build()
+    }
+
+    private val kapatGeriCagrisi = object : MediaSession.Callback {
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo
+        ): MediaSession.ConnectionResult {
+            val komutlar = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+                .add(kapatKomutu).build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                .setAvailableSessionCommands(komutlar)
+                .setCustomLayout(ImmutableList.of(kapatDugmesi()))
+                .build()
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle
+        ): ListenableFuture<SessionResult> {
+            if (customCommand.customAction == kapatKomutu.customAction) {
+                val p = session.player
+                p.pause()
+                sonSiraKaydet(p)
+                p.stop() // oynatıcı boşta kalınca bildirim kalkar, sıra korunur
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+            return super.onCustomCommand(session, controller, customCommand, args)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -55,6 +104,7 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         oturum = MediaSession.Builder(this, oynatici)
+            .setCallback(kapatGeriCagrisi)
             .setSessionActivity(ac)
             .setBitmapLoader(KapakYukleyici(this))
             .build()
