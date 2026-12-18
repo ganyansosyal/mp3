@@ -148,10 +148,9 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     // 0 = mini oynatıcı, 1 = tam oynatıcı. Süre/eğri oynatıcı geçişiyle aynı.
     val kapakGecis = animateFloatAsState(
         if (tamEkran) 1f else 0f,
-        tween(if (tamEkran) 400 else 420, easing = FastOutSlowInEasing),
+        tween(if (tamEkran) 300 else 260, easing = FastOutSlowInEasing),
         label = "kapakGecis"
     )
-    val kapakUcuyor by remember { derivedStateOf { kapakGecis.value > 0f && kapakGecis.value < 1f } }
     var oynatilanVideo by remember { mutableStateOf<Int?>(null) }
     var kirpilanVideo by remember { mutableStateOf<Video?>(null) }
     var kirpilanSarki by remember { mutableStateOf<Sarki?>(null) }
@@ -235,15 +234,13 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                     // Tam oynatıcı açılırken mini oynatıcı yumuşakça kaybolur, kapanırken geri gelir
                     val miniGorunur by animateFloatAsState(
                         if (tamEkran) 0f else 1f,
-                        tween(if (tamEkran) 320 else 420, easing = FastOutSlowInEasing),
+                        tween(if (tamEkran) 250 else 260, easing = FastOutSlowInEasing),
                         label = "miniGorunur"
                     )
                     Box(Modifier.graphicsLayer { alpha = miniGorunur }) {
                         MiniOynatici(
                             model,
-                            kapakKonum = { miniKapak = it },
-                            // Geçiş sürerken mini kapak gizli: yerine uçan kapak çizilir
-                            kapakAlfa = { if (kapakGecis.value > 0f && miniKapak != null && buyukKapak != null) 0f else 1f }
+                            kapakKonum = { miniKapak = it }
                         ) { tamEkran = true }
                     }
                 }
@@ -283,47 +280,19 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
             val k = kapakGecis.value * 0.5f
             if (k > 0f) drawRect(Color.Black.copy(alpha = k))
         })
+        // Oynatıcı alttan kayarak açılır/kapanır (uçan kapak yok, kapak el değiştirmez)
         AnimatedVisibility(
             visible = tamEkran,
-            // Yalnızca kayma: tam ekran katmanda AnimatedVisibility'nin fadeIn'i her karede ara tampon
-            // (offscreen) oluşturup takılma yapıyordu. Belirme aşağıda ucuz yolla yapılıyor.
-            // Kayma yok: büyük kapağın konumu sabit kalır, uçan kapak sabit hedefe gider
-            enter = androidx.compose.animation.EnterTransition.None,
-            exit = androidx.compose.animation.ExitTransition.None
+            enter = androidx.compose.animation.slideInVertically(tween(300, easing = FastOutSlowInEasing)) { it },
+            exit = androidx.compose.animation.slideOutVertically(tween(260, easing = FastOutSlowInEasing)) { it }
         ) {
-            val belirme by transition.animateFloat(
-                transitionSpec = {
-                    if (targetState == androidx.compose.animation.EnterExitState.Visible)
-                        tween(340, delayMillis = 110, easing = FastOutSlowInEasing)
-                    else tween(420, easing = FastOutSlowInEasing)
-                },
-                label = "oynaticiBelirme"
-            ) { durum -> if (durum == androidx.compose.animation.EnterExitState.Visible) 1f else 0f }
-            Box(
-                Modifier.fillMaxSize().graphicsLayer {
-                    alpha = belirme
-                    // Ara tampon yok: saydamlık her çizim işlemine ayrı uygulanır (çok daha ucuz)
-                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
-                }
-            ) {
+            Box(Modifier.fillMaxSize()) {
                 TamOynatici(
                     model,
                     { ekoAcik = true },
-                    kapakKonum = { buyukKapak = it },
-                    // Uçuş bitince gerçek kapak anında yerini alır (yarı saydam geçiş yok)
-                    kapakAlfa = {
-                        if (miniKapak == null || buyukKapak == null) 1f
-                        else if (kapakGecis.value >= 1f) 1f else 0f
-                    }
+                    kapakKonum = { buyukKapak = it }
                 ) { tamEkran = false }
             }
-        }
-        // Mini kapaktan büyük kapağa uçan ortak kapak
-        val ucanSarki = model.calan
-        val mk = miniKapak
-        val bk = buyukKapak
-        if (kapakUcuyor && ucanSarki != null && mk != null && bk != null) {
-            KapakGecisi(model, ucanSarki, mk, bk) { kapakGecis.value }
         }
         oynatilanVideo?.let { i ->
             VideoOynatici(model.videolar, i, { s ->
