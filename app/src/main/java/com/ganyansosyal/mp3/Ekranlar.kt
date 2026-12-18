@@ -32,6 +32,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -503,7 +504,7 @@ fun Kapak(albumId: Long, modifier: Modifier, koseler: Dp = 6.dp, sarkiId: Long =
         arandi = true
     }
     val gorsel = remember(bitmap) { bitmap?.asImageBitmap() }
-    // Büyük kapak: siyah bantlar kesilir, kapak ortada tam görünür, boşluğu kendi bulanık hali doldurur
+    // Büyük kapak: resmin içindeki siyah bantlar kesilir, sonra kare kutuya ortadan sığdırılır
     val bulanikGorsel by produceState<BulanikKapak?>(if (bulanik) BulanikOnbellek.al(albumId) else null, bitmap, bulanik) {
         val b = bitmap
         value = if (bulanik && b != null) withContext(Dispatchers.Default) { BulanikOnbellek.hazirla(albumId, b) } else null
@@ -513,19 +514,13 @@ fun Kapak(albumId: Long, modifier: Modifier, koseler: Dp = 6.dp, sarkiId: Long =
         contentAlignment = Alignment.Center
     ) {
         if (gorsel != null && bulanik) {
+            // Siyah bantları kesilmiş kapak, kareyi tamamen doldurur (ortadan kırpılır)
             val bk = bulanikGorsel
             if (bk != null) {
                 Image(
-                    bitmap = bk.arka,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium,
-                    modifier = Modifier.fillMaxSize()
-                )
-                Image(
                     bitmap = bk.on,
                     contentDescription = null,
-                    contentScale = ContentScale.Fit,
+                    contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -1859,14 +1854,12 @@ fun TamOynatici(
                 drawRect(Brush.verticalGradient(listOf(t, altTon(t))))
             }
     ) {
-    // Arka plan: kapağın bulanık hali. Ağır blur efekti yok: kapak 12x12 piksele küçültülüp
-    // ekrana gerilir, kendiliğinden bulanık görünür. Maliyeti sıfıra yakın, her Android sürümünde çalışır.
-    if (s != null && !SabitTema.acik) { // sabit temada düz renk kalsın
-        BulanikArka(model, s)
-        // Yazılar her kapakta okunsun diye koyu katman
+    // Arka plan: kapaktan alınan renkle düz geçiş (yukarıdaki drawBehind). Bulanık kapak arka planı kaldırıldı.
+    if (s != null && !SabitTema.acik) {
+        // Yazılar her kapakta okunsun diye hafif koyu katman
         Box(
             Modifier.fillMaxSize().background(
-                Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.35f), Color.Black.copy(alpha = 0.7f)))
+                Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.15f), Color.Black.copy(alpha = 0.45f)))
             )
         )
     }
@@ -1929,18 +1922,22 @@ fun TamOynatici(
                     }
                 )
             }
-            Box(Modifier.fillMaxWidth().height(HALKA_BOYUT)) {
-                BuyukKapak(
-                    model, s,
-                    Modifier.size(HALKA_BOYUT).align(Alignment.Center)
-                        .onGloballyPositioned { kapakKonum(it.boundsInRoot()) }
-                        .graphicsLayer { alpha = kapakAlfa() }
-                )
-                // Kapak değiştirme düğmesi kapağın İÇİNDE, sağ alt köşede durur
-                // Kapak uçarken düğme gizli kalır; uçuş bitince kapakla aynı anda belirir
-                Box(Modifier.size(HALKA_BOYUT).align(Alignment.Center).graphicsLayer { alpha = kapakAlfa() }) {
-                    Box(Modifier.align(Alignment.BottomEnd).padding(8.dp)) {
-                        KapakDugmesi(Ikon.ResimEkle) { kapakSec.launch("image/*") }
+            // Geniş kare: kapak, kenar boşlukları dışında ekranın tüm genişliğini kullanır (en çok 420dp)
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val kapakBoyu = if (maxWidth < 420.dp) maxWidth else 420.dp
+                Box(Modifier.fillMaxWidth().height(kapakBoyu)) {
+                    BuyukKapak(
+                        model, s,
+                        Modifier.size(kapakBoyu).align(Alignment.Center)
+                            .onGloballyPositioned { kapakKonum(it.boundsInRoot()) }
+                            .graphicsLayer { alpha = kapakAlfa() }
+                    )
+                    // Kapak değiştirme düğmesi kapağın İÇİNDE, sağ alt köşede durur
+                    // Kapak uçarken düğme gizli kalır; uçuş bitince kapakla aynı anda belirir
+                    Box(Modifier.size(kapakBoyu).align(Alignment.Center).graphicsLayer { alpha = kapakAlfa() }) {
+                        Box(Modifier.align(Alignment.BottomEnd).padding(8.dp)) {
+                            KapakDugmesi(Ikon.ResimEkle) { kapakSec.launch("image/*") }
+                        }
                     }
                 }
             }
