@@ -148,7 +148,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     // 0 = mini oynatıcı, 1 = tam oynatıcı. Süre/eğri oynatıcı geçişiyle aynı.
     val kapakGecis = animateFloatAsState(
         if (tamEkran) 1f else 0f,
-        tween(if (tamEkran) 300 else 260, easing = FastOutSlowInEasing),
+        tween(if (tamEkran) 750 else 650, easing = androidx.compose.animation.core.CubicBezierEasing(0.4f, 0f, 0.2f, 1f)),
         label = "kapakGecis"
     )
     var oynatilanVideo by remember { mutableStateOf<Int?>(null) }
@@ -226,13 +226,8 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
             },
             bottomBar = {
                 if (model.calan != null) {
-                    // Tam oynatıcı açılırken mini oynatıcı yumuşakça kaybolur, kapanırken geri gelir
-                    val miniGorunur by animateFloatAsState(
-                        if (tamEkran) 0f else 1f,
-                        tween(if (tamEkran) 250 else 260, easing = FastOutSlowInEasing),
-                        label = "miniGorunur"
-                    )
-                    Box(Modifier.graphicsLayer { alpha = miniGorunur }) {
+                    // Mini oynatıcı sabit kalır; tam oynatıcı üstüne kayar (tek animasyon, parça parça değil)
+                    Box {
                         MiniOynatici(
                             model,
                             kapakKonum = { miniKapak = it }
@@ -272,16 +267,16 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
         }
         // Oynatıcı açılırken arkadaki liste hafifçe kararır (yalnızca çizim aşamasında okunur)
         Box(Modifier.fillMaxSize().drawBehind {
-            val k = kapakGecis.value * 0.5f
+            val k = kapakGecis.value * 0.35f
             if (k > 0f) drawRect(Color.Black.copy(alpha = k))
         })
         // Oynatıcı alttan kayarak açılır/kapanır (uçan kapak yok, kapak el değiştirmez)
-        AnimatedVisibility(
-            visible = tamEkran,
-            enter = androidx.compose.animation.slideInVertically(tween(300, easing = FastOutSlowInEasing)) { it },
-            exit = androidx.compose.animation.slideOutVertically(tween(260, easing = FastOutSlowInEasing)) { it }
-        ) {
-            Box(Modifier.fillMaxSize()) {
+        if (kapakGecis.value > 0f) {
+            Box(
+                Modifier.fillMaxSize().graphicsLayer {
+                    translationY = (1f - kapakGecis.value) * size.height
+                }
+            ) {
                 TamOynatici(
                     model,
                     { ekoAcik = true },
