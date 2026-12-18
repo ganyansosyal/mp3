@@ -2,17 +2,20 @@ package com.ganyansosyal.mp3
 
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,27 +64,57 @@ object SabitTema {
     }
 }
 
-/** Menüdeki düğme; açılınca altında renk seçenekleri görünür. */
+/** Menüdeki kart: solda simge, ortada başlık + seçili renk adı, sağda aç/kapa anahtarı. Açılınca renkler görünür. */
 @Composable
 fun SabitTemaKarti() {
     val c = LocalContext.current
     val ton = LocalTon.current
     val turkce = c.resources.configuration.locales[0].language == "tr"
+    var acik by remember { mutableStateOf(false) }
+    val secili = SabitTema.hepsi[SabitTema.secili]
 
     Column(
         Modifier
             .fillMaxWidth()
             .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp)
-            .kalinYuzey({ kartZemin(ton(), false) }, 24.dp, 4.dp)
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .kalinYuzey({ kartZemin(ton(), acik) }, 24.dp, 4.dp)
+            .padding(horizontal = 8.dp, vertical = 5.dp)
     ) {
-        Text(
-            if (turkce) "Tema rengi" else "Theme color",
-            color = Color.White, fontSize = 15.sp,
-            modifier = Modifier.padding(vertical = 14.dp)
-        )
-        run {
-            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(40.dp).clip(CircleShape).background(if (acik) Color(0xFF1B5A38) else Yuzey),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Ikon.Palet, null, tint = if (acik) Vurgu else Color.White, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(if (turkce) "Tema rengi" else "Theme color", color = Color.White, fontSize = 15.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(secili.first))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        if (turkce) secili.second else secili.third,
+                        color = if (acik) Vurgu else Soluk, fontSize = 12.sp
+                    )
+                }
+            }
+            Switch(
+                checked = acik,
+                onCheckedChange = { acik = it },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.Black,
+                    checkedTrackColor = Vurgu,
+                    uncheckedThumbColor = Soluk,
+                    uncheckedTrackColor = Yuzey
+                )
+            )
+        }
+        AnimatedVisibility(acik) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
                 SabitTema.hepsi.forEachIndexed { i, (renk, ad, adEn) ->
                     val secildi = SabitTema.secili == i
                     Column(
