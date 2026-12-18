@@ -31,7 +31,8 @@ object SabitTema {
         Triple(Color(0xFF757575), "Gri", "Gray"),
         Triple(Color(0xFF7F4F41), "Kahve", "Brown"),
         Triple(Color(0xFF2D677F), "Petrol", "Teal"),
-        Triple(Color(0xFF315249), "Yeşil", "Green")
+        Triple(Color(0xFF315249), "Yeşil", "Green"),
+        Triple(Color(0xFF382423), "Koyu kahve", "Dark brown")
     )
     val hepsi get() = tonlar
 
@@ -60,7 +61,7 @@ object SabitTema {
     }
 }
 
-/** Menüdeki düğme; açılınca altında 4 renk görünür. */
+/** Menüdeki düğme; açılınca altında renk seçenekleri görünür. */
 @Composable
 fun SabitTemaKarti() {
     val c = LocalContext.current
