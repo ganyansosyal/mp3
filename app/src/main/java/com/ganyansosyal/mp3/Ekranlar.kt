@@ -161,17 +161,12 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     var ekoAcik by remember { mutableStateOf(false) }
     val favSayi = remember(model.sarkilar, model.favoriler) { model.sarkilar.count { it.id in model.favoriler } }
     val cekmece = rememberDrawerState(DrawerValue.Closed)
-    // Çalan şarkının kapak tonu; çalan yoksa eski mavi. Mini oynatıcıdaki aynı ton hesabı.
     val baglam = LocalContext.current
-    val kayitliTon = remember { SonTon.yukle(baglam); SonTon.renk }
-    // TEK renk kaynağı: ham hedef ton burada bir kez alınır, tek animasyonla yumuşatılır ve
-    // LocalTon ile tüm ekranlara (arka plan, kartlar, mini/tam oynatıcı, menü, diyalog) dağıtılır.
-    val akisKapakUrl = if (model.akisMi) model.akisParca?.kapak else null
-    val akisTonu = akisTon(akisKapakUrl)
+    // TEK renk kaynağı: seçili sabit tema. LocalTon ile tüm ekranlara (arka plan, kartlar,
+    // mini/tam oynatıcı, menü, diyalog) dağıtılır. Renk yalnızca kullanıcı tema seçince değişir.
     remember { SabitTema.yukle(baglam) }
-    val hedefTon = SabitTema.ton ?: if (akisKapakUrl != null) (akisTonu ?: kayitliTon ?: UstRenk)
-        else model.calan?.let { hamTon(it.albumId, it.id) } ?: UstRenk
-    val tonDurum = animateColorAsState(hedefTon, tween(700, easing = FastOutSlowInEasing), label = "ustRenk")
+    val hedefTon = SabitTema.ton
+    val tonDurum = animateColorAsState(hedefTon, tween(250, easing = FastOutSlowInEasing), label = "ustRenk")
     val ustRenk by tonDurum
     val tonGetir: () -> Color = remember(tonDurum) { { tonDurum.value } }
     val kapsam = rememberCoroutineScope()
@@ -1821,14 +1816,6 @@ fun TamOynatici(
             }
     ) {
     // Arka plan: kapaktan alınan renkle düz geçiş (yukarıdaki drawBehind). Bulanık kapak arka planı kaldırıldı.
-    if (s != null && !SabitTema.acik) {
-        // Yazılar her kapakta okunsun diye hafif koyu katman
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.15f), Color.Black.copy(alpha = 0.45f)))
-            )
-        )
-    }
     Column(
         Modifier
             .fillMaxSize()

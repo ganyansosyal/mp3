@@ -23,7 +23,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Sabit tema: açıkken her ekran seçilen tonu kullanır, kapalıyken kapak rengi geçerlidir. */
+/** Sabit tema: her ekran kullanıcının seçtiği tonu kullanır (kapak rengine göre değişim yok). */
 object SabitTema {
     // Tonlar ekran görüntülerinin en üst pikselinden ölçüldü
     private val tonlar = listOf(
@@ -36,28 +36,28 @@ object SabitTema {
     )
     val hepsi get() = tonlar
 
-    var acik by mutableStateOf(false)
-        private set
-    var secili by mutableStateOf(0)
+    private const val VARSAYILAN = 4 // Yeşil
+
+    var secili by mutableStateOf(VARSAYILAN)
         private set
     private var yuklendi = false
 
-    /** Sabit tema kapalıysa null. */
-    val ton: Color? get() = if (acik) tonlar[secili].first else null
+    /** Her ekranın kullandığı ton: her zaman seçili sabit tema. */
+    val ton: Color get() = tonlar[secili].first
 
     fun yukle(c: Context) {
         if (yuklendi) return
         yuklendi = true
         val p = c.getSharedPreferences("sabit_tema", Context.MODE_PRIVATE)
-        acik = p.getBoolean("acik", false)
-        secili = p.getInt("secili", 0).coerceIn(0, tonlar.lastIndex)
+        // Eskiden sabit temayı açmış kullanıcı seçtiği rengi korur; diğerleri Yeşil ile başlar
+        secili = if (p.getBoolean("acik", false)) p.getInt("secili", VARSAYILAN).coerceIn(0, tonlar.lastIndex)
+        else p.getInt("secili_v2", VARSAYILAN).coerceIn(0, tonlar.lastIndex)
     }
 
-    fun ayarla(c: Context, yeniAcik: Boolean = acik, yeniSecili: Int = secili) {
-        acik = yeniAcik
+    fun ayarla(c: Context, yeniSecili: Int) {
         secili = yeniSecili
         c.getSharedPreferences("sabit_tema", Context.MODE_PRIVATE).edit()
-            .putBoolean("acik", acik).putInt("secili", secili).apply()
+            .putBoolean("acik", false).putInt("secili_v2", secili).apply()
     }
 }
 
@@ -67,7 +67,6 @@ fun SabitTemaKarti() {
     val c = LocalContext.current
     val ton = LocalTon.current
     val turkce = c.resources.configuration.locales[0].language == "tr"
-    val kaydir by animateDpAsState(if (SabitTema.acik) 20.dp else 0.dp, label = "temaDugme")
 
     Column(
         Modifier
@@ -76,31 +75,17 @@ fun SabitTemaKarti() {
             .kalinYuzey({ kartZemin(ton(), false) }, 24.dp, 4.dp)
             .padding(horizontal = 8.dp, vertical = 4.dp)
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .toggleable(SabitTema.acik, role = Role.Switch) { SabitTema.ayarla(c, yeniAcik = it) },
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                Modifier
-                    .size(44.dp, 24.dp)
-                    .clip(CircleShape)
-                    .background(if (SabitTema.acik) Vurgu else Color(0x55FFFFFF))
-                    .padding(3.dp)
-            ) {
-                Box(Modifier.offset(x = kaydir).size(18.dp).clip(CircleShape).background(Color.White))
-            }
-            Spacer(Modifier.width(8.dp))
-            Text(if (turkce) "Sabit tema" else "Fixed theme", color = Color.White, fontSize = 15.sp)
-        }
-        AnimatedVisibility(SabitTema.acik) {
+        Text(
+            if (turkce) "Tema rengi" else "Theme color",
+            color = Color.White, fontSize = 15.sp,
+            modifier = Modifier.padding(vertical = 14.dp)
+        )
+        run {
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 SabitTema.hepsi.forEachIndexed { i, (renk, ad, adEn) ->
                     val secildi = SabitTema.secili == i
                     Column(
-                        Modifier.selectable(secildi, role = Role.RadioButton) { SabitTema.ayarla(c, yeniSecili = i) },
+                        Modifier.selectable(secildi, role = Role.RadioButton) { SabitTema.ayarla(c, i) },
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Box(

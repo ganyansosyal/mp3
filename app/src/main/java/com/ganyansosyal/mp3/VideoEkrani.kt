@@ -116,9 +116,8 @@ import kotlin.math.roundToInt
 @Composable
 fun VideoEkrani(model: Mp3Model, izinIste: () -> Unit, kirp: (Int) -> Unit, ac: (Int) -> Unit) {
     val ctx = LocalContext.current
-    // Çalan şarkının kapak tonu (arka planla aynı hesap); çalan yoksa son ton
-    val hedef = SabitTema.ton ?: model.calan?.let { hamTon(it.albumId, it.id) } ?: SonTon.renk ?: UstRenk
-    val vurguRenk by animateColorAsState(hslTon(hedef, 0f, 0.38f, 1f), tween(700), label = "videoVurgu")
+    val hedef = SabitTema.ton
+    val vurguRenk by animateColorAsState(hslTon(hedef, 0f, 0.38f, 1f), tween(250), label = "videoVurgu")
 
     var silinecek by remember { mutableStateOf<Video?>(null) }
     var bekleyen by remember { mutableStateOf<Video?>(null) }
