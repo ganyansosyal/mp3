@@ -4,7 +4,11 @@ import android.content.Context
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
@@ -95,11 +99,43 @@ fun hslTon(c: Color, dh: Float, dl: Float, alfa: Float): Color {
 
 /** Üç yumuşak daire: kapak renginden türeyen, ekrana göre oranlı. */
 fun DrawScope.yuvarlaklar(ton: Color, a: Float = DesenSiddeti) {
+    yuvarlakCiz(
+        hslTon(ton, 55f, 0.22f, 0.26f * a),
+        hslTon(ton, -25f, 0.22f, 0.22f * a),
+        hslTon(ton, 30f, 0.26f, 0.34f * a)
+    )
+}
+
+private fun DrawScope.yuvarlakCiz(c1: Color, c2: Color, c3: Color) {
     val w = size.width
     val h = size.height
-    drawCircle(hslTon(ton, 55f, 0.22f, 0.26f * a), w * 0.285f, Offset(w * 0.80f, h * 0.88f))
-    drawCircle(hslTon(ton, -25f, 0.22f, 0.22f * a), w * 0.361f, Offset(w * 0.08f, h * 0.52f))
-    drawCircle(hslTon(ton, 30f, 0.26f, 0.34f * a), w * 0.247f, Offset(w * 0.86f, h * 0.16f))
+    drawCircle(c1, w * 0.285f, Offset(w * 0.80f, h * 0.88f))
+    drawCircle(c2, w * 0.361f, Offset(w * 0.08f, h * 0.52f))
+    drawCircle(c3, w * 0.247f, Offset(w * 0.86f, h * 0.16f))
+}
+
+/**
+ * Gradyan + yuvarlak zemin. Fırça ve daire renkleri (HSL hesabı) yalnızca ton değişince yeniden
+ * üretilir; ton sabitken her çizimde sadece hazır nesneler çizilir. Tonu çizim aşamasında okur.
+ */
+fun Modifier.tonZemini(ton: () -> Color): Modifier = this.drawWithCache {
+    var son = Color.Unspecified
+    var firca: Brush = SolidColor(Color.Transparent)
+    var c1 = Color.Transparent
+    var c2 = Color.Transparent
+    var c3 = Color.Transparent
+    onDrawBehind {
+        val t = ton()
+        if (t != son) {
+            son = t
+            firca = Brush.verticalGradient(listOf(t, altTon(t)))
+            c1 = hslTon(t, 55f, 0.22f, 0.26f * DesenSiddeti)
+            c2 = hslTon(t, -25f, 0.22f, 0.22f * DesenSiddeti)
+            c3 = hslTon(t, 30f, 0.26f, 0.34f * DesenSiddeti)
+        }
+        drawRect(firca)
+        yuvarlakCiz(c1, c2, c3)
+    }
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)

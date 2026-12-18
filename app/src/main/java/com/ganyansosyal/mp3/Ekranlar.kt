@@ -218,10 +218,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
         Modifier
             .fillMaxSize()
             .background(Zemin)
-            .drawBehind {
-                drawRect(Brush.verticalGradient(listOf(ustRenk, altTon(ustRenk))))
-                yuvarlaklar(ustRenk)
-            }
+            .tonZemini { ustRenk }
     ) {
         Scaffold(
             containerColor = Color.Transparent,
@@ -2178,10 +2175,7 @@ fun MenuPaneli(ustRenk: () -> Color, dans: Boolean, gucYuzde: Int, eko: () -> Un
         Column(
             Modifier
                 .fillMaxSize()
-                .drawBehind {
-                    drawRect(Brush.verticalGradient(listOf(ustRenk(), altTon(ustRenk()))))
-                    yuvarlaklar(ustRenk())
-                }
+                .tonZemini(ustRenk)
                 .verticalScroll(rememberScrollState())
         ) {
             Row(
