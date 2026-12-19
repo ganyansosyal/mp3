@@ -154,9 +154,8 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     // 0 = mini oynatıcı, 1 = tam oynatıcı. Süre/eğri oynatıcı geçişiyle aynı.
     val kapakGecis = animateFloatAsState(
         if (tamEkran) 1f else 0f,
-        // Açılış 450 ms (alttan kayma), kapanış 600 ms (yakınlaşarak solma)
-        if (tamEkran) androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 380f)
-        else tween(600, easing = androidx.compose.animation.core.CubicBezierEasing(0.3f, 0f, 0.2f, 1f)),
+        // Açılış ve kapanış aynı: 240 ms, aynı eğri (kapanış açılışın tersi)
+        tween(240, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)),
         label = "kapakGecis"
     )
     var oynatilanVideo by remember { mutableStateOf<Int?>(null) }
@@ -284,11 +283,10 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
         // Kendi katmanında (graphicsLayer): animasyon sırasında yalnızca katman alfası değişir, arkadaki liste yeniden kaydedilmez
         Box(
             Modifier.fillMaxSize()
-                .graphicsLayer { alpha = (kapakGecis.value / 0.5f).coerceIn(0f, 1f) * 0.30f }
+                .graphicsLayer { alpha = kapakGecis.value * 0.30f }
                 .background(Color.Black)
         )
-        // Açılış: oynatıcı alttan yukarı kayar. Kapanış: yakınlaşarak solar (ölçek 1 -> 1.15,
-        // saydamlık 1 -> 0, bulanıklık artar).
+        // Açılış: alttan yukarı kayar. Kapanış: aynı yoldan aşağı iner.
         // Oynatıcı şarkı varken hep hazır durur (açılırken sıfırdan kurulmaz); kapalıyken ekran dışında ve görünmez
         if (model.calan != null) {
             Box(
@@ -305,20 +303,11 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                             translationY = size.height
                             alpha = 0f
                         }
-                    } else if (tamEkran) {
-                        // Açılış: ekranın %42'si kadar alttan başlar, yukarı kayar; açılış bitene kadar blur/RenderEffect YOK
-                        // Şeffaflık yok: tam ekran panel sadece kayar (offscreen render yok = akıcı)
+                    } else {
+                        // Açılış ve kapanış aynı hareket (ters yönde): sadece kayma. Şeffaflık, ölçek, blur YOK.
                         translationY = size.height * ters
                         alpha = 1f
                         renderEffect = null
-                    } else {
-                        scaleX = 1f + 0.15f * ters
-                        scaleY = 1f + 0.15f * ters
-                        alpha = g
-                        if (android.os.Build.VERSION.SDK_INT >= 31 && ters > 0.01f) {
-                            val r = 24f * ters
-                            renderEffect = androidx.compose.ui.graphics.BlurEffect(r, r)
-                        }
                     }
                 }
             ) {
