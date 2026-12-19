@@ -280,8 +280,6 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                 }
             }
         }
-        // Noel: ekran üstü kar yağışı (tek Canvas, 30 parçacık, kendi katmanında). Tam oynatıcı açıkken zaten görünmez: çizilmez.
-        if (Noel.acik && Noel.kar && !tamEkran) KarYagisi()
         // Layered Dim: önce alttaki ekran hafifçe kararır (scrim player'dan önce tamamlanır), sonra player kayar
         // Kendi katmanında (graphicsLayer): animasyon sırasında yalnızca katman alfası değişir, arkadaki liste yeniden kaydedilmez
         Box(
@@ -347,8 +345,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
 @Composable
 fun UstBar(secili: Int, favSayi: Int, dans: Boolean, menuAc: () -> Unit, aramaAc: () -> Unit, sec: (Int) -> Unit) {
     val ton = LocalTon.current
-    Box(Modifier.statusBarsPadding()) {
-    Column {
+    Column(Modifier.statusBarsPadding()) {
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -357,18 +354,13 @@ fun UstBar(secili: Int, favSayi: Int, dans: Boolean, menuAc: () -> Unit, aramaAc
             Spacer(Modifier.width(4.dp))
             Penguen(36.dp, dans)
             Spacer(Modifier.width(8.dp))
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = stringResource(R.string.app_name),
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
-                if (Noel.acik) {
-                    Spacer(Modifier.width(8.dp))
-                    Noel2027Rozet()
-                }
-            }
+            Text(
+                text = stringResource(R.string.app_name),
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                modifier = Modifier.weight(1f)
+            )
             // Büyüteç internette arar; Müziklerim ve Mix kendi arama kutusunu kullanır
             if (secili == 0) {
                 Box(Modifier.size(36.dp).kalinYuzey({ yuzeyZemin(ton()) }, 18.dp, 3.dp)) {
@@ -389,9 +381,6 @@ fun UstBar(secili: Int, favSayi: Int, dans: Boolean, menuAc: () -> Unit, aramaAc
             Hap(stringResource(R.string.sekme_liste), secili == 2 || secili == 4 || secili == 5 || secili == 7) { sec(2) }
             Hap(stringResource(R.string.sekme_video), secili == 3) { sec(3) }
         }
-    }
-    // Noel: üst barın üstüne biner (yer kaplamaz, dokunmayı yutmaz); sekmelere kadar inen akan LED sarkıtlar
-    if (Noel.acik) PeriIsiklari(Modifier.matchParentSize())
     }
 }
 
@@ -1673,11 +1662,9 @@ fun MiniOynatici(
                 .clip(RoundedCornerShape(50))
                 .drawBehind {
                     val t = ton()
-                    // Noel: ton neredeyse siyah olduğu için oynatıcı zeminde kaybolurdu; belirgin, sıcak bordo yüzey
-                    if (Noel.acik) drawRect(Brush.horizontalGradient(listOf(Color(0xFF5A2330), Color(0xFF3A1520))))
-                    else drawRect(Brush.horizontalGradient(listOf(t, lerp(t, Color.Black, 0.45f))))
+                    drawRect(Brush.horizontalGradient(listOf(t, lerp(t, Color.Black, 0.45f))))
                 }
-                .border(1.5.dp, if (Noel.acik) NoelVurgu.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
+                .border(1.5.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
                 .clickable(onClick = ac)
                 .padding(start = 5.dp, top = 5.dp, end = 10.dp, bottom = 5.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -1697,7 +1684,7 @@ fun MiniOynatici(
                     val yer = androidx.compose.ui.geometry.Offset(kalin / 2f, kalin / 2f)
                     val boy = androidx.compose.ui.geometry.Size(size.width - kalin, size.height - kalin)
                     drawArc(Color.White.copy(alpha = 0.25f), -90f, 360f, false, yer, boy, style = Stroke(kalin))
-                    drawArc(if (Noel.acik) NoelVurgu else Color.White, -90f, 360f * oran, false, yer, boy, style = Stroke(kalin, cap = StrokeCap.Round))
+                    drawArc(Color.White, -90f, 360f * oran, false, yer, boy, style = Stroke(kalin, cap = StrokeCap.Round))
                 }
             }
             Spacer(Modifier.width(8.dp))
@@ -2212,10 +2199,6 @@ fun MenuPaneli(ustRenk: () -> Color, dans: Boolean, gucYuzde: Int, eko: () -> Un
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold
                 )
-                if (Noel.acik) {
-                    Spacer(Modifier.width(8.dp))
-                    Noel2027Rozet()
-                }
             }
             MenuSatiri(Ikon.Ayar, stringResource(R.string.ekolayzer), ekoYazi, Ekolayzer.acik, eko)
             MenuSatiri(Ikon.Ses, stringResource(R.string.ses_guclendir), "%$gucYuzde", gucYuzde > 0, guc)
@@ -2227,7 +2210,6 @@ fun MenuPaneli(ustRenk: () -> Color, dans: Boolean, gucYuzde: Int, eko: () -> Un
                 uyku
             )
             SabitTemaKarti()
-            NoelKarti()
             WifiMenuKarti(wifi)
             val ctx = androidx.compose.ui.platform.LocalContext.current
             MenuSatiri(Ikon.Yildiz, stringResource(R.string.bizi_puanla), stringResource(R.string.bizi_puanla_alt), false) {
@@ -2250,7 +2232,7 @@ fun MenuSatiri(simge: ImageVector, yazi: String, alt: String?, aktif: Boolean, t
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.size(40.dp).clip(CircleShape).background(if (aktif) AktifIkonZemin else Yuzey),
+            Modifier.size(40.dp).clip(CircleShape).background(if (aktif) Color(0xFF1B5A38) else Yuzey),
             contentAlignment = Alignment.Center
         ) {
             Icon(simge, null, tint = if (aktif) Vurgu else Color.White, modifier = Modifier.size(20.dp))

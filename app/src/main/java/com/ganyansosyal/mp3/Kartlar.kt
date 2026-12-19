@@ -13,10 +13,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.graphics.ClipOp
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.Color
@@ -34,11 +30,10 @@ val LocalTon = staticCompositionLocalOf<() -> Color> { { UstRenk } }
 
 /** Kart zemini: gri YOK, doğrudan kapak renginin koyusu. Çalan şarkı: kapak rengi + hafif yeşil. */
 fun kartZemin(ton: Color, secili: Boolean): Color =
-    if (Noel.acik) (if (secili) NoelKartAktif else NoelKart)
-    else if (secili) lerp(VurguZemin, ton, 0.65f) else lerp(ton, Color.Black, 0.30f)
+    if (secili) lerp(VurguZemin, ton, 0.65f) else lerp(ton, Color.Black, 0.30f)
 
 /** Çip, arama kutusu, ikincil düğmeler için zemin (kartla aynı renk ailesi). */
-fun yuzeyZemin(ton: Color): Color = if (Noel.acik) NoelKart else lerp(ton, Color.Black, 0.30f)
+fun yuzeyZemin(ton: Color): Color = lerp(ton, Color.Black, 0.30f)
 
 /** Kalınlık şeridinin rengi: zeminin koyusu. */
 fun kenarRenk(z: Color): Color = lerp(z, Color.Black, 0.55f)
@@ -59,51 +54,25 @@ fun Modifier.kalinYuzey(
         this
             .clip(RoundedCornerShape(koseler))
             .drawBehind {
-                val z = zemin()
-                val govde = androidx.compose.ui.geometry.Size(size.width, size.height - kalinlik.toPx())
-                if (Noel.acik) {
-                    // Yarı saydam kartın altından kalınlık şeridi sızmasın: şerit yalnızca gövdenin dışına çizilir
-                    val yol = Path().apply {
-                        addRoundRect(RoundRect(0f, 0f, govde.width, govde.height, CornerRadius(koseler.toPx())))
-                    }
-                    clipPath(yol, ClipOp.Difference) { drawRect(kenarRenk(z)) }
-                    drawPath(yol, z)
-                    noelKenar(govde.width, govde.height, koseler.toPx())
-                } else {
-                    drawRect(kenarRenk(z))
-                    drawRoundRect(z, size = govde, cornerRadius = CornerRadius(koseler.toPx()))
-                }
+                drawRect(kenarRenk(zemin()))
+                drawRoundRect(
+                    zemin(),
+                    size = androidx.compose.ui.geometry.Size(size.width, size.height - kalinlik.toPx()),
+                    cornerRadius = CornerRadius(koseler.toPx())
+                )
             }
     } else {
         this
             .drawBehind {
-                if (Noel.acik) {
-                    // Şerit, (yarı saydam) gövdenin altına sızmasın: gövde alanı kırpılıp dışarıda kalan kısım çizilir
-                    val yol = Path().apply {
-                        addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(koseler.toPx())))
-                    }
-                    clipPath(yol, ClipOp.Difference) {
-                        drawRoundRect(
-                            kenarRenk(zemin()),
-                            topLeft = Offset(0f, kalinlik.toPx()),
-                            size = size,
-                            cornerRadius = CornerRadius(koseler.toPx())
-                        )
-                    }
-                } else {
-                    drawRoundRect(
-                        kenarRenk(zemin()),
-                        topLeft = Offset(0f, kalinlik.toPx()),
-                        size = size,
-                        cornerRadius = CornerRadius(koseler.toPx())
-                    )
-                }
+                drawRoundRect(
+                    kenarRenk(zemin()),
+                    topLeft = Offset(0f, kalinlik.toPx()),
+                    size = size,
+                    cornerRadius = CornerRadius(koseler.toPx())
+                )
             }
             .clip(RoundedCornerShape(koseler))
-            .drawBehind {
-                drawRect(zemin())
-                if (Noel.acik) noelKenar(size.width, size.height, koseler.toPx())
-            }
+            .drawBehind { drawRect(zemin()) }
     }
 
 
@@ -139,8 +108,6 @@ fun KalinKart(
                     // Daire motifi kalın kenar şeridinin üstüne binmesin
                     clipRect(0f, 0f, size.width, size.height - 4.dp.toPx()) {
                         daireMotifi(kartZemin(ton(), secili), secili)
-                        // Noel: çalan/aktif kartın üstünde ince kar şeridi
-                        if (secili && Noel.acik) karSeridi()
                     }
                 }
                 .then(if (tikla != null) Modifier.clickable(onClick = tikla) else Modifier)

@@ -9,7 +9,6 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
@@ -18,27 +17,23 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-// Aşağıdaki renkler Noel/2027 modu açıkken kadife bordo paletine geçer (NoelTema.kt).
-// Getter oldukları için çağıran yerler değişmez; çizim aşamasında okununca yalnızca yeniden çizim olur.
-val Zemin: Color get() = if (Noel.acik) NoelZemin else Color(0xFF121212)
-val Kart: Color get() = if (Noel.acik) NoelKart else Color(0xFF1E1E1E)
-val Yuzey: Color get() = if (Noel.acik) NoelYuzey else Color(0xFF282828)
-val Soluk: Color get() = if (Noel.acik) NoelGumus else Color(0xFFB3B3B3)
+val Zemin = Color(0xFF121212)
+val Kart = Color(0xFF1E1E1E)
+val Yuzey = Color(0xFF282828)
+val Soluk = Color(0xFFB3B3B3)
 val UstRenk = Color(0xFF2D677F) // üst gradyan başlangıcı (varsayılan Petrol teması)
 val VarsayilanTon = Color(0xFF2B3A4A) // kapağı olmayan şarkıda mini/tam oynatıcı rengi
 
-// Tek yerden değişir: Spotify yeşili (Noel modunda sıcak altın). Mavi isterseniz 0xFF2196F3 yapın.
-val Vurgu: Color get() = if (Noel.acik) NoelVurgu else Color(0xFF1ED760)
+// Tek yerden değişir: Spotify yeşili. Mavi isterseniz 0xFF2196F3 yapın.
+val Vurgu = Color(0xFF1ED760)
 
 // Kart kenarları (boyut değiştirmez, sadece çizgi ve zemin)
-val Cerceve: Color get() = if (Noel.acik) NoelKenar else Color(0x33FFFFFF)
+val Cerceve = Color(0x33FFFFFF)
 val KartZemin = Color(0x0FFFFFFF)
 val VurguZemin = Color(0xFF12402A)
-/** Menüde aktif satırın yuvarlak ikon zemini. */
-val AktifIkonZemin: Color get() = if (Noel.acik) NoelAktifIkon else Color(0xFF1B5A38)
 
 // Gradyanın alt ucu: siyaha değil, aynı rengin çok hafif koyusu (0f = hiç koyulaşma, 1f = siyah)
-fun altTon(c: Color): Color = lerp(c, Color.Black, if (Noel.acik) 0.40f else 0.65f)
+fun altTon(c: Color): Color = lerp(c, Color.Black, 0.65f)
 
 /** Son görülen kapak tonu: uygulama açılırken ve şarkı değişirken yanlış renk yanıp sönmesin diye saklanır. */
 object SonTon {
@@ -147,17 +142,7 @@ fun Modifier.tonZemini(ton: () -> Color): Modifier = this.drawWithCache {
 @Composable
 fun Mp3Tema(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = if (Noel.acik) {
-            darkColorScheme(
-                primary = NoelVurgu,
-                onPrimary = Color.Black,
-                background = NoelZemin,
-                surface = NoelZemin,
-                surfaceVariant = NoelKart.compositeOver(NoelZemin),
-                onBackground = NoelKar,
-                onSurface = NoelKar
-            )
-        } else darkColorScheme(
+        colorScheme = darkColorScheme(
             primary = Vurgu,
             onPrimary = Color.Black,
             background = Zemin,

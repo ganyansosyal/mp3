@@ -15,7 +15,7 @@ class App : Application() {
             Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
             // getSharedPreferences dosyayı arka planda okumaya başlatır; ana iş parçacığı sonra
             // aynı dosyayı istediğinde bekleme olmaz. "listeler" içinde tüm kütüphane önbelleği var (en büyük dosya).
-            for (ad in listOf("listeler", "durum", "ekolayzer", "ton", "sabit_tema", "noel_tema", "kirpilan", "indmeta")) {
+            for (ad in listOf("listeler", "durum", "ekolayzer", "ton", "sabit_tema", "kirpilan", "indmeta")) {
                 getSharedPreferences(ad, MODE_PRIVATE)
             }
             // Özel kapağı olan şarkıların listesi (yalnızca dosya adları okunur, resim yüklenmez)
