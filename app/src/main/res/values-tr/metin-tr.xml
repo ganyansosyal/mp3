@@ -1,6 +1,5 @@
 <resources>
     <string name="sekme_muzik">Müziklerim</string>
-    <string name="sekme_tumu">Tümü</string>
     <string name="sekme_klasor">Klasörler</string>
     <string name="sekme_liste">Listelerim</string>
     <string name="bos_muzik">Müzik bulunamadı</string>
