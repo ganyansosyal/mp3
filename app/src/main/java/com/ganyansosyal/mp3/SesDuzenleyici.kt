@@ -11,8 +11,10 @@ import android.provider.MediaStore
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -93,6 +95,9 @@ private const val EN_AZ_MS = 1000f
 
 // Üstte saniye balonlarına ayrılan yükseklik
 private val BalonAlani = 30.dp
+
+// Dalganın iki yanında tutamaç topu için boşluk (top yarım kalmasın, parmak rahat tutsun)
+private val TutamacKenari = 18.dp
 
 /**
  * "Şarkıyı Kırp & Zil Sesi Yap" tam ekran düzenleyicisi.
@@ -412,59 +417,63 @@ private fun DalgaAlani(
             Modifier
                 .fillMaxSize()
                 .pointerInput(toplam) {
-                    var aktif = 0 // 0 yok, 1 başlangıç, 2 bitiş
-                    var fark = 0f
-                    val yakalama = 32.dp.toPx()
-                    detectDragGestures(
-                        onDragStart = { o ->
-                            val w = size.width.toFloat()
-                            val xb = basG / toplam * w
-                            val xe = bitG / toplam * w
-                            val eb = abs(o.x - xb)
-                            val ee = abs(o.x - xe)
-                            aktif = when {
-                                min(eb, ee) > yakalama -> 0
-                                eb < ee -> 1
-                                eb > ee -> 2
-                                o.x < xb -> 1
-                                else -> 2
-                            }
-                            fark = (if (aktif == 1) xb else xe) - o.x
-                            if (aktif != 0) haptik.performHapticFeedback(HapticFeedbackType.LongPress)
-                        },
-                        onDrag = { degisim, _ ->
-                            if (aktif != 0) {
-                                degisim.consume()
-                                val ms = (degisim.position.x + fark) / size.width * toplam
-                                if (aktif == 1) onBasG(ms) else onBitG(ms)
-                            }
-                        },
-                        onDragEnd = { aktif = 0 },
-                        onDragCancel = { aktif = 0 }
-                    )
-                }
-                .pointerInput(toplam) {
-                    detectTapGestures { o -> onTikG(o.x / size.width * toplam) }
+                    // Tutamaç ucundaki top tam görünsün diye dalga iki yandan içeri alınır;
+                    // dokunma alanı tüm genişliği ve geniş bir yakalama payını kapsar
+                    val kenar = TutamacKenari.toPx()
+                    val yakalama = 48.dp.toPx()
+                    awaitEachGesture {
+                        // Eşik beklemeden anında yakalanır: yavaş ya da hafif kayık çekişte de tutar
+                        val ilk = awaitFirstDown(requireUnconsumed = false)
+                        val w = size.width.toFloat()
+                        val u = (w - 2f * kenar).coerceAtLeast(1f)
+                        val xb = kenar + basG / toplam * u
+                        val xe = kenar + bitG / toplam * u
+                        val eb = abs(ilk.position.x - xb)
+                        val ee = abs(ilk.position.x - xe)
+                        val aktif = when {
+                            min(eb, ee) > yakalama -> 0
+                            eb < ee -> 1
+                            eb > ee -> 2
+                            ilk.position.x < xb -> 1
+                            else -> 2
+                        }
+                        if (aktif == 0) {
+                            // Tutamaç dışına dokunuş: bırakılınca oradan oynatır
+                            val kalkis = waitForUpOrCancellation()
+                            if (kalkis != null) onTikG(((kalkis.position.x - kenar) / u * toplam).coerceIn(0f, toplam))
+                            return@awaitEachGesture
+                        }
+                        haptik.performHapticFeedback(HapticFeedbackType.LongPress)
+                        ilk.consume()
+                        val fark = (if (aktif == 1) xb else xe) - ilk.position.x
+                        drag(ilk.id) { degisim ->
+                            degisim.consume()
+                            val ms = ((degisim.position.x + fark - kenar) / u * toplam)
+                            if (aktif == 1) onBasG(ms) else onBitG(ms)
+                        }
+                    }
                 }
         ) {
             val w = size.width
             val ust = BalonAlani.toPx()
             val yuk = size.height - ust
             val orta = ust + yuk / 2f
-            val xb = bas / toplam * w
-            val xe = bit / toplam * w
+            val kenar = TutamacKenari.toPx()
+            val u = w - 2f * kenar
+            val xb = kenar + bas / toplam * u
+            val xe = kenar + bit / toplam * u
 
             // Seçili aralığın zemini
             drawRect(vurgu.copy(alpha = 0.14f), Offset(xb, ust), Size(xe - xb, yuk))
 
             // Dalga çubukları: seçili aralıkta vurgu rengi, dışında soluk
             val n = dalga?.size ?: 120
-            val adim = w / n
+            val adim = u / n
             val en = 3.dp.toPx()
             for (i in 0 until n) {
                 val a = dalga?.get(i) ?: 0.06f
                 val h = (a * yuk * 0.9f).coerceAtLeast(en)
-                val x = i * adim + adim * 0.15f
+                val x = kenar + i * adim + adim * 0.15f
                 val icinde = (x + adim / 2f) in xb..xe
                 drawRoundRect(
                     color = if (icinde) vurgu else yazi.copy(alpha = 0.28f),
@@ -511,7 +520,8 @@ private fun DalgaAlani(
         Canvas(Modifier.fillMaxSize()) {
             val p = konum().toFloat()
             if (p in bas..bit) {
-                val x = p / toplam * size.width
+                val kenarP = TutamacKenari.toPx()
+                val x = kenarP + p / toplam * (size.width - 2f * kenarP)
                 val ust = BalonAlani.toPx()
                 drawLine(yazi, Offset(x, ust), Offset(x, size.height), 2.dp.toPx())
                 drawCircle(yazi, 4.dp.toPx(), Offset(x, ust))
