@@ -148,7 +148,8 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     // 0 = mini oynatıcı, 1 = tam oynatıcı. Süre/eğri oynatıcı geçişiyle aynı.
     val kapakGecis = animateFloatAsState(
         if (tamEkran) 1f else 0f,
-        tween(600, easing = androidx.compose.animation.core.CubicBezierEasing(0.3f, 0f, 0.2f, 1f)),
+        // Açılış 450 ms (alttan kayma), kapanış 600 ms (yakınlaşarak solma)
+        tween(if (tamEkran) 450 else 600, easing = androidx.compose.animation.core.CubicBezierEasing(0.3f, 0f, 0.2f, 1f)),
         label = "kapakGecis"
     )
     var oynatilanVideo by remember { mutableStateOf<Int?>(null) }
@@ -277,19 +278,24 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
             val k = kapakGecis.value * 0.35f
             if (k > 0f) drawRect(Color.Black.copy(alpha = k))
         })
-        // Oynatıcı alttan kayarak açılır/kapanır (uçan kapak yok, kapak el değiştirmez)
+        // Açılış: oynatıcı alttan yukarı kayar. Kapanış: yakınlaşarak solar (ölçek 1 -> 1.15,
+        // saydamlık 1 -> 0, bulanıklık artar).
         if (kapakGecis.value > 0f) {
             Box(
                 Modifier.fillMaxSize().graphicsLayer {
-                    // Yakınlaşarak netleşir: ölçek 1.15 -> 1, saydamlık 0 -> 1, bulanıklık -> 0
                     val g = kapakGecis.value
                     val ters = 1f - g
-                    scaleX = 1f + 0.15f * ters
-                    scaleY = 1f + 0.15f * ters
-                    alpha = g
-                    if (android.os.Build.VERSION.SDK_INT >= 31 && ters > 0.01f) {
-                        val r = 24f * ters
-                        renderEffect = androidx.compose.ui.graphics.BlurEffect(r, r)
+                    if (tamEkran) {
+                        translationY = size.height * ters
+                        renderEffect = null
+                    } else {
+                        scaleX = 1f + 0.15f * ters
+                        scaleY = 1f + 0.15f * ters
+                        alpha = g
+                        if (android.os.Build.VERSION.SDK_INT >= 31 && ters > 0.01f) {
+                            val r = 24f * ters
+                            renderEffect = androidx.compose.ui.graphics.BlurEffect(r, r)
+                        }
                     }
                 }
             ) {
