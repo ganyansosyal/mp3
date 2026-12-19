@@ -280,12 +280,17 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
         })
         // Açılış: oynatıcı alttan yukarı kayar. Kapanış: yakınlaşarak solar (ölçek 1 -> 1.15,
         // saydamlık 1 -> 0, bulanıklık artar).
-        if (kapakGecis.value > 0f) {
+        // Oynatıcı şarkı varken hep hazır durur (açılırken sıfırdan kurulmaz); kapalıyken ekran dışında ve görünmez
+        if (model.calan != null) {
             Box(
                 Modifier.fillMaxSize().graphicsLayer {
                     val g = kapakGecis.value
                     val ters = 1f - g
-                    if (tamEkran) {
+                    if (g <= 0f) {
+                        translationY = size.height
+                        alpha = 0f
+                        renderEffect = null
+                    } else if (tamEkran) {
                         translationY = size.height * ters
                         renderEffect = null
                     } else {
@@ -473,10 +478,10 @@ fun Kapak(albumId: Long, modifier: Modifier, koseler: Dp = 6.dp, sarkiId: Long =
         var b = KapakOnbellek.hazir(albumId)
         var deneme = 0
         // Başka iş parçacığı aynı kapağı çözerken al() null dönebilir: yok işaretlenene kadar (en fazla ~6 sn) tekrar dene
-        while (b == null && deneme < 60) {
+        while (b == null && deneme < 240) {
             b = withContext(Dispatchers.IO) { KapakOnbellek.al(context, albumId) }
             if (b != null || KapakOnbellek.yokMu(albumId)) break
-            delay(100); deneme++
+            delay(25); deneme++ // başka parça çözüyorsa kısa aralıkla tekrar bak: kapak 100 ms geç gelmesin
         }
         value = b
         arandi = true

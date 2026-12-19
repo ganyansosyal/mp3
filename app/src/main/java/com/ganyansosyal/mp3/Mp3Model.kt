@@ -221,8 +221,9 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
                 harita = sonuc.associateBy { it.id }
                 KapakOnbellek.yokTemizle()
                 onbellegeYaz(sonuc)
-                kapaklariIsit(sonuc)
             }
+            // Liste değişmese de kapaklar önceden yüklenir (açılışta önbellekten gelen listede eskiden hiç yüklenmiyordu)
+            kapaklariIsit(sonuc)
             yukleniyor = false
             geriYukle()
             // Yeni eklenen/indirilen şarkıların dalgası arka planda hazırlanır
@@ -235,7 +236,7 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
     private fun kapaklariIsit(liste: List<Sarki>) {
         val ctx = getApplication<Application>()
         viewModelScope.launch(Dispatchers.IO) {
-            liste.take(40).map { it.albumId }.distinct().forEach { KapakOnbellek.al(ctx, it) }
+            liste.take(150).map { it.albumId }.distinct().forEach { KapakOnbellek.al(ctx, it) }
         }
     }
 
