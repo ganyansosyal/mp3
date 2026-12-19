@@ -155,7 +155,8 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     val kapakGecis = animateFloatAsState(
         if (tamEkran) 1f else 0f,
         // Açılış 450 ms (alttan kayma), kapanış 600 ms (yakınlaşarak solma)
-        tween(if (tamEkran) 450 else 600, easing = androidx.compose.animation.core.CubicBezierEasing(0.3f, 0f, 0.2f, 1f)),
+        if (tamEkran) androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 380f)
+        else tween(600, easing = androidx.compose.animation.core.CubicBezierEasing(0.3f, 0f, 0.2f, 1f)),
         label = "kapakGecis"
     )
     var oynatilanVideo by remember { mutableStateOf<Int?>(null) }
@@ -179,6 +180,8 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     val kapsam = rememberCoroutineScope()
 
     LaunchedEffect(model.caliyor, tamEkran) {
+        // Açılış animasyonu bitene kadar bekle: ağır iş animasyon karesine binmesin
+        if (tamEkran) delay(500)
         model.konumuYenile()
         while (model.caliyor) {
             delay(if (tamEkran) 500 else 1000)
@@ -304,8 +307,9 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                         }
                     } else if (tamEkran) {
                         // Açılış: ekranın %42'si kadar alttan başlar, yukarı kayar; açılış bitene kadar blur/RenderEffect YOK
-                        translationY = size.height * 0.42f * ters
-                        alpha = (g / 0.3f).coerceIn(0f, 1f)
+                        // Şeffaflık yok: tam ekran panel sadece kayar (offscreen render yok = akıcı)
+                        translationY = size.height * ters
+                        alpha = 1f
                         renderEffect = null
                     } else {
                         scaleX = 1f + 0.15f * ters
