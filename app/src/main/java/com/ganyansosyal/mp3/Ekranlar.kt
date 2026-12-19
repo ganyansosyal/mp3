@@ -142,6 +142,14 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     var acikListe by remember { mutableStateOf<String?>(null) }
     var acikKlasor by remember { mutableStateOf<String?>(null) }
     var tamEkran by remember { mutableStateOf(false) }
+    // Isınma: player görünmezken (neredeyse sıfır alfa) bir kez çizilir; ilk çizim maliyeti açılış anına binmez.
+    var oynaticiIsin by remember { mutableStateOf(true) }
+    val calanIdIsin = model.calanId
+    LaunchedEffect(calanIdIsin) {
+        oynaticiIsin = true
+        delay(250)
+        oynaticiIsin = false
+    }
     // Mini kapak ile büyük kapağın ekrandaki konumları (ortak geçiş için)
     // 0 = mini oynatıcı, 1 = tam oynatıcı. Süre/eğri oynatıcı geçişiyle aynı.
     val kapakGecis = animateFloatAsState(
@@ -284,12 +292,16 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                 Modifier.fillMaxSize().graphicsLayer {
                     val g = kapakGecis.value
                     val ters = 1f - g
-                    // Katman türü tüm geçiş boyunca SABİT: alpha 1 <-> <1 geçişinde katman açılıp kapanmasın
-                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
                     if (g <= 0f) {
-                        translationY = size.height
-                        alpha = 0f
                         renderEffect = null
+                        if (oynaticiIsin) {
+                            // Isınma karesi: ekranda ama göz görmez (%1); GPU kapak, gradyan ve yazıları hazırlar
+                            translationY = 0f
+                            alpha = 0.01f
+                        } else {
+                            translationY = size.height
+                            alpha = 0f
+                        }
                     } else if (tamEkran) {
                         // Açılış: ekranın %42'si kadar alttan başlar, yukarı kayar; açılış bitene kadar blur/RenderEffect YOK
                         translationY = size.height * 0.42f * ters
