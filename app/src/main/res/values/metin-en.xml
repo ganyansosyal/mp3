@@ -9,6 +9,7 @@
     <string name="izin_metin">Allow access to your music files to see your songs.</string>
     <string name="izin_ver">Allow</string>
     <string name="yeni_liste">New playlist</string>
+    <string name="yeni_liste_alt">Create</string>
     <string name="liste_adi">Playlist name</string>
     <string name="olustur">Create</string>
     <string name="iptal">Cancel</string>
