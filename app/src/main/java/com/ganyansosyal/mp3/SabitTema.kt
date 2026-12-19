@@ -39,7 +39,7 @@ object SabitTema {
     )
     val hepsi get() = tonlar
 
-    private const val VARSAYILAN = 4 // Yeşil
+    private const val VARSAYILAN = 3 // Petrol
 
     var secili by mutableStateOf(VARSAYILAN)
         private set
