@@ -1504,6 +1504,27 @@ private fun BolumKarti(simge: androidx.compose.ui.graphics.vector.ImageVector, a
     }
 }
 
+/** Listelerim'deki "Yeni liste" satırı: ince cam görünümlü, solda yeşil yuvarlak "+", sağda ok. */
+@Composable
+private fun YeniListeSatiri(modifier: Modifier, ac: () -> Unit) {
+    val sekil = RoundedCornerShape(18.dp)
+    Row(
+        modifier.clip(sekil)
+            .background(Color.White.copy(alpha = 0.08f))
+            .border(1.dp, Color.White.copy(alpha = 0.19f), sekil)
+            .clickable(onClick = ac).padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.size(34.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Vurgu),
+            contentAlignment = Alignment.Center
+        ) { Icon(Ikon.Ekle, null, tint = Color.Black, modifier = Modifier.size(20.dp)) }
+        Spacer(Modifier.width(12.dp))
+        Text(stringResource(R.string.yeni_liste), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
+        Text("›", color = Color.White.copy(alpha = 0.6f), fontSize = 22.sp)
+    }
+}
+
 @Composable
 fun ListeEkrani(model: Mp3Model, acik: String?, mixAc: () -> Unit, klasorAc: () -> Unit, kesmeAc: () -> Unit, ac: (String?) -> Unit) {
     var yeniDialog by remember { mutableStateOf(false) }
@@ -1528,26 +1549,17 @@ fun ListeEkrani(model: Mp3Model, acik: String?, mixAc: () -> Unit, klasorAc: () 
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 val kesmeSayi = model.sarkilar.count { it.id in model.kesmeIdler }
-                BolumKarti(Ikon.Makas, stringResource(R.string.sekme_kesme), stringResource(R.string.sarki_sayisi, kesmeSayi), Color(0xFFB45309), Modifier.fillMaxWidth(), kesmeAc)
+                // Kesme: Mix/Klasörler ile aynı boyda (yarım genişlik)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    BolumKarti(Ikon.Makas, stringResource(R.string.sekme_kesme), stringResource(R.string.sarki_sayisi, kesmeSayi), Color(0xFFB45309), Modifier.weight(1f), kesmeAc)
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                YeniListeSatiri(Modifier.fillMaxWidth()) { yeniDialog = true }
             }
             gridItems(model.listeler.keys.toList(), key = { it }) { ad ->
                 ListeKarti(model, ad, { ac(ad) }, { silinecek = ad })
-            }
-            // İnce tam genişlik "Yeni liste" düğmesi (kart boyutunda değil)
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Row(
-                    Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
-                        .border(1.5.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
-                        .clickable { yeniDialog = true }
-                        .padding(vertical = 10.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Ikon.Ekle, null, tint = Color.White, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.yeni_liste), color = Color.White, fontSize = 14.sp)
-                }
             }
         }
         silinecek?.let { ad ->
