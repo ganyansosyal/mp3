@@ -66,6 +66,12 @@ object ParcaliIndirici {
         }
     }
 
+    /** (inen bayt, toplam bayt); toplam bilinmiyorsa -1. İş yoksa null. */
+    fun bayt(id: Long): Pair<Long, Long>? {
+        val i = isler[id] ?: return null
+        return i.inen.get() to i.toplam
+    }
+
     fun iptal(id: Long) { isler[id]?.iptal = true }
 
     fun aktifSayisi(): Int = aktif.get()

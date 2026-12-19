@@ -6,6 +6,8 @@ import android.net.Uri
 import android.os.Environment
 import android.widget.Toast
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.CircularProgressIndicator
@@ -414,8 +416,17 @@ fun IndirDugmesi(parca: AkisParca, modifier: Modifier = Modifier) {
     ) {
         when (val d = gorunen) {
             is IndirmeDurumu.Suruyor ->
-                if (d.yuzde != null) CircularProgressIndicator(progress = { d.yuzde / 100f }, modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = Color(0xFF1ED760))
-                else CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = Color(0xFF1ED760))
+                if (d.yuzde != null) Box(Modifier.size(32.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    CircularProgressIndicator(
+                        progress = { d.yuzde / 100f }, modifier = Modifier.fillMaxSize(), strokeWidth = 2.5.dp,
+                        color = Color(0xFF1ED760), trackColor = Color.White.copy(alpha = 0.18f)
+                    )
+                    androidx.compose.material3.Text(
+                        "${d.yuzde}", color = Color.White, fontSize = 10.sp,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                    )
+                }
+                else CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp, color = Color(0xFF1ED760))
             is IndirmeDurumu.Bitti -> Icon(TamamIkonu, contentDescription = "İndirildi", tint = Color(0xFF1ED760))
             else -> Icon(IndirIkonu, contentDescription = "İndir", tint = Color.White)
         }

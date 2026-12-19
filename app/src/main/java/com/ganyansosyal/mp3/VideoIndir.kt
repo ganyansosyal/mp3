@@ -44,6 +44,12 @@ object VideoIndir {
         durumlar.remove(parca.id)
     }
 
+    private fun ilerle(id: String, yuzde: Int) {
+        val y = yuzde.coerceIn(0, 99)
+        val onceki = (durumlar[id] as? IndirmeDurumu.Suruyor)?.yuzde
+        if (onceki == null || y > onceki) durumlar[id] = IndirmeDurumu.Suruyor(y) // halka geri gitmez
+    }
+
     fun baslat(context: Context, parca: AkisParca, yukseklik: Int) {
         val uyg = context.applicationContext
         durumlar[parca.id] = IndirmeDurumu.Suruyor(null)
@@ -69,21 +75,31 @@ object VideoIndir {
                     if (d.any { it is IndirmeDurumu.Yok }) return@launch // iptal edildi
                     if (d.any { it is IndirmeDurumu.Hata }) throw Exception(ParcaliIndirici.sonHata)
                     if (d.all { it is IndirmeDurumu.Bitti }) break
-                    val yuzde = d.map { (it as? IndirmeDurumu.Suruyor)?.yuzde ?: if (it is IndirmeDurumu.Bitti) 100 else 0 }
-                    durumlar[parca.id] = IndirmeDurumu.Suruyor(yuzde.average().toInt().coerceAtMost(99))
+                    // İndirme toplam ilerlemenin %0-80'i: gerçek bayta göre (ses küçük, video büyük)
+                    val bayt = idler.mapNotNull { ParcaliIndirici.bayt(it) }
+                    val yuzde = if (bayt.size == idler.size && bayt.all { it.second > 0 }) {
+                        (bayt.sumOf { it.first } * 80 / bayt.sumOf { it.second }).toInt()
+                    } else {
+                        val ort = d.map { (it as? IndirmeDurumu.Suruyor)?.yuzde ?: if (it is IndirmeDurumu.Bitti) 100 else 0 }.average()
+                        (ort * 80 / 100).toInt()
+                    }
+                    ilerle(parca.id, yuzde)
                     delay(400)
                 }
                 iptaller.remove(parca.id)
 
-                // Birleştir (gerekirse)
+                // Birleştir (gerekirse): %80-90
+                ilerle(parca.id, 80)
                 if (kaynak.ses != null) {
-                    birlestir(gFile, sFile, cikis)
+                    birlestir(gFile, sFile, cikis) { f -> ilerle(parca.id, 80 + (f * 10).toInt()) }
                     gFile.delete(); sFile.delete()
                 } else {
                     cikis.delete(); gFile.renameTo(cikis)
                 }
 
-                kaydet(uyg, cikis)
+                // Galeriye kaydet: %90-100
+                ilerle(parca.id, 90)
+                kaydet(uyg, cikis) { f -> ilerle(parca.id, 90 + (f * 10).toInt()) }
                 durumlar[parca.id] = IndirmeDurumu.Bitti
                 ana { Toast.makeText(uyg, "Video indirildi", Toast.LENGTH_SHORT).show(); yenile?.invoke() }
                 return@launch
@@ -101,7 +117,7 @@ object VideoIndir {
     private fun ana(i: () -> Unit) = android.os.Handler(android.os.Looper.getMainLooper()).post(i)
 
     /** Görüntü ve sesi tek MP4'te birleştirir (yeniden kodlama yok, hızlı). */
-    private fun birlestir(goruntu: File, ses: File, cikis: File) {
+    private fun birlestir(goruntu: File, ses: File, cikis: File, ilerleme: (Float) -> Unit) {
         cikis.delete()
         val muxer = MediaMuxer(cikis.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         val gEx = MediaExtractor().apply { setDataSource(goruntu.path) }
@@ -114,8 +130,16 @@ object VideoIndir {
             val sHedef = muxer.addTrack(sEx.getTrackFormat(sIz))
             muxer.start()
             val tampon = ByteBuffer.allocate(8 * 1024 * 1024)
-            kopyala(gEx, muxer, gHedef, tampon)
-            kopyala(sEx, muxer, sHedef, tampon)
+            val toplam = (goruntu.length() + ses.length()).coerceAtLeast(1L)
+            var kopya = 0L
+            var son = -1
+            val say: (Int) -> Unit = { boy ->
+                kopya += boy
+                val y = (kopya * 100 / toplam).toInt()
+                if (y != son) { son = y; ilerleme(kopya.toFloat() / toplam) }
+            }
+            kopyala(gEx, muxer, gHedef, tampon, say)
+            kopyala(sEx, muxer, sHedef, tampon, say)
             muxer.stop()
         } finally {
             try { muxer.release() } catch (_: Throwable) { }
@@ -130,7 +154,7 @@ object VideoIndir {
         throw Exception("$tur izi yok")
     }
 
-    private fun kopyala(ex: MediaExtractor, muxer: MediaMuxer, hedef: Int, tampon: ByteBuffer) {
+    private fun kopyala(ex: MediaExtractor, muxer: MediaMuxer, hedef: Int, tampon: ByteBuffer, say: (Int) -> Unit) {
         val bilgi = MediaCodec.BufferInfo()
         while (true) {
             tampon.clear()
@@ -141,12 +165,28 @@ object VideoIndir {
             bilgi.presentationTimeUs = ex.sampleTime
             bilgi.flags = if (ex.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
             muxer.writeSampleData(hedef, tampon, bilgi)
+            say(boy)
             ex.advance()
         }
     }
 
     /** Filmler/Mp3 klasörüne kaydeder; galeri ve Video sekmesi görür. */
-    private fun kaydet(uyg: Context, f: File) {
+    /** Giriş akışını çıkışa kopyalar, ilerlemeyi (0..1) bildirir. */
+    private fun akisKopyala(giris: java.io.InputStream, cikis: java.io.OutputStream, toplam: Long, ilerleme: (Float) -> Unit) {
+        val tampon = ByteArray(256 * 1024)
+        var kopya = 0L
+        var son = -1
+        while (true) {
+            val n = giris.read(tampon)
+            if (n < 0) break
+            cikis.write(tampon, 0, n)
+            kopya += n
+            val y = (kopya * 100 / toplam.coerceAtLeast(1L)).toInt()
+            if (y != son) { son = y; ilerleme(kopya.toFloat() / toplam.coerceAtLeast(1L)) }
+        }
+    }
+
+    private fun kaydet(uyg: Context, f: File, ilerleme: (Float) -> Unit) {
         if (Build.VERSION.SDK_INT >= 29) {
             val cr = uyg.contentResolver
             val koleksiyon = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
@@ -158,7 +198,7 @@ object VideoIndir {
                 put(MediaStore.Video.Media.IS_PENDING, 1)
             }
             val uri = cr.insert(koleksiyon, v) ?: throw Exception("kaydedilemedi")
-            cr.openOutputStream(uri)?.use { out -> f.inputStream().use { it.copyTo(out) } }
+            cr.openOutputStream(uri)?.use { out -> f.inputStream().use { akisKopyala(it, out, f.length(), ilerleme) } }
                 ?: throw Exception("kaydedilemedi")
             cr.update(uri, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
             f.delete()
@@ -166,7 +206,7 @@ object VideoIndir {
             // Android 9 ve altı: uygulamanın Filmler klasörü (izin gerekmez), galeriye tanıtılır
             val kl = File(uyg.getExternalFilesDir(Environment.DIRECTORY_MOVIES), "Mp3").also { it.mkdirs() }
             val hedef = File(kl, f.name)
-            f.copyTo(hedef, overwrite = true); f.delete()
+            hedef.delete(); f.inputStream().use { gi -> hedef.outputStream().use { akisKopyala(gi, it, f.length(), ilerleme) } }; f.delete()
             MediaScannerConnection.scanFile(uyg, arrayOf(hedef.path), arrayOf("video/mp4"), null)
         }
     }
