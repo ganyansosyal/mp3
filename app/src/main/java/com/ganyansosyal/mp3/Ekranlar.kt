@@ -362,47 +362,21 @@ fun UstBar(secili: Int, favSayi: Int, dans: Boolean, menuAc: () -> Unit, aramaAc
                 }
             }
         }
-        // Ana bölümler: altı çizili, eşit aralıklı başlıklar
-        val muzikGrubu = secili == 0 || secili == 1 || secili == 4 || secili == 5
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-            AnaSekme(stringResource(R.string.app_name), secili == 6, Modifier.weight(1f)) { sec(6) }
-            AnaSekme(stringResource(R.string.sekme_muzik), muzikGrubu, Modifier.weight(1f)) { if (!muzikGrubu) sec(0) }
-            AnaSekme(stringResource(R.string.sekme_liste), secili == 2, Modifier.weight(1f)) { sec(2) }
-            AnaSekme(stringResource(R.string.sekme_video), secili == 3, Modifier.weight(1f)) { sec(3) }
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Hap(stringResource(R.string.app_name), secili == 6) { sec(6) }
+            Hap(stringResource(R.string.sekme_muzik), secili == 0) { sec(0) }
+            Hap(
+                stringResource(R.string.sekme_favori) + if (favSayi > 0) " $favSayi" else "",
+                secili == 1
+            ) { sec(1) }
+            Hap(stringResource(R.string.sekme_liste), secili == 2) { sec(2) }
+            Hap(stringResource(R.string.sekme_mix), secili == 4) { sec(4) }
+            Hap(stringResource(R.string.sekme_klasor), secili == 5) { sec(5) }
+            Hap(stringResource(R.string.sekme_video), secili == 3) { sec(3) }
         }
-        // Müziklerim içindeki görünümler
-        if (muzikGrubu) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Hap(stringResource(R.string.sekme_tumu), secili == 0) { sec(0) }
-                Hap(
-                    stringResource(R.string.sekme_favori) + if (favSayi > 0) " $favSayi" else "",
-                    secili == 1
-                ) { sec(1) }
-                Hap(stringResource(R.string.sekme_mix), secili == 4) { sec(4) }
-                Hap(stringResource(R.string.sekme_klasor), secili == 5) { sec(5) }
-            }
-        } else Spacer(Modifier.height(6.dp))
-    }
-}
-
-@Composable
-private fun AnaSekme(yazi: String, secili: Boolean, modifier: Modifier, tikla: () -> Unit) {
-    Column(
-        modifier.clickable(onClick = tikla).padding(top = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            yazi,
-            color = if (secili) Color.White else Color.White.copy(alpha = 0.7f),
-            fontSize = 15.sp,
-            fontWeight = if (secili) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 1
-        )
-        Spacer(Modifier.height(6.dp))
-        Box(Modifier.fillMaxWidth().height(3.dp).background(if (secili) Vurgu else Color.Transparent, RoundedCornerShape(2.dp)))
     }
 }
 
