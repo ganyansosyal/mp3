@@ -9,6 +9,7 @@
     <string name="izin_metin">Şarkılarını görmek için müzik dosyalarına erişim izni ver.</string>
     <string name="izin_ver">İzin ver</string>
     <string name="yeni_liste">Yeni liste</string>
+    <string name="yeni_liste_alt">Oluştur</string>
     <string name="liste_adi">Liste adı</string>
     <string name="olustur">Oluştur</string>
     <string name="iptal">İptal</string>
