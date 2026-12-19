@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -58,8 +59,8 @@ object SabitTema {
     }
 
     fun ayarla(c: Context, yeniSecili: Int) {
-        // Kullanıcı bir tema rengi seçtiyse Noel modu kapanır ki seçim hemen görünsün
-        Noel.acikAyarla(c, false)
+        // Noel döneminde (31 Ocak'a kadar) tema rengi kilitli: seçim yapılamaz
+        if (Noel.donemde) return
         secili = yeniSecili
         c.getSharedPreferences("sabit_tema", Context.MODE_PRIVATE).edit()
             .putBoolean("acik", false).putInt("secili_v2", secili).apply()
@@ -75,6 +76,7 @@ fun SabitTemaKarti() {
     var acik by remember { mutableStateOf(false) }
     val secili = SabitTema.hepsi[SabitTema.secili]
     val noel = Noel.acik
+    val kilit = Noel.donemde // Noel dönemi: renkler kilitli
 
     Column(
         Modifier
@@ -115,13 +117,14 @@ fun SabitTemaKarti() {
         }
         AnimatedVisibility(acik) {
             Row(
-                Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp),
+                Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp)
+                    .then(if (kilit) Modifier.alpha(0.4f) else Modifier),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 SabitTema.hepsi.forEachIndexed { i, (renk, ad, adEn) ->
                     val secildi = !noel && SabitTema.secili == i
                     Column(
-                        Modifier.selectable(secildi, role = Role.RadioButton) { SabitTema.ayarla(c, i) },
+                        if (kilit) Modifier else Modifier.selectable(secildi, role = Role.RadioButton) { SabitTema.ayarla(c, i) },
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Box(
@@ -137,6 +140,13 @@ fun SabitTemaKarti() {
                     }
                 }
             }
+        }
+        if (acik && kilit) {
+            Text(
+                if (turkce) "Noel süresince kilitli (31 Ocak'a kadar)" else "Locked during Christmas (until Jan 31)",
+                color = Soluk, fontSize = 11.sp,
+                modifier = Modifier.padding(bottom = 6.dp)
+            )
         }
     }
 }
