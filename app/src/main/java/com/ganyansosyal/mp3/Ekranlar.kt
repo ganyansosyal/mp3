@@ -2124,8 +2124,56 @@ private fun OynatmaCubugu(model: Mp3Model) {
     }
 }
 
+/** Tekerlek: 0 until adet arası sayıları kaydırarak seçtirir (ortadaki seçili). */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun UykuTekerlek(deger: Int, adet: Int, komut: Int, degisti: (Int) -> Unit) {
+    val durum = androidx.compose.foundation.lazy.rememberLazyListState(deger)
+    val esik = with(androidx.compose.ui.platform.LocalDensity.current) { 20.dp.toPx() }
+    var secili by remember { mutableIntStateOf(deger) }
+    LaunchedEffect(komut) { if (komut > 0) durum.animateScrollToItem(deger) }
+    LaunchedEffect(durum) {
+        androidx.compose.runtime.snapshotFlow {
+            durum.firstVisibleItemIndex + if (durum.firstVisibleItemScrollOffset > esik) 1 else 0
+        }.collect {
+            secili = it.coerceIn(0, adet - 1)
+            degisti(secili)
+        }
+    }
+    Box(Modifier.width(72.dp).height(150.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.10f)))
+        LazyColumn(
+            state = durum,
+            contentPadding = PaddingValues(vertical = 55.dp),
+            flingBehavior = androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior(durum),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            items(adet) { i ->
+                Box(Modifier.fillMaxWidth().height(40.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        i.toString(),
+                        color = if (i == secili) Color.White else Color.White.copy(alpha = 0.4f),
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun UykuDialog(kapat: () -> Unit) {
+    var saat by remember { mutableIntStateOf(0) }
+    var dakika by remember { mutableIntStateOf(25) }
+    var komut by remember { mutableIntStateOf(0) }
+    val toplam = (saat * 60 + dakika).coerceAtLeast(1)
+    val kapanis = remember(toplam) {
+        java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
+            .format(java.util.Date(System.currentTimeMillis() + toplam * 60_000L))
+    }
+    val sureYazi = (if (saat > 0) "$saat ${stringResource(R.string.uyku_sa)} " else "") +
+        (if (dakika > 0 || saat == 0) "$dakika ${stringResource(R.string.uyku_dk_kisa)}" else "")
     AltSayfa(stringResource(R.string.uyku_zamanlayici), Ikon.Zamanlayici, kapat) {
         listOf(listOf(15, 30), listOf(45, 60)).forEach { satir ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2138,8 +2186,37 @@ fun UykuDialog(kapat: () -> Unit) {
             }
             Spacer(Modifier.height(10.dp))
         }
+        Text(
+            stringResource(R.string.uyku_ozel),
+            color = Color.White.copy(alpha = 0.7f),
+            fontSize = 13.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+        )
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            UykuTekerlek(saat, 9, komut) { saat = it }
+            Text(stringResource(R.string.uyku_sa), color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp, modifier = Modifier.padding(horizontal = 10.dp))
+            UykuTekerlek(dakika, 60, komut) { dakika = it }
+            Text(stringResource(R.string.uyku_dk_kisa), color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp, modifier = Modifier.padding(horizontal = 10.dp))
+        }
+        Text(
+            stringResource(R.string.uyku_kapanir, kapanis),
+            color = Color.White.copy(alpha = 0.7f),
+            fontSize = 12.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
+        )
+        SarkiKirpDugme(stringResource(R.string.uyku_baslat, sureYazi), true, Modifier.fillMaxWidth()) {
+            UykuSayaci.kur(toplam)
+            kapat()
+        }
+        Spacer(Modifier.height(10.dp))
         if (UykuSayaci.kalanSn > 0) {
-            SarkiKirpDugme(stringResource(R.string.uyku_kapat), true, Modifier.fillMaxWidth()) {
+            SarkiKirpDugme(stringResource(R.string.uyku_kapat), false, Modifier.fillMaxWidth()) {
                 UykuSayaci.kur(0)
                 kapat()
             }
