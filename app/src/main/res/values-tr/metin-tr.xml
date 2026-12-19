@@ -24,6 +24,11 @@
     <string name="uyku_zamanlayici">Uyku zamanlayıcısı</string>
     <string name="uyku_dk">%1$d dakika</string>
     <string name="uyku_kapat">Zamanlayıcıyı kapat</string>
+    <string name="uyku_ozel">Özel süre</string>
+    <string name="uyku_baslat">Başlat · %1$s</string>
+    <string name="uyku_kapanir">Müzik %1$s'te kapanır</string>
+    <string name="uyku_sa">sa</string>
+    <string name="uyku_dk_kisa">dk</string>
     <string name="sekme_favori">Favoriler</string>
     <string name="bos_favori">Henüz favori yok. Şarkılardaki kalbe dokun.</string>
     <string name="tamam">Tamam</string>
