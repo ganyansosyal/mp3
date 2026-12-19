@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.Dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
+import kotlin.math.max
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -36,6 +37,9 @@ private val PngBeyaz = Color(0xFFFFFFFF)
 private val PngSiyah = Color(0xFF111111)
 private val PngSari = Color(0xFFFBBF24)
 private val PngYesil = Color(0xFF22C55E)
+private val PngSapkaKirmizi = Color(0xFFD62F3F)
+private val PngSapkaKurk = Color(0xFFF7F9FC)
+private val PngSapkaCizgi = Color(0xFFBCC5D2)
 
 /**
  * Uygulama maskotu (vektör çizim, resim dosyası yok).
@@ -191,6 +195,8 @@ private fun DrawScope.penguenCiz(v: Float, goz: Float, bakis: Float, faz: Float,
             close()
         }
         drawPath(gaga, PngTuruncu)
+        // Noel modu: sade vektör Noel şapkası (gövdeyle birlikte zıplar; kapak karesinde çizilmez)
+        if (!kare && Noel.acik) noelSapkasi(s)
     }
 
     // Uçuşan notalar
@@ -208,4 +214,26 @@ private fun DrawScope.penguenCiz(v: Float, goz: Float, bakis: Float, faz: Float,
             drawRect(c, Offset((xler[i] + 2.4f) * s + dx, (yler[i] - 12f) * s + dy), Size(1.6f * s, 12f * s))
         }
     }
+}
+
+/** Başın üstüne oturan, ucu sağa sarkan Noel şapkası (96x96 tasarım birimi). Yalnızca basit şekiller. */
+private fun DrawScope.noelSapkasi(s: Float) {
+    val kalem = max(1.2f * s, 1f)
+    val govde = Path().apply {
+        moveTo(34f * s, 22f * s)
+        cubicTo(34f * s, 11f * s, 45f * s, 4f * s, 59f * s, 6f * s)
+        quadraticBezierTo(68f * s, 8f * s, 70f * s, 15f * s)
+        quadraticBezierTo(68f * s, 19f * s, 64f * s, 22f * s)
+        close()
+    }
+    drawPath(govde, PngSapkaKirmizi)
+    // Kürk kenar
+    val kenarPos = Offset(31f * s, 19.5f * s)
+    val kenarBoy = Size(36f * s, 7f * s)
+    val kose = CornerRadius(3.5f * s)
+    drawRoundRect(PngSapkaKurk, kenarPos, kenarBoy, kose)
+    drawRoundRect(PngSapkaCizgi, kenarPos, kenarBoy, kose, style = Stroke(kalem))
+    // Ponpon (beyaz zeminde seçilsin diye ince çizgili)
+    drawCircle(PngSapkaKurk, 4.6f * s, Offset(70.5f * s, 15.5f * s))
+    drawCircle(PngSapkaCizgi, 4.6f * s, Offset(70.5f * s, 15.5f * s), style = Stroke(kalem))
 }

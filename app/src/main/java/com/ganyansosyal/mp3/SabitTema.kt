@@ -45,8 +45,8 @@ object SabitTema {
         private set
     private var yuklendi = false
 
-    /** Her ekranın kullandığı ton: her zaman seçili sabit tema. */
-    val ton: Color get() = tonlar[secili].first
+    /** Her ekranın kullandığı ton: Noel/2027 modu açıksa kadife bordo, değilse seçili sabit tema. */
+    val ton: Color get() = if (Noel.acik) NoelZemin else tonlar[secili].first
 
     fun yukle(c: Context) {
         if (yuklendi) return
@@ -58,6 +58,8 @@ object SabitTema {
     }
 
     fun ayarla(c: Context, yeniSecili: Int) {
+        // Kullanıcı bir tema rengi seçtiyse Noel modu kapanır ki seçim hemen görünsün
+        Noel.acikAyarla(c, false)
         secili = yeniSecili
         c.getSharedPreferences("sabit_tema", Context.MODE_PRIVATE).edit()
             .putBoolean("acik", false).putInt("secili_v2", secili).apply()
@@ -72,6 +74,7 @@ fun SabitTemaKarti() {
     val turkce = c.resources.configuration.locales[0].language == "tr"
     var acik by remember { mutableStateOf(false) }
     val secili = SabitTema.hepsi[SabitTema.secili]
+    val noel = Noel.acik
 
     Column(
         Modifier
@@ -82,7 +85,7 @@ fun SabitTemaKarti() {
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(40.dp).clip(CircleShape).background(if (acik) Color(0xFF1B5A38) else Yuzey),
+                Modifier.size(40.dp).clip(CircleShape).background(if (acik) AktifIkonZemin else Yuzey),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Ikon.Palet, null, tint = if (acik) Vurgu else Color.White, modifier = Modifier.size(20.dp))
@@ -91,10 +94,10 @@ fun SabitTemaKarti() {
             Column(Modifier.weight(1f)) {
                 Text(if (turkce) "Tema rengi" else "Theme color", color = Color.White, fontSize = 15.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(10.dp).clip(CircleShape).background(secili.first))
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(if (noel) NoelZemin else secili.first))
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        if (turkce) secili.second else secili.third,
+                        if (noel) "Noel 2027" else if (turkce) secili.second else secili.third,
                         color = if (acik) Vurgu else Soluk, fontSize = 12.sp
                     )
                 }
@@ -116,7 +119,7 @@ fun SabitTemaKarti() {
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 SabitTema.hepsi.forEachIndexed { i, (renk, ad, adEn) ->
-                    val secildi = SabitTema.secili == i
+                    val secildi = !noel && SabitTema.secili == i
                     Column(
                         Modifier.selectable(secildi, role = Role.RadioButton) { SabitTema.ayarla(c, i) },
                         horizontalAlignment = Alignment.CenterHorizontally
