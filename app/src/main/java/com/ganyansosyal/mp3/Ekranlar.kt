@@ -32,6 +32,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -141,16 +142,22 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     var acikListe by remember { mutableStateOf<String?>(null) }
     var acikKlasor by remember { mutableStateOf<String?>(null) }
     var tamEkran by remember { mutableStateOf(false) }
+    // Isınma: player görünmezken (neredeyse sıfır alfa) bir kez çizilir; ilk çizim maliyeti açılış anına binmez.
+    var oynaticiIsin by remember { mutableStateOf(true) }
+    val calanIdIsin = model.calanId
+    LaunchedEffect(calanIdIsin) {
+        oynaticiIsin = true
+        delay(250)
+        oynaticiIsin = false
+    }
     // Mini kapak ile büyük kapağın ekrandaki konumları (ortak geçiş için)
-    var miniKapak by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-    var buyukKapak by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     // 0 = mini oynatıcı, 1 = tam oynatıcı. Süre/eğri oynatıcı geçişiyle aynı.
     val kapakGecis = animateFloatAsState(
         if (tamEkran) 1f else 0f,
-        tween(if (tamEkran) 400 else 420, easing = FastOutSlowInEasing),
+        // Açılış 450 ms (alttan kayma), kapanış 600 ms (yakınlaşarak solma)
+        tween(if (tamEkran) 450 else 600, easing = androidx.compose.animation.core.CubicBezierEasing(0.3f, 0f, 0.2f, 1f)),
         label = "kapakGecis"
     )
-    val kapakUcuyor by remember { derivedStateOf { kapakGecis.value > 0f && kapakGecis.value < 1f } }
     var oynatilanVideo by remember { mutableStateOf<Int?>(null) }
     var kirpilanVideo by remember { mutableStateOf<Video?>(null) }
     var kirpilanSarki by remember { mutableStateOf<Sarki?>(null) }
@@ -161,16 +168,12 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     var ekoAcik by remember { mutableStateOf(false) }
     val favSayi = remember(model.sarkilar, model.favoriler) { model.sarkilar.count { it.id in model.favoriler } }
     val cekmece = rememberDrawerState(DrawerValue.Closed)
-    // Çalan şarkının kapak tonu; çalan yoksa eski mavi. Mini oynatıcıdaki aynı ton hesabı.
     val baglam = LocalContext.current
-    val kayitliTon = remember { SonTon.yukle(baglam); SonTon.renk }
-    // TEK renk kaynağı: ham hedef ton burada bir kez alınır, tek animasyonla yumuşatılır ve
-    // LocalTon ile tüm ekranlara (arka plan, kartlar, mini/tam oynatıcı, menü, diyalog) dağıtılır.
-    val akisKapakUrl = if (model.akisMi) model.akisParca?.kapak else null
-    val akisTonu = akisTon(akisKapakUrl)
-    val hedefTon = if (akisKapakUrl != null) (akisTonu ?: kayitliTon ?: UstRenk)
-        else model.calan?.let { hamTon(it.albumId, it.id) } ?: UstRenk
-    val tonDurum = animateColorAsState(hedefTon, tween(700, easing = FastOutSlowInEasing), label = "ustRenk")
+    // TEK renk kaynağı: seçili sabit tema. LocalTon ile tüm ekranlara (arka plan, kartlar,
+    // mini/tam oynatıcı, menü, diyalog) dağıtılır. Renk yalnızca kullanıcı tema seçince değişir.
+    remember { SabitTema.yukle(baglam) }
+    val hedefTon = SabitTema.ton
+    val tonDurum = animateColorAsState(hedefTon, tween(250, easing = FastOutSlowInEasing), label = "ustRenk")
     val ustRenk by tonDurum
     val tonGetir: () -> Color = remember(tonDurum) { { tonDurum.value } }
     val kapsam = rememberCoroutineScope()
@@ -187,6 +190,8 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     BackHandler(enabled = !tamEkran && !ekoAcik && sekme == 6) { sekme = 0 }
     BackHandler(enabled = !tamEkran && sekme == 2 && acikListe != null) { acikListe = null }
     BackHandler(enabled = !tamEkran && sekme == 5 && acikKlasor != null) { acikKlasor = null }
+    // Mix ve Klasörler Listelerim'in içinde: geri tuşu oraya döner
+    BackHandler(enabled = !tamEkran && !ekoAcik && (sekme == 4 || sekme == 7 || (sekme == 5 && acikKlasor == null))) { sekme = 2 }
     BackHandler(enabled = ekoAcik) { ekoAcik = false }
 
     DisposableEffect(model) {
@@ -201,7 +206,8 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
         drawerContent = {
             MenuPaneli(
                 ustRenk = { ustRenk },
-                dans = model.caliyor,
+                // Menü kayarken penguen dansı durur: açılış/kapanış kare atlamasın
+                dans = model.caliyor && !cekmece.isAnimationRunning,
                 gucYuzde = model.guclendirme,
                 eko = { kapsam.launch { cekmece.close() }; ekoAcik = true },
                 guc = { kapsam.launch { cekmece.close() }; menuGuc = true },
@@ -214,10 +220,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
         Modifier
             .fillMaxSize()
             .background(Zemin)
-            .drawBehind {
-                drawRect(Brush.verticalGradient(listOf(ustRenk, altTon(ustRenk))))
-                yuvarlaklar(ustRenk)
-            }
+            .tonZemini { ustRenk }
     ) {
         Scaffold(
             containerColor = Color.Transparent,
@@ -231,19 +234,9 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
             },
             bottomBar = {
                 if (model.calan != null) {
-                    // Tam oynatıcı açılırken mini oynatıcı yumuşakça kaybolur, kapanırken geri gelir
-                    val miniGorunur by animateFloatAsState(
-                        if (tamEkran) 0f else 1f,
-                        tween(if (tamEkran) 320 else 420, easing = FastOutSlowInEasing),
-                        label = "miniGorunur"
-                    )
-                    Box(Modifier.graphicsLayer { alpha = miniGorunur }) {
-                        MiniOynatici(
-                            model,
-                            kapakKonum = { miniKapak = it },
-                            // Geçiş sürerken mini kapak gizli: yerine uçan kapak çizilir
-                            kapakAlfa = { if (kapakGecis.value > 0f && miniKapak != null && buyukKapak != null) 0f else 1f }
-                        ) { tamEkran = true }
+                    // Mini oynatıcı sabit kalır; tam oynatıcı üstüne kayar (tek animasyon, parça parça değil)
+                    Box {
+                        MiniOynatici(model) { tamEkran = true }
                     }
                 }
             }
@@ -253,16 +246,29 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                     .padding(bosluk)
                     .then(if (model.calan == null) Modifier.navigationBarsPadding() else Modifier)
                     .fillMaxSize()
+                    .graphicsLayer() // liste kendi çizim katmanında önbelleklenir
             ) {
                 // Sekme değişimi animasyonsuz: anında geçer
                 when (sekme) {
-                    0 -> MuzikEkrani(model, false, izinIste, { eklenecek = it }, { kirpilanSarki = it }, mixHazir = {
-                        sekme = 4
-                    })
+                    0 -> MuzikEkrani(model, false, izinIste, { eklenecek = it }, { kirpilanSarki = it }, mixHazir = { sekme = 4 })
                     1 -> MuzikEkrani(model, true, izinIste, { eklenecek = it }, { kirpilanSarki = it }, mixHazir = { sekme = 4 })
-                    4 -> MuzikEkrani(model, false, izinIste, { eklenecek = it }, { kirpilanSarki = it }, mix = true)
-                    5 -> KlasorEkrani(model, acikKlasor) { acikKlasor = it }
-                    2 -> ListeEkrani(model, acikListe) { acikListe = it }
+                    4 -> Column {
+                        GeriBaslik(stringResource(R.string.sekme_mix)) { sekme = 2 }
+                        Box(Modifier.weight(1f)) {
+                            MuzikEkrani(model, false, izinIste, { eklenecek = it }, { kirpilanSarki = it }, mix = true)
+                        }
+                    }
+                    7 -> Column {
+                        GeriBaslik(stringResource(R.string.sekme_kesme)) { sekme = 2 }
+                        Box(Modifier.weight(1f)) {
+                            MuzikEkrani(model, false, izinIste, { eklenecek = it }, { kirpilanSarki = it }, kesme = true)
+                        }
+                    }
+                    5 -> Column {
+                        if (acikKlasor == null) GeriBaslik(stringResource(R.string.sekme_klasor)) { sekme = 2 }
+                        Box(Modifier.weight(1f)) { KlasorEkrani(model, acikKlasor) { acikKlasor = it } }
+                    }
+                    2 -> ListeEkrani(model, acikListe, mixAc = { sekme = 4 }, klasorAc = { sekme = 5 }, kesmeAc = { sekme = 7 }) { acikListe = it }
                     6 -> AramaSayfasi(model)
                     else -> VideoEkrani(model, izinIste, { i -> kirpilanVideo = model.videolar.getOrNull(i) }) { i ->
                         model.duraklat()
@@ -271,52 +277,49 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                 }
             }
         }
-        // Oynatıcı açılırken arkadaki liste hafifçe kararır (yalnızca çizim aşamasında okunur)
-        Box(Modifier.fillMaxSize().drawBehind {
-            val k = kapakGecis.value * 0.5f
-            if (k > 0f) drawRect(Color.Black.copy(alpha = k))
-        })
-        AnimatedVisibility(
-            visible = tamEkran,
-            // Yalnızca kayma: tam ekran katmanda AnimatedVisibility'nin fadeIn'i her karede ara tampon
-            // (offscreen) oluşturup takılma yapıyordu. Belirme aşağıda ucuz yolla yapılıyor.
-            // Kayma yok: büyük kapağın konumu sabit kalır, uçan kapak sabit hedefe gider
-            enter = androidx.compose.animation.EnterTransition.None,
-            exit = androidx.compose.animation.ExitTransition.None
-        ) {
-            val belirme by transition.animateFloat(
-                transitionSpec = {
-                    if (targetState == androidx.compose.animation.EnterExitState.Visible)
-                        tween(340, delayMillis = 110, easing = FastOutSlowInEasing)
-                    else tween(420, easing = FastOutSlowInEasing)
-                },
-                label = "oynaticiBelirme"
-            ) { durum -> if (durum == androidx.compose.animation.EnterExitState.Visible) 1f else 0f }
+        // Layered Dim: önce alttaki ekran hafifçe kararır (scrim player'dan önce tamamlanır), sonra player kayar
+        // Kendi katmanında (graphicsLayer): animasyon sırasında yalnızca katman alfası değişir, arkadaki liste yeniden kaydedilmez
+        Box(
+            Modifier.fillMaxSize()
+                .graphicsLayer { alpha = (kapakGecis.value / 0.5f).coerceIn(0f, 1f) * 0.30f }
+                .background(Color.Black)
+        )
+        // Açılış: oynatıcı alttan yukarı kayar. Kapanış: yakınlaşarak solar (ölçek 1 -> 1.15,
+        // saydamlık 1 -> 0, bulanıklık artar).
+        // Oynatıcı şarkı varken hep hazır durur (açılırken sıfırdan kurulmaz); kapalıyken ekran dışında ve görünmez
+        if (model.calan != null) {
             Box(
                 Modifier.fillMaxSize().graphicsLayer {
-                    alpha = belirme
-                    // Ara tampon yok: saydamlık her çizim işlemine ayrı uygulanır (çok daha ucuz)
-                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+                    val g = kapakGecis.value
+                    val ters = 1f - g
+                    if (g <= 0f) {
+                        renderEffect = null
+                        if (oynaticiIsin) {
+                            // Isınma karesi: ekranda ama göz görmez (%1); GPU kapak, gradyan ve yazıları hazırlar
+                            translationY = 0f
+                            alpha = 0.01f
+                        } else {
+                            translationY = size.height
+                            alpha = 0f
+                        }
+                    } else if (tamEkran) {
+                        // Açılış: ekranın %42'si kadar alttan başlar, yukarı kayar; açılış bitene kadar blur/RenderEffect YOK
+                        translationY = size.height * 0.42f * ters
+                        alpha = (g / 0.3f).coerceIn(0f, 1f)
+                        renderEffect = null
+                    } else {
+                        scaleX = 1f + 0.15f * ters
+                        scaleY = 1f + 0.15f * ters
+                        alpha = g
+                        if (android.os.Build.VERSION.SDK_INT >= 31 && ters > 0.01f) {
+                            val r = 24f * ters
+                            renderEffect = androidx.compose.ui.graphics.BlurEffect(r, r)
+                        }
+                    }
                 }
             ) {
-                TamOynatici(
-                    model,
-                    { ekoAcik = true },
-                    kapakKonum = { buyukKapak = it },
-                    // Uçuş bitince gerçek kapak anında yerini alır (yarı saydam geçiş yok)
-                    kapakAlfa = {
-                        if (miniKapak == null || buyukKapak == null) 1f
-                        else if (kapakGecis.value >= 1f) 1f else 0f
-                    }
-                ) { tamEkran = false }
+                TamOynatici(model, { ekoAcik = true }) { tamEkran = false }
             }
-        }
-        // Mini kapaktan büyük kapağa uçan ortak kapak
-        val ucanSarki = model.calan
-        val mk = miniKapak
-        val bk = buyukKapak
-        if (kapakUcuyor && ucanSarki != null && mk != null && bk != null) {
-            KapakGecisi(model, ucanSarki, mk, bk) { kapakGecis.value }
         }
         oynatilanVideo?.let { i ->
             VideoOynatici(model.videolar, i, { s ->
@@ -325,7 +328,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
             }) { oynatilanVideo = null }
         }
         kirpilanVideo?.let { v -> VideoDuzenleyiciSayfasi(v, { model.videoTara() }) { kirpilanVideo = null } }
-        kirpilanSarki?.let { s -> SesDuzenleyiciSayfasi(model, s) { kirpilanSarki = null } }
+        kirpilanSarki?.let { s -> SesDuzenleyiciSayfasi(model, s, kesmeAc = { sekme = 7 }) { kirpilanSarki = null } }
         if (ekoAcik) EkolayzerEkrani({ ustRenk }) { ekoAcik = false }
         eklenecek?.let { s -> ListeSecDialog(model, s) { eklenecek = null } }
         if (menuUyku) UykuDialog { menuUyku = false }
@@ -355,7 +358,7 @@ fun UstBar(secili: Int, favSayi: Int, dans: Boolean, menuAc: () -> Unit, aramaAc
                 color = Color.White,
                 modifier = Modifier.weight(1f)
             )
-            // Büyüteç internette arar; Favoriler ve Mix kendi arama kutusunu kullanır
+            // Büyüteç internette arar; Müziklerim ve Mix kendi arama kutusunu kullanır
             if (secili == 0) {
                 Box(Modifier.size(36.dp).kalinYuzey({ yuzeyZemin(ton()) }, 18.dp, 3.dp)) {
                     SimgeDugme(Ikon.Ara, aramaAc, Color.White, kutu = 36.dp, boyut = 20.dp)
@@ -366,15 +369,13 @@ fun UstBar(secili: Int, favSayi: Int, dans: Boolean, menuAc: () -> Unit, aramaAc
             Modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Hap(stringResource(R.string.app_name), secili == 6) { sec(6) }
+            Hap(stringResource(R.string.sekme_kesfet), secili == 6) { sec(6) }
             Hap(stringResource(R.string.sekme_muzik), secili == 0) { sec(0) }
             Hap(
                 stringResource(R.string.sekme_favori) + if (favSayi > 0) " $favSayi" else "",
                 secili == 1
             ) { sec(1) }
-            Hap(stringResource(R.string.sekme_liste), secili == 2) { sec(2) }
-            Hap(stringResource(R.string.sekme_mix), secili == 4) { sec(4) }
-            Hap(stringResource(R.string.sekme_klasor), secili == 5) { sec(5) }
+            Hap(stringResource(R.string.sekme_liste), secili == 2 || secili == 4 || secili == 5 || secili == 7) { sec(2) }
             Hap(stringResource(R.string.sekme_video), secili == 3) { sec(3) }
         }
     }
@@ -434,7 +435,7 @@ fun CalanKapak(model: Mp3Model, s: Sarki, modifier: Modifier, koseler: Dp = 6.dp
             )
         }
     } else {
-        Kapak(s.albumId, modifier, koseler)
+        Kapak(s.albumId, modifier, koseler, bulanik = true)
     }
 }
 
@@ -473,7 +474,7 @@ private fun KapakDugmesi(simge: ImageVector, tikla: () -> Unit) {
 }
 
 @Composable
-fun Kapak(albumId: Long, modifier: Modifier, koseler: Dp = 6.dp, sarkiId: Long = -1L) {
+fun Kapak(albumId: Long, modifier: Modifier, koseler: Dp = 6.dp, sarkiId: Long = -1L, bulanik: Boolean = false) {
     if (sarkiId >= 0 && OzelKapak.varMi(sarkiId)) {
         OzelKucuk(sarkiId, modifier, koseler)
         return
@@ -481,25 +482,42 @@ fun Kapak(albumId: Long, modifier: Modifier, koseler: Dp = 6.dp, sarkiId: Long =
     val context = LocalContext.current
     val ilk = remember(albumId) { KapakOnbellek.hazir(albumId) }
     // Arama bitmeden maskot gösterilmesin (yüklenirken kapak yerine maskot yanıp sönmesin)
-    var arandi by remember(albumId) { mutableStateOf(ilk != null) }
+    // Kapağın olmadığı daha önce anlaşıldıysa maskot ilk karede hazır çizilir (oynatıcı açılıp kapanırken boş kare/zıplama olmasın)
+    var arandi by remember(albumId) { mutableStateOf(ilk != null || KapakOnbellek.yokMu(albumId)) }
     val bitmap by produceState<Bitmap?>(initialValue = ilk, albumId) {
         var b = KapakOnbellek.hazir(albumId)
         var deneme = 0
         // Başka iş parçacığı aynı kapağı çözerken al() null dönebilir: yok işaretlenene kadar (en fazla ~6 sn) tekrar dene
-        while (b == null && deneme < 60) {
+        while (b == null && deneme < 240) {
             b = withContext(Dispatchers.IO) { KapakOnbellek.al(context, albumId) }
             if (b != null || KapakOnbellek.yokMu(albumId)) break
-            delay(100); deneme++
+            delay(25); deneme++ // başka parça çözüyorsa kısa aralıkla tekrar bak: kapak 100 ms geç gelmesin
         }
         value = b
         arandi = true
     }
     val gorsel = remember(bitmap) { bitmap?.asImageBitmap() }
+    // Büyük kapak: resmin içindeki siyah bantlar kesilir, sonra kare kutuya ortadan sığdırılır
+    val bulanikGorsel by produceState<BulanikKapak?>(if (bulanik) BulanikOnbellek.al(albumId) else null, bitmap, bulanik) {
+        val b = bitmap
+        value = if (bulanik && b != null) withContext(Dispatchers.Default) { BulanikOnbellek.hazirla(albumId, b) } else null
+    }
     Box(
         modifier.clip(RoundedCornerShape(koseler)).background(Yuzey),
         contentAlignment = Alignment.Center
     ) {
-        if (gorsel != null) {
+        if (gorsel != null && bulanik) {
+            // Siyah bantları kesilmiş kapak, kareyi tamamen doldurur (ortadan kırpılır)
+            val bk = bulanikGorsel
+            if (bk != null) {
+                Image(
+                    bitmap = bk.on,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        } else if (gorsel != null) {
             Image(
                 bitmap = gorsel,
                 contentDescription = null,
@@ -764,7 +782,7 @@ fun OynatSatiri(
     yerelDegis: ((String) -> Unit)? = null,
     toplam: Int = liste.size
 ) {
-    val buListedeCaliyor = liste.any { it.id == model.calanId }
+    val buListedeCaliyor by remember(liste) { derivedStateOf { liste.any { it.id == model.calanId } } }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -914,7 +932,7 @@ internal fun MenuOgesi(simge: androidx.compose.ui.graphics.vector.ImageVector, y
 }
 
 @Composable
-fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (Sarki) -> Unit, kirp: (Sarki) -> Unit, mix: Boolean = false, mixHazir: () -> Unit = {}) {
+fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (Sarki) -> Unit, kirp: (Sarki) -> Unit, mix: Boolean = false, mixHazir: () -> Unit = {}, kesme: Boolean = false) {
     val odakYonet0 = LocalFocusManager.current
     val klavye = LocalSoftwareKeyboardController.current
     // Klavyeyi gerçekten kapatır (sadece odağı bırakmak bazı telefonlarda yetmiyor)
@@ -965,8 +983,10 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
         }
     }
     // Mix'ler yalnızca Mix sekmesinde (ve favoriye eklenirse Favoriler'de) görünür
-    val temel = remember(model.sarkilar, model.favoriler, favori, mix) {
-        if (favori) model.sarkilar.filter { it.id in model.favoriler } else model.sarkilar.filter { it.mixMi == mix }
+    // Kırpılanlar (Şarkı Kesme) yalnızca kendi sekmesinde görünür
+    val temel = remember(model.sarkilar, model.favoriler, model.kesmeIdler, favori, mix, kesme) {
+        if (favori) model.sarkilar.filter { it.id in model.favoriler }
+        else model.sarkilar.filter { it.mixMi == mix && (it.id in model.kesmeIdler) == kesme }
     }
     if (!model.izinVar) {
         Column(
@@ -990,6 +1010,8 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
         Bos(stringResource(R.string.bos_favori))
     } else if (mix && temel.isEmpty()) {
         Bos(stringResource(R.string.bos_mix))
+    } else if (kesme && temel.isEmpty()) {
+        Bos(stringResource(R.string.bos_kesme))
     } else {
         // Müziklerim/Favoriler içinde arama (sadece telefondaki şarkılar); sekme değişince sıfırlanır
         var yerelAra by remember { mutableStateOf("") }
@@ -1015,6 +1037,12 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                 val suruklenebilir = yq.isEmpty() && !birlestirme.aktif
                 var yerelSira by remember { mutableStateOf<List<Sarki>?>(null) }
                 var surukleId by remember { mutableStateOf<Long?>(null) }
+                // Satır animasyonları yalnızca sürükleme sırasında (ve bırakınca 250 ms oturma süresince) açık
+                var surukleEtkin by remember { mutableStateOf(false) }
+                val surukleVar = surukleId != null
+                LaunchedEffect(surukleVar) {
+                    if (surukleVar) surukleEtkin = true else { delay(250); surukleEtkin = false }
+                }
                 // Sürüklenen satırın liste içindeki hedef üst konumu (parmağa göre); satır ekrandan çıkmaz
                 var istenenTop by remember { mutableFloatStateOf(0f) }
                 var parmakY by remember { mutableFloatStateOf(0f) }
@@ -1165,32 +1193,36 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                     }
                     itemsIndexed(altListe, key = { _, s -> s.id }, contentType = { _, _ -> "sarki" }) { i, s ->
                         val suruklenen = surukleId == s.id
-                        // Tutulan satır hafifçe (%3) büyür; sadece çizim katmanında, yeniden düzen/hesap yok
-                        val olcek by androidx.compose.animation.core.animateFloatAsState(
-                            if (suruklenen) 1.03f else 1f,
-                            androidx.compose.animation.core.tween(120),
-                            label = "surukleOlcek"
-                        )
-                        val surukleDuzen = Modifier
-                            .then(
-                                if (!suruklenen) Modifier.animateItem(
-                                    fadeInSpec = null,
-                                    fadeOutSpec = null,
-                                    placementSpec = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(
-                                        stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
-                                    )
-                                ) else Modifier
+                        // Sürükleme yokken satır düz karttır: satır başına ekstra animasyon/katman yok (player açılış takılması)
+                        val surukleDuzen: Modifier = if (!surukleEtkin) Modifier else {
+                            // Tutulan satır hafifçe (%3) büyür; sadece çizim katmanında, yeniden düzen/hesap yok
+                            val olcek by androidx.compose.animation.core.animateFloatAsState(
+                                if (suruklenen) 1.03f else 1f,
+                                androidx.compose.animation.core.tween(120),
+                                label = "surukleOlcek"
                             )
-                            .zIndex(if (suruklenen) 1f else 0f)
-                            .graphicsLayer {
-                                scaleX = olcek
-                                scaleY = olcek
-                                // Satırın güncel yerleşimine göre parmağa yapışık kalır (sıra değişse de zıplamaz)
-                                translationY = if (suruklenen) {
-                                    val o = listeDurumu.layoutInfo.visibleItemsInfo.firstOrNull { it.key == s.id }?.offset
-                                    if (o != null) istenenTop - o else 0f
-                                } else 0f
-                            }
+                            Modifier
+                                .then(
+                                    if (!suruklenen) Modifier.animateItem(
+                                        fadeInSpec = null,
+                                        fadeOutSpec = null,
+                                        placementSpec = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(
+                                            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+                                        )
+                                    ) else Modifier
+                                )
+                                .zIndex(if (suruklenen) 1f else 0f)
+                                .graphicsLayer {
+                                    scaleX = olcek
+                                    scaleY = olcek
+                                    // Satırın güncel yerleşimine göre parmağa yapışık kalır (sıra değişse de zıplamaz)
+                                    translationY = if (suruklenen) {
+                                        val o = listeDurumu.layoutInfo.visibleItemsInfo.firstOrNull { it.key == s.id }?.offset
+                                        if (o != null) istenenTop - o else 0f
+                                    } else 0f
+                                }
+                        }
+
                         SarkiSatiri(s, s.id == model.calanId, s.id == model.calanId && model.caliyor, i > 0, {
                             if (birlestirme.aktif) {
                                 // Birleştirme seçim modu: dokunmak şarkıyı seçer/bırakır, çalmaz
@@ -1444,8 +1476,33 @@ private fun ListeKarti(model: Mp3Model, ad: String, ac: () -> Unit, sil: () -> U
     }
 }
 
+/** Mix ve Klasörler başlığı: geri oku Listelerim'e döner. */
 @Composable
-fun ListeEkrani(model: Mp3Model, acik: String?, ac: (String?) -> Unit) {
+private fun GeriBaslik(baslik: String, geri: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        SimgeDugme(Ikon.Geri, geri, kutu = 48.dp)
+        Text(baslik, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** Listelerim'in üstündeki sabit kartlar (Mix, Klasörler). */
+@Composable
+private fun BolumKarti(simge: androidx.compose.ui.graphics.vector.ImageVector, ad: String, alt: String, renk: Color, modifier: Modifier, ac: () -> Unit) {
+    Row(
+        modifier.clip(RoundedCornerShape(16.dp)).background(renk).clickable(onClick = ac).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(simge, null, tint = Color.White, modifier = Modifier.size(28.dp))
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(ad, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(alt, color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+fun ListeEkrani(model: Mp3Model, acik: String?, mixAc: () -> Unit, klasorAc: () -> Unit, kesmeAc: () -> Unit, ac: (String?) -> Unit) {
     var yeniDialog by remember { mutableStateOf(false) }
 
     var silinecek by remember { mutableStateOf<String?>(null) }
@@ -1458,6 +1515,18 @@ fun ListeEkrani(model: Mp3Model, acik: String?, ac: (String?) -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val mixSayi = model.sarkilar.count { it.mixMi }
+                    val klasorSayi = model.sarkilar.filter { !it.mixMi && it.id !in model.kesmeIdler && it.klasor.isNotEmpty() }.distinctBy { it.klasor }.size
+                    BolumKarti(Ikon.Karistir, stringResource(R.string.sekme_mix), stringResource(R.string.sarki_sayisi, mixSayi), Color(0xFF5A2D82), Modifier.weight(1f), mixAc)
+                    BolumKarti(Ikon.Klasor, stringResource(R.string.sekme_klasor), stringResource(R.string.klasor_sayisi, klasorSayi), Color(0xFF1E6B52), Modifier.weight(1f), klasorAc)
+                }
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                val kesmeSayi = model.sarkilar.count { it.id in model.kesmeIdler }
+                BolumKarti(Ikon.Makas, stringResource(R.string.sekme_kesme), stringResource(R.string.sarki_sayisi, kesmeSayi), Color(0xFFB45309), Modifier.fillMaxWidth(), kesmeAc)
+            }
             gridItems(model.listeler.keys.toList(), key = { it }) { ad ->
                 ListeKarti(model, ad, { ac(ad) }, { silinecek = ad })
             }
@@ -1796,17 +1865,7 @@ fun TamOynatici(
                 drawRect(Brush.verticalGradient(listOf(t, altTon(t))))
             }
     ) {
-    // Arka plan: kapağın bulanık hali. Ağır blur efekti yok: kapak 12x12 piksele küçültülüp
-    // ekrana gerilir, kendiliğinden bulanık görünür. Maliyeti sıfıra yakın, her Android sürümünde çalışır.
-    if (s != null) {
-        BulanikArka(model, s)
-        // Yazılar her kapakta okunsun diye koyu katman
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.35f), Color.Black.copy(alpha = 0.7f)))
-            )
-        )
-    }
+    // Arka plan: kapaktan alınan renkle düz geçiş (yukarıdaki drawBehind). Bulanık kapak arka planı kaldırıldı.
     Column(
         Modifier
             .fillMaxSize()
@@ -1866,18 +1925,22 @@ fun TamOynatici(
                     }
                 )
             }
-            Box(Modifier.fillMaxWidth().height(HALKA_BOYUT)) {
-                BuyukKapak(
-                    model, s,
-                    Modifier.size(HALKA_BOYUT).align(Alignment.Center)
-                        .onGloballyPositioned { kapakKonum(it.boundsInRoot()) }
-                        .graphicsLayer { alpha = kapakAlfa() }
-                )
-                // Kapak değiştirme düğmesi kapağın İÇİNDE, sağ alt köşede durur
-                // Kapak uçarken düğme gizli kalır; uçuş bitince kapakla aynı anda belirir
-                Box(Modifier.size(HALKA_BOYUT).align(Alignment.Center).graphicsLayer { alpha = kapakAlfa() }) {
-                    Box(Modifier.align(Alignment.BottomEnd).padding(8.dp)) {
-                        KapakDugmesi(Ikon.ResimEkle) { kapakSec.launch("image/*") }
+            // Geniş kare: kapak, kenar boşlukları dışında ekranın tüm genişliğini kullanır (en çok 420dp)
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val kapakBoyu = if (maxWidth < 420.dp) maxWidth else 420.dp
+                Box(Modifier.fillMaxWidth().height(kapakBoyu)) {
+                    BuyukKapak(
+                        model, s,
+                        Modifier.size(kapakBoyu).align(Alignment.Center)
+                            .onGloballyPositioned { kapakKonum(it.boundsInRoot()) }
+                            .graphicsLayer { alpha = kapakAlfa() }
+                    )
+                    // Kapak değiştirme düğmesi kapağın İÇİNDE, sağ alt köşede durur
+                    // Kapak uçarken düğme gizli kalır; uçuş bitince kapakla aynı anda belirir
+                    Box(Modifier.size(kapakBoyu).align(Alignment.Center).graphicsLayer { alpha = kapakAlfa() }) {
+                        Box(Modifier.align(Alignment.BottomEnd).padding(8.dp)) {
+                            KapakDugmesi(Ikon.ResimEkle) { kapakSec.launch("image/*") }
+                        }
                     }
                 }
             }
@@ -2118,10 +2181,8 @@ fun MenuPaneli(ustRenk: () -> Color, dans: Boolean, gucYuzde: Int, eko: () -> Un
         Column(
             Modifier
                 .fillMaxSize()
-                .drawBehind {
-                    drawRect(Brush.verticalGradient(listOf(ustRenk(), altTon(ustRenk()))))
-                    yuvarlaklar(ustRenk())
-                }
+                .tonZemini(ustRenk)
+                .verticalScroll(rememberScrollState())
         ) {
             Row(
                 Modifier.statusBarsPadding().padding(start = 16.dp, top = 20.dp, bottom = 12.dp),
@@ -2145,6 +2206,7 @@ fun MenuPaneli(ustRenk: () -> Color, dans: Boolean, gucYuzde: Int, eko: () -> Un
                 UykuSayaci.kalanSn > 0,
                 uyku
             )
+            SabitTemaKarti()
             WifiMenuKarti(wifi)
             val ctx = androidx.compose.ui.platform.LocalContext.current
             MenuSatiri(Ikon.Yildiz, stringResource(R.string.bizi_puanla), stringResource(R.string.bizi_puanla_alt), false) {
@@ -2206,8 +2268,8 @@ fun SeritAyirac() {
 /** Klasörler sekmesi: şarkılar bulundukları klasöre göre gruplanır; klasöre dokununca içindekiler açılır. */
 @Composable
 fun KlasorEkrani(model: Mp3Model, acik: String?, ac: (String?) -> Unit) {
-    val klasorler = remember(model.sarkilar) {
-        model.sarkilar.filter { !it.mixMi && it.klasor.isNotEmpty() }
+    val klasorler = remember(model.sarkilar, model.kesmeIdler) {
+        model.sarkilar.filter { !it.mixMi && it.id !in model.kesmeIdler && it.klasor.isNotEmpty() }
             .groupBy { it.klasor }
             .toList()
             .sortedBy { it.first.substringAfterLast('/').lowercase() }
