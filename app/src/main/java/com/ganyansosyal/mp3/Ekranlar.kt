@@ -273,9 +273,9 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                 }
             }
         }
-        // Oynatıcı açılırken arkadaki liste hafifçe kararır (yalnızca çizim aşamasında okunur)
+        // Layered Dim: önce alttaki ekran hafifçe kararır (scrim player'dan önce tamamlanır), sonra player kayar
         Box(Modifier.fillMaxSize().drawBehind {
-            val k = kapakGecis.value * 0.35f
+            val k = (kapakGecis.value / 0.5f).coerceIn(0f, 1f) * 0.30f
             if (k > 0f) drawRect(Color.Black.copy(alpha = k))
         })
         // Açılış: oynatıcı alttan yukarı kayar. Kapanış: yakınlaşarak solar (ölçek 1 -> 1.15,
@@ -286,12 +286,16 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                 Modifier.fillMaxSize().graphicsLayer {
                     val g = kapakGecis.value
                     val ters = 1f - g
+                    // Katman türü tüm geçiş boyunca SABİT: alpha 1 <-> <1 geçişinde katman açılıp kapanmasın
+                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
                     if (g <= 0f) {
                         translationY = size.height
                         alpha = 0f
                         renderEffect = null
                     } else if (tamEkran) {
-                        translationY = size.height * ters
+                        // Açılış: ekranın %42'si kadar alttan başlar, yukarı kayar; açılış bitene kadar blur/RenderEffect YOK
+                        translationY = size.height * 0.42f * ters
+                        alpha = (g / 0.3f).coerceIn(0f, 1f)
                         renderEffect = null
                     } else {
                         scaleX = 1f + 0.15f * ters
