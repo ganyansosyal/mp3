@@ -18,6 +18,8 @@ class App : Application() {
             for (ad in listOf("listeler", "durum", "ekolayzer", "ton", "sabit_tema", "kirpilan", "indmeta")) {
                 getSharedPreferences(ad, MODE_PRIVATE)
             }
+            // Özel kapağı olan şarkıların listesi (yalnızca dosya adları okunur, resim yüklenmez)
+            runCatching { OzelKapak.yukle(this) }
             // SimpleCache + SQLite açılışı diske gider; servis (ana iş parçacığı) açılınca hazır olsun
             runCatching { AkisOnbellek.isit(this) }
         }.start()
