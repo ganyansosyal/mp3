@@ -154,8 +154,9 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     // 0 = mini oynatıcı, 1 = tam oynatıcı. Süre/eğri oynatıcı geçişiyle aynı.
     val kapakGecis = animateFloatAsState(
         if (tamEkran) 1f else 0f,
-        // Açılış ve kapanış aynı: 240 ms, aynı eğri (kapanış açılışın tersi)
-        tween(240, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)),
+        // Açılış: 240 ms alttan kayma. Kapanış: 200 ms yerinde buzlu solma.
+        if (tamEkran) tween(240, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f))
+        else tween(200, easing = androidx.compose.animation.core.FastOutSlowInEasing),
         label = "kapakGecis"
     )
     var oynatilanVideo by remember { mutableStateOf<Int?>(null) }
@@ -303,11 +304,20 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                             translationY = size.height
                             alpha = 0f
                         }
-                    } else {
-                        // Açılış ve kapanış aynı hareket (ters yönde): sadece kayma. Şeffaflık, ölçek, blur YOK.
+                    } else if (tamEkran) {
+                        // Açılış: sadece alttan kayma, opak, blur yok
                         translationY = size.height * ters
                         alpha = 1f
                         renderEffect = null
+                    } else {
+                        // Kapanış: yerinde kalır, hafif bulanıklaşıp solar (kayma yok).
+                        // Android 12 altında blur yok, sade solma.
+                        translationY = 0f
+                        alpha = g
+                        if (android.os.Build.VERSION.SDK_INT >= 31 && ters > 0.01f) {
+                            val r = 12f * ters
+                            renderEffect = androidx.compose.ui.graphics.BlurEffect(r, r)
+                        } else renderEffect = null
                     }
                 }
             ) {
