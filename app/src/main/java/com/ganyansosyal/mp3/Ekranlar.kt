@@ -1037,6 +1037,12 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                 val suruklenebilir = yq.isEmpty() && !birlestirme.aktif
                 var yerelSira by remember { mutableStateOf<List<Sarki>?>(null) }
                 var surukleId by remember { mutableStateOf<Long?>(null) }
+                // Satır animasyonları yalnızca sürükleme sırasında (ve bırakınca 250 ms oturma süresince) açık
+                var surukleEtkin by remember { mutableStateOf(false) }
+                val surukleVar = surukleId != null
+                LaunchedEffect(surukleVar) {
+                    if (surukleVar) surukleEtkin = true else { delay(250); surukleEtkin = false }
+                }
                 // Sürüklenen satırın liste içindeki hedef üst konumu (parmağa göre); satır ekrandan çıkmaz
                 var istenenTop by remember { mutableFloatStateOf(0f) }
                 var parmakY by remember { mutableFloatStateOf(0f) }
@@ -1187,32 +1193,36 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
                     }
                     itemsIndexed(altListe, key = { _, s -> s.id }, contentType = { _, _ -> "sarki" }) { i, s ->
                         val suruklenen = surukleId == s.id
-                        // Tutulan satır hafifçe (%3) büyür; sadece çizim katmanında, yeniden düzen/hesap yok
-                        val olcek by androidx.compose.animation.core.animateFloatAsState(
-                            if (suruklenen) 1.03f else 1f,
-                            androidx.compose.animation.core.tween(120),
-                            label = "surukleOlcek"
-                        )
-                        val surukleDuzen = Modifier
-                            .then(
-                                if (!suruklenen) Modifier.animateItem(
-                                    fadeInSpec = null,
-                                    fadeOutSpec = null,
-                                    placementSpec = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(
-                                        stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
-                                    )
-                                ) else Modifier
+                        // Sürükleme yokken satır düz karttır: satır başına ekstra animasyon/katman yok (player açılış takılması)
+                        val surukleDuzen: Modifier = if (!surukleEtkin) Modifier else {
+                            // Tutulan satır hafifçe (%3) büyür; sadece çizim katmanında, yeniden düzen/hesap yok
+                            val olcek by androidx.compose.animation.core.animateFloatAsState(
+                                if (suruklenen) 1.03f else 1f,
+                                androidx.compose.animation.core.tween(120),
+                                label = "surukleOlcek"
                             )
-                            .zIndex(if (suruklenen) 1f else 0f)
-                            .graphicsLayer {
-                                scaleX = olcek
-                                scaleY = olcek
-                                // Satırın güncel yerleşimine göre parmağa yapışık kalır (sıra değişse de zıplamaz)
-                                translationY = if (suruklenen) {
-                                    val o = listeDurumu.layoutInfo.visibleItemsInfo.firstOrNull { it.key == s.id }?.offset
-                                    if (o != null) istenenTop - o else 0f
-                                } else 0f
-                            }
+                            Modifier
+                                .then(
+                                    if (!suruklenen) Modifier.animateItem(
+                                        fadeInSpec = null,
+                                        fadeOutSpec = null,
+                                        placementSpec = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(
+                                            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+                                        )
+                                    ) else Modifier
+                                )
+                                .zIndex(if (suruklenen) 1f else 0f)
+                                .graphicsLayer {
+                                    scaleX = olcek
+                                    scaleY = olcek
+                                    // Satırın güncel yerleşimine göre parmağa yapışık kalır (sıra değişse de zıplamaz)
+                                    translationY = if (suruklenen) {
+                                        val o = listeDurumu.layoutInfo.visibleItemsInfo.firstOrNull { it.key == s.id }?.offset
+                                        if (o != null) istenenTop - o else 0f
+                                    } else 0f
+                                }
+                        }
+
                         SarkiSatiri(s, s.id == model.calanId, s.id == model.calanId && model.caliyor, i > 0, {
                             if (birlestirme.aktif) {
                                 // Birleştirme seçim modu: dokunmak şarkıyı seçer/bırakır, çalmaz
