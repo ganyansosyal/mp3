@@ -1,4 +1,4 @@
-@file:OptIn(UnstableApi::class)
+@file:OptIn(UnstableApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 
 package com.ganyansosyal.mp3
 
@@ -38,6 +38,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.RangeSlider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -292,6 +295,37 @@ fun VideoDuzenleyiciSayfasi(video: Video, yenile: () -> Unit, kapat: () -> Unit)
                 onTik = { ms -> if (ms in bas..bit) git(ms.toLong()) },
                 modifier = Modifier.fillMaxWidth().height(100.dp)
             )
+            val sliderRenk = SliderDefaults.colors(
+                thumbColor = Color.White,
+                activeTrackColor = Vurgu,
+                inactiveTrackColor = Color.White.copy(alpha = 0.2f)
+            )
+            val kaynakBas = remember { MutableInteractionSource() }
+            val kaynakBit = remember { MutableInteractionSource() }
+            RangeSlider(
+                value = bas..bit,
+                onValueChange = { r ->
+                    val en = minOf(VIDEO_EN_AZ_MS, toplam)
+                    var b = r.start
+                    var e = r.endInclusive
+                    if (e - b < en) {
+                        if (b != bas) b = e - en else e = b + en
+                    }
+                    b = b.coerceAtLeast(0f)
+                    e = e.coerceAtMost(toplam)
+                    val basDegisti = b != bas
+                    bas = b
+                    bit = e
+                    if (basDegisti) git(b.toLong()) else git((e - 1000f).coerceAtLeast(b).toLong())
+                },
+                valueRange = 0f..toplam,
+                colors = sliderRenk,
+                startInteractionSource = kaynakBas,
+                endInteractionSource = kaynakBit,
+                startThumb = { SliderDefaults.Thumb(interactionSource = kaynakBas, colors = sliderRenk, thumbSize = DpSize(30.dp, 30.dp)) },
+                endThumb = { SliderDefaults.Thumb(interactionSource = kaynakBit, colors = sliderRenk, thumbSize = DpSize(30.dp, 30.dp)) },
+                modifier = Modifier.fillMaxWidth().height(44.dp)
+            )
             Spacer(Modifier.height(6.dp))
             Text(
                 stringResource(R.string.kirp_sure) + " " + videoSure((bit - bas).toLong()),
@@ -501,38 +535,6 @@ private fun ZamanCizelgesi(
         Canvas(
             Modifier
                 .fillMaxSize()
-                .pointerInput(toplam) {
-                    var aktif = 0 // 0 yok, 1 başlangıç, 2 bitiş
-                    var fark = 0f
-                    val yakalama = 32.dp.toPx()
-                    detectDragGestures(
-                        onDragStart = { o ->
-                            val w = size.width.toFloat()
-                            val xb = basG / toplam * w
-                            val xe = bitG / toplam * w
-                            val eb = abs(o.x - xb)
-                            val ee = abs(o.x - xe)
-                            aktif = when {
-                                min(eb, ee) > yakalama -> 0
-                                eb < ee -> 1
-                                eb > ee -> 2
-                                o.x < xb -> 1
-                                else -> 2
-                            }
-                            fark = (if (aktif == 1) xb else xe) - o.x
-                            if (aktif != 0) haptik.performHapticFeedback(HapticFeedbackType.LongPress)
-                        },
-                        onDrag = { degisim, _ ->
-                            if (aktif != 0) {
-                                degisim.consume()
-                                val ms = (degisim.position.x + fark) / size.width * toplam
-                                if (aktif == 1) onBasG(ms) else onBitG(ms)
-                            }
-                        },
-                        onDragEnd = { aktif = 0 },
-                        onDragCancel = { aktif = 0 }
-                    )
-                }
                 .pointerInput(toplam) {
                     detectTapGestures { o -> onTikG(o.x / size.width * toplam) }
                 }
