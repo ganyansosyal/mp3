@@ -347,8 +347,8 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
 @Composable
 fun UstBar(secili: Int, favSayi: Int, dans: Boolean, menuAc: () -> Unit, aramaAc: () -> Unit, sec: (Int) -> Unit) {
     val ton = LocalTon.current
-    Column(Modifier.statusBarsPadding()) {
-        if (Noel.acik) PeriIsiklari()
+    Box(Modifier.statusBarsPadding()) {
+    Column {
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -389,6 +389,9 @@ fun UstBar(secili: Int, favSayi: Int, dans: Boolean, menuAc: () -> Unit, aramaAc
             Hap(stringResource(R.string.sekme_liste), secili == 2 || secili == 4 || secili == 5 || secili == 7) { sec(2) }
             Hap(stringResource(R.string.sekme_video), secili == 3) { sec(3) }
         }
+    }
+    // Noel: üst barın üstüne biner (yer kaplamaz, dokunmayı yutmaz); sekmelere kadar inen akan LED sarkıtlar
+    if (Noel.acik) PeriIsiklari(Modifier.matchParentSize())
     }
 }
 
@@ -1670,9 +1673,11 @@ fun MiniOynatici(
                 .clip(RoundedCornerShape(50))
                 .drawBehind {
                     val t = ton()
-                    drawRect(Brush.horizontalGradient(listOf(t, lerp(t, Color.Black, 0.45f))))
+                    // Noel: ton neredeyse siyah olduğu için oynatıcı zeminde kaybolurdu; belirgin, sıcak bordo yüzey
+                    if (Noel.acik) drawRect(Brush.horizontalGradient(listOf(Color(0xFF5A2330), Color(0xFF3A1520))))
+                    else drawRect(Brush.horizontalGradient(listOf(t, lerp(t, Color.Black, 0.45f))))
                 }
-                .border(1.5.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
+                .border(1.5.dp, if (Noel.acik) NoelVurgu.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
                 .clickable(onClick = ac)
                 .padding(start = 5.dp, top = 5.dp, end = 10.dp, bottom = 5.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -1692,7 +1697,7 @@ fun MiniOynatici(
                     val yer = androidx.compose.ui.geometry.Offset(kalin / 2f, kalin / 2f)
                     val boy = androidx.compose.ui.geometry.Size(size.width - kalin, size.height - kalin)
                     drawArc(Color.White.copy(alpha = 0.25f), -90f, 360f, false, yer, boy, style = Stroke(kalin))
-                    drawArc(Color.White, -90f, 360f * oran, false, yer, boy, style = Stroke(kalin, cap = StrokeCap.Round))
+                    drawArc(if (Noel.acik) NoelVurgu else Color.White, -90f, 360f * oran, false, yer, boy, style = Stroke(kalin, cap = StrokeCap.Round))
                 }
             }
             Spacer(Modifier.width(8.dp))

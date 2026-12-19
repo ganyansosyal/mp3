@@ -52,7 +52,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.PI
+import kotlin.math.floor
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -178,21 +180,20 @@ fun Noel2027Rozet(modifier: Modifier = Modifier) {
     }
 }
 
-// ---------- Peri ışıkları ----------
+// ---------- Peri ışıkları (akan LED sarkıtlar) ----------
 
-private val IsikRenkleri = arrayOf(
-    Color(0xFFFF6B6B), // kırmızı
-    Color(0xFFF4C56A), // altın
-    Color(0xFFE6ECF5), // gümüş
-    Color(0xFF8FD9A8)  // yumuşak yeşil
-)
-private const val ISIK_ADIM = 32
-private const val ISIK_SURE = 4000
+private const val ISIK_ADIM = 100      // 10 sn'lik döngü, 10 adım/sn: saniyede 10 kez çizim
+private const val ISIK_SURE = 10000
+private const val ISIK_HIZ = 11        // döngüde 11 tur: akış kusursuz birleşir
+// Sarkıt boyları, üst bar yüksekliğinin oranı olarak (en uzunlar sekmelere kadar iner)
+private val SarkitOran = floatArrayOf(0.40f, 0.80f, 0.28f, 0.95f, 0.55f, 0.75f, 0.33f, 0.88f, 0.48f, 0.66f, 0.26f, 0.92f, 0.58f, 0.78f)
+private val LedSicak = Color(0xFFF4C56A)
+private val LedSoguk = Color(0xFFE6F0FF)
 
 /**
- * Üst bar için hafif peri ışıkları: sarkık tel + tek tek ampuller.
- * Tel geometrisi boyut değişince bir kez hesaplanır. Parlama için TEK sonsuz geçiş kullanılır ve
- * 32 adımlı Int olarak değiştiği için saniyede ~8 kez, yalnızca bu 14.dp'lik katman yeniden çizilir.
+ * Üst barın ÜSTÜNE biner (yer kaplamaz, dokunmayı yutmaz): tepede sarkık tel, telden sekmelere kadar inen
+ * ince iplerde alt alta LED'ler; ışık yukarıdan aşağı akar. Konumlar boyut değişince bir kez hesaplanır.
+ * Tek sonsuz geçiş, saniyede 10 adım: yalnızca bu ince katman yeniden çizilir.
  */
 @Composable
 fun PeriIsiklari(modifier: Modifier = Modifier) {
@@ -206,35 +207,66 @@ fun PeriIsiklari(modifier: Modifier = Modifier) {
 
     Box(
         modifier
-            .fillMaxWidth()
-            .height(14.dp)
-            .graphicsLayer() // yalnızca bu şerit yeniden kaydedilir; üst bar ve ekran etkilenmez
+            .graphicsLayer() // yalnızca bu katman yeniden kaydedilir; üst bar ve ekran etkilenmez
             .drawWithCache {
                 val w = size.width
-                val adet = max(6, (w / 30.dp.toPx()).toInt())
-                val kol = w / adet
-                val y0 = 1.5.dp.toPx()
-                val sark = 4.dp.toPx()
+                val h = size.height
+                val dp = density
+                val bolum = 5
+                val kol = w / bolum
+                val y0 = 4f * dp
+                val sark = 7f * dp
+                fun telY(px: Float): Float {
+                    val i = min(bolum - 1, (px / kol).toInt())
+                    val t = (px - i * kol) / kol
+                    return y0 + 2f * sark * t * (1f - t)
+                }
                 val tel = Path().apply {
                     moveTo(0f, y0)
-                    for (i in 0 until adet) {
-                        val x0 = i * kol
-                        quadraticBezierTo(x0 + kol / 2f, y0 + 2f * sark, x0 + kol, y0)
+                    for (i in 0 until bolum) quadraticBezierTo(i * kol + kol / 2f, y0 + 2f * sark, (i + 1) * kol, y0)
+                }
+                val ip = Path()
+                val adet = max(8, (w / (26f * dp)).toInt())
+                val ledX = FloatArray(adet * 10)
+                val ledY = FloatArray(adet * 10)
+                val ledR = FloatArray(adet * 10)
+                val ledSira = IntArray(adet * 10)
+                val ledIp = IntArray(adet * 10)
+                var say = 0
+                for (i in 0 until adet) {
+                    val px = 13f * dp + i * (w - 26f * dp) / (adet - 1)
+                    val ty = telY(px)
+                    val boy = min(SarkitOran[i % SarkitOran.size] * h, h - ty - 4f * dp).coerceAtLeast(16f * dp)
+                    ip.moveTo(px, ty)
+                    ip.lineTo(px, ty + boy)
+                    val m = max(1, (boy / (12f * dp)).toInt())
+                    for (j in 1..m) {
+                        if (say >= ledX.size) break
+                        ledX[say] = px
+                        ledY[say] = ty + j * boy / m
+                        ledR[say] = (if (j == m) 2.8f else 1.7f) * dp
+                        ledSira[say] = j
+                        ledIp[say] = i
+                        say++
                     }
                 }
-                val xs = FloatArray(adet) { it * kol + kol / 2f }
-                val yAmpul = y0 + sark + 2.6.dp.toPx()
-                val r = 2.4.dp.toPx()
-                val telRenk = Color(0x66E6EBF2)
+                val telRenk = Color(0x80E6EBF2)
+                val ipRenk = Color(0x4DE6EBF2)
                 onDrawBehind {
-                    drawPath(tel, telRenk, style = Stroke(1.dp.toPx()))
+                    drawPath(tel, telRenk, style = Stroke(1.2f * dp))
+                    drawPath(ip, ipRenk, style = Stroke(0.9f * dp))
                     val f = adim.value / ISIK_ADIM.toFloat()
-                    for (i in 0 until adet) {
-                        val faz = f + (i % 3) / 3f
-                        val a = 0.35f + 0.65f * (0.5f + 0.5f * sin(2.0 * PI * faz).toFloat())
-                        val renk = IsikRenkleri[i % IsikRenkleri.size]
-                        drawCircle(renk.copy(alpha = a * 0.22f), r * 2f, Offset(xs[i], yAmpul))
-                        drawCircle(renk.copy(alpha = a), r, Offset(xs[i], yAmpul))
+                    for (k in 0 until say) {
+                        var ph = f * ISIK_HIZ - ledSira[k] * 0.12f - ledIp[k] * 0.37f
+                        ph -= floor(ph)
+                        val renk = if (ledIp[k] % 2 == 0) LedSicak else LedSoguk
+                        val c = Offset(ledX[k], ledY[k])
+                        if (ph < 0.28f) {
+                            drawCircle(renk.copy(alpha = 0.28f), ledR[k] * 2.6f, c)
+                            drawCircle(renk, ledR[k], c)
+                        } else {
+                            drawCircle(renk.copy(alpha = 0.4f), ledR[k], c)
+                        }
                     }
                 }
             }
@@ -244,7 +276,7 @@ fun PeriIsiklari(modifier: Modifier = Modifier) {
 // ---------- Kar yağışı ----------
 
 private const val KAR_TANE = 30
-private const val KAR_FPS = 30
+private const val KAR_FPS = 20
 private const val KAR_SURE_SN = 36
 private const val KAR_ADIM = KAR_SURE_SN * KAR_FPS
 
@@ -277,10 +309,11 @@ private class KarTaneleri {
 }
 
 /**
- * Ekran üstü kar yağışı: TEK Canvas, 30 parçacık, TEK rememberInfiniteTransition.
+ * Ekran üstü kar yağışı: TEK Canvas, 30 parçacık, TEK rememberInfiniteTransition. Saniyede 20 adım,
+ * kendi çizim katmanında: liste yeniden çizilmez.
  *  - Liste/öğeler yeniden kompoze edilmez ve yeniden çizilmez: Canvas kendi çizim katmanındadır.
  *  - Dokunmaları yutmaz (pointerInput yok), erişilebilirlik ağacında görünmez.
- *  - Animasyon değeri yalnızca çizim aşamasında okunur; 30 kare/sn Int adımıyla ilerler.
+ *  - Animasyon değeri yalnızca çizim aşamasında okunur; 20 kare/sn Int adımıyla ilerler.
  */
 @Composable
 fun KarYagisi(modifier: Modifier = Modifier) {
