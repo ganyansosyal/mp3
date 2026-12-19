@@ -143,8 +143,6 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     var acikKlasor by remember { mutableStateOf<String?>(null) }
     var tamEkran by remember { mutableStateOf(false) }
     // Mini kapak ile büyük kapağın ekrandaki konumları (ortak geçiş için)
-    var miniKapak by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-    var buyukKapak by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     // 0 = mini oynatıcı, 1 = tam oynatıcı. Süre/eğri oynatıcı geçişiyle aynı.
     val kapakGecis = animateFloatAsState(
         if (tamEkran) 1f else 0f,
@@ -230,10 +228,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                 if (model.calan != null) {
                     // Mini oynatıcı sabit kalır; tam oynatıcı üstüne kayar (tek animasyon, parça parça değil)
                     Box {
-                        MiniOynatici(
-                            model,
-                            kapakKonum = { miniKapak = it }
-                        ) { tamEkran = true }
+                        MiniOynatici(model) { tamEkran = true }
                     }
                 }
             }
@@ -243,6 +238,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                     .padding(bosluk)
                     .then(if (model.calan == null) Modifier.navigationBarsPadding() else Modifier)
                     .fillMaxSize()
+                    .graphicsLayer() // liste kendi çizim katmanında önbelleklenir
             ) {
                 // Sekme değişimi animasyonsuz: anında geçer
                 when (sekme) {
@@ -274,10 +270,12 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
             }
         }
         // Layered Dim: önce alttaki ekran hafifçe kararır (scrim player'dan önce tamamlanır), sonra player kayar
-        Box(Modifier.fillMaxSize().drawBehind {
-            val k = (kapakGecis.value / 0.5f).coerceIn(0f, 1f) * 0.30f
-            if (k > 0f) drawRect(Color.Black.copy(alpha = k))
-        })
+        // Kendi katmanında (graphicsLayer): animasyon sırasında yalnızca katman alfası değişir, arkadaki liste yeniden kaydedilmez
+        Box(
+            Modifier.fillMaxSize()
+                .graphicsLayer { alpha = (kapakGecis.value / 0.5f).coerceIn(0f, 1f) * 0.30f }
+                .background(Color.Black)
+        )
         // Açılış: oynatıcı alttan yukarı kayar. Kapanış: yakınlaşarak solar (ölçek 1 -> 1.15,
         // saydamlık 1 -> 0, bulanıklık artar).
         // Oynatıcı şarkı varken hep hazır durur (açılırken sıfırdan kurulmaz); kapalıyken ekran dışında ve görünmez
@@ -308,11 +306,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                     }
                 }
             ) {
-                TamOynatici(
-                    model,
-                    { ekoAcik = true },
-                    kapakKonum = { buyukKapak = it }
-                ) { tamEkran = false }
+                TamOynatici(model, { ekoAcik = true }) { tamEkran = false }
             }
         }
         oynatilanVideo?.let { i ->
@@ -776,7 +770,7 @@ fun OynatSatiri(
     yerelDegis: ((String) -> Unit)? = null,
     toplam: Int = liste.size
 ) {
-    val buListedeCaliyor = liste.any { it.id == model.calanId }
+    val buListedeCaliyor by remember(liste) { derivedStateOf { liste.any { it.id == model.calanId } } }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
