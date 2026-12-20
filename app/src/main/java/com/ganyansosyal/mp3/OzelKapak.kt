@@ -37,8 +37,8 @@ object OzelKapak {
     }
 
     // Kapak değişince eski ton önbelleği de silinir; yoksa renk eski kapağa göre kalır
-    fun ekle(id: Long) { TonOnbellek.silOzel(id); idler = idler + id; surum++ }
-    fun kaldir(id: Long) { TonOnbellek.silOzel(id); idler = idler - id; surum++ }
+    fun ekle(id: Long) { idler = idler + id; surum++ }
+    fun kaldir(id: Long) { idler = idler - id; surum++ }
 
     // Liste için küçük kopya (256 px): onlarca satırda bellek şişmesin
     private val kucukBellek = object : LruCache<Long, Bitmap>((Runtime.getRuntime().maxMemory() / 32).toInt()) {

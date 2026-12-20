@@ -35,36 +35,6 @@ val VurguZemin = Color(0xFF12402A)
 // Gradyanın alt ucu: siyaha değil, aynı rengin çok hafif koyusu (0f = hiç koyulaşma, 1f = siyah)
 fun altTon(c: Color): Color = lerp(c, Color.Black, 0.65f)
 
-/** Son görülen kapak tonu: uygulama açılırken ve şarkı değişirken yanlış renk yanıp sönmesin diye saklanır. */
-object SonTon {
-    @Volatile var renk: Color? = null
-
-    fun yukle(c: Context) {
-        if (renk != null) return
-        val v = c.getSharedPreferences("ton", Context.MODE_PRIVATE).getInt("son", 0)
-        if (v != 0) renk = Color(v)
-    }
-
-    fun kaydet(c: Context, r: Color) {
-        if (renk == r) return
-        renk = r
-        c.getSharedPreferences("ton", Context.MODE_PRIVATE).edit().putInt("son", r.toArgb()).apply()
-    }
-}
-
-/** Albüm başına hesaplanan ton önbelleği: aynı kapak için tonHesapla bir kez çalışır. */
-object TonOnbellek {
-    private val harita = HashMap<Long, Color>()
-    @Synchronized fun al(id: Long): Color? = harita[id]
-    @Synchronized fun koy(id: Long, c: Color) { harita[id] = c }
-
-    // Kullanıcının şarkıya eklediği özel kapaklar: şarkı numarasıyla ayrı tutulur (albüm numarasıyla karışmaz)
-    private val ozel = HashMap<Long, Color>()
-    @Synchronized fun alOzel(sarkiId: Long): Color? = ozel[sarkiId]
-    @Synchronized fun koyOzel(sarkiId: Long, c: Color) { ozel[sarkiId] = c }
-    @Synchronized fun silOzel(sarkiId: Long) { ozel.remove(sarkiId) }
-}
-
 // Arka plan "Yuvarlaklar" deseni şiddeti (0..1). Demoda seçilen: %30.
 const val DesenSiddeti = 0.30f
 

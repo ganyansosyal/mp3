@@ -115,7 +115,8 @@ fun SesDuzenleyiciSayfasi(model: Mp3Model, s: Sarki, kesmeAc: () -> Unit = {}, k
     var secimAcik by remember { mutableStateOf(false) }
     var ilerleme by remember { mutableFloatStateOf(0f) }
 
-    val dalga by produceState<FloatArray?>(null, s.id) { value = dalgaCikar(ctx, s.uri) }
+    // Gerçek dalga yerine şarkıya özgü sabit görünüm: hesap yok, kasma yok, anında hazır
+    val dalga = remember(s.id) { sahteDalga(s.id) }
 
     val oynatici = remember {
         ExoPlayer.Builder(ctx).build().apply {
@@ -591,3 +592,17 @@ private suspend fun kirp(ctx: Context, kaynak: Uri, bas: Long, bit: Long, hedef:
         donusturucu.start(duzenlenen, hedef.absolutePath)
         ana.post(yoklama)
     }
+
+
+private fun sahteDalga(tohum: Long, n: Int = 200): FloatArray {
+    val r = kotlin.random.Random(tohum)
+    val f1 = 0.05f + r.nextFloat() * 0.06f
+    val f2 = 0.17f + r.nextFloat() * 0.12f
+    val p1 = r.nextFloat() * 6.28f
+    val p2 = r.nextFloat() * 6.28f
+    return FloatArray(n) { i ->
+        val v = 0.5f + 0.22f * kotlin.math.sin(i * f1 + p1) + 0.14f * kotlin.math.sin(i * f2 + p2) +
+            0.12f * (r.nextFloat() - 0.5f)
+        v.coerceIn(0.12f, 0.95f)
+    }
+}
