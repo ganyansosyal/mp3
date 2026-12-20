@@ -31,6 +31,11 @@
     <string name="uyku_dk_kisa">dk</string>
     <string name="sekme_favori">Favoriler</string>
     <string name="bos_favori">Henüz favori yok. Şarkılardaki kalbe dokun.</string>
+    <string name="fav_tasindi">Favorilere taşındı</string>
+    <string name="fav_geri">Müziklerim\'e taşındı</string>
+    <string name="fav_eklendi">Favorilere eklendi</string>
+    <string name="fav_cikarildi">Favorilerden çıkarıldı</string>
+    <string name="bos_muzik_hepsi_fav">Tüm şarkıların Favoriler\'de. Oradan dinleyebilirsin.</string>
     <string name="tamam">Tamam</string>
     <string name="ekolayzer">Ekolayzer</string>
     <string name="on_ayarlar">Ön ayarlar</string>
