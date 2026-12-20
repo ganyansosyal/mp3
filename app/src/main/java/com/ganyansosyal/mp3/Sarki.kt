@@ -64,7 +64,11 @@ private fun ozelSarkilar(context: Context): List<Pair<Sarki, Long>> {
 fun albumUri(albumId: Long): Uri =
     ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), albumId)
 
-fun sarkilariTara(context: Context): List<Sarki> {
+/** Hızlı taramada kapağı çıkarılmayı bekleyen şarkı kaldı mı (yalnızca ilk kurulumda true olur). */
+@Volatile var kapakBekleyen = false
+
+fun sarkilariTara(context: Context, hizli: Boolean = false): List<Sarki> {
+    kapakBekleyen = false
     val bilinen = HashSet<String>()
     val liste = mutableListOf<Sarki>()
     val eklenme = HashMap<Long, Long>() // uygulamadan indirilenler: id -> eklenme zamanı
@@ -128,7 +132,9 @@ fun sarkilariTara(context: Context): List<Sarki> {
             if (!indirilen.contains(dosyaAdi) && c.getString(iYol)?.contains("/Music/Mp3/") == true) {
                 val no = CevrimdisiIndir.kapakNo(dosyaAdi)
                 val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
-                if (CevrimdisiIndir.gomuluKapagiCikar(context, uri, no)) album = no
+                if (hizli && !CevrimdisiIndir.kapakHazirMi(context, no)) {
+                    kapakBekleyen = true // liste önce gelsin, kapak sonra çıkarılır
+                } else if (CevrimdisiIndir.gomuluKapagiCikar(context, uri, no)) album = no
                 // İçinde şarkı adı yazılı olanlar yenidir; adı dosya adıyla aynı olanlar eski
                 val govde = dosyaAdi.substringBeforeLast('.')
                 if (baslik == govde && govde.contains(" - ")) eskiAdlar[id] = govde

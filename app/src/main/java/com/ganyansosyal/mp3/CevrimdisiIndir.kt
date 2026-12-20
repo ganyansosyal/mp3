@@ -223,6 +223,13 @@ object CevrimdisiIndir {
     }
 
     /** Yeniden yüklemeden sonra: şarkının içindeki kapağı uygulama klasörüne çıkarır. Kapak varsa true. */
+    /** Kapak zaten çıkarılmış ya da çıkarılamayacağı bilinen şarkı: tekrar uğraşmaya gerek yok. */
+    fun kapakHazirMi(context: Context, no: Long): Boolean {
+        val hedef = kapakDosyasi(context, no)
+        if (hedef.exists() && hedef.length() > 0) return true
+        return context.getSharedPreferences("gomuluyok", Context.MODE_PRIVATE).contains("$no")
+    }
+
     fun gomuluKapagiCikar(context: Context, sarki: Uri, no: Long): Boolean {
         val hedef = kapakDosyasi(context, no)
         if (hedef.exists() && hedef.length() > 0) return true

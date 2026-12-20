@@ -214,13 +214,25 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
 
     fun tara() {
         viewModelScope.launch {
-            val sonuc = withContext(Dispatchers.IO) { siraUygula(sarkilariTara(getApplication())) }
+            var sonuc = withContext(Dispatchers.IO) { siraUygula(sarkilariTara(getApplication(), hizli = true)) }
             // Liste önbellektekiyle aynıysa dokunma: ekran yeniden çizilmez, kapaklar yeniden yüklenmez
             if (sonuc != sarkilar) {
                 sarkilar = sonuc
                 harita = sonuc.associateBy { it.id }
                 KapakOnbellek.yokTemizle()
                 onbellegeYaz(sonuc)
+            }
+            // İlk kurulum: liste göründü, şimdi gömülü kapaklar arka planda çıkarılıp liste yenilenir
+            if (kapakBekleyen) {
+                yukleniyor = false
+                val tam = withContext(Dispatchers.IO) { siraUygula(sarkilariTara(getApplication())) }
+                if (tam != sonuc) {
+                    sonuc = tam
+                    sarkilar = tam
+                    harita = tam.associateBy { it.id }
+                    KapakOnbellek.yokTemizle()
+                    onbellegeYaz(tam)
+                }
             }
             // Liste değişmese de kapaklar önceden yüklenir (açılışta önbellekten gelen listede eskiden hiç yüklenmiyordu)
             kapaklariIsit(sonuc)
