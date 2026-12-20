@@ -740,24 +740,13 @@ fun SarkiSatiri(
     sira: Int = 0,
     ek: @Composable () -> Unit
 ) {
-    // Tipografik satır: kapak yok, solda büyük sıra numarası, altta süre; satırlar ince çizgiyle ayrılır.
-    // Çalan şarkıda numara, ad ve eşitleyici simgesi yeşil.
-    Column(modifier) {
-        if (ayirac) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .height(0.5.dp)
-                    .background(Color.White.copy(alpha = 0.10f))
-            )
-        }
+    // Kalın kart (sahte 3B: zeminin koyusu altta şerit, gerçek gölge/bulanıklık yok). Kapak yok:
+    // solda büyük sıra numarası, altında süre. Çalan şarkıda kartın solunda yeşil şerit, yeşil ad ve eşitleyici simgesi (numara gri kalır).
+    KalinKart(modifier = modifier, secili = calan || secimSirasi > 0, koseler = 16.dp, cerceve = calan, tikla = tikla) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .background(if (secimSirasi > 0) Vurgu.copy(alpha = 0.12f) else Color.Transparent)
-                .clickable(onClick = tikla)
-                .height(68.dp)
+                .height(72.dp) // 68dp yüzey + 4dp iç kalın kenar
                 .padding(start = 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -768,7 +757,7 @@ fun SarkiSatiri(
             if (sira > 0) {
                 Text(
                     "%02d".format(sira),
-                    color = if (calan) Vurgu else Soluk,
+                    color = Soluk,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
