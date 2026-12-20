@@ -53,7 +53,8 @@ fun AramaSayfasi(model: Mp3Model) {
     Column(Modifier.fillMaxSize()) {
         AramaKutusu(model.ara, { model.aramaYaz(it) }, { akis.gonderilen = model.ara.trim() }, odaklan = akis.gonderilen.isEmpty())
 
-        LazyColumn(Modifier.weight(1f), state = listeDurumu, contentPadding = PaddingValues(bottom = 8.dp)) {
+        Box(Modifier.weight(1f)) {
+LazyColumn(Modifier.fillMaxSize(), state = listeDurumu, contentPadding = PaddingValues(bottom = 8.dp)) {
             items(oneriler.size, key = { "oneri_" + oneriler[it] }) { i ->
                 val o = oneriler[i]
                 val sekil = RoundedCornerShape(
@@ -147,5 +148,7 @@ fun AramaSayfasi(model: Mp3Model) {
                 }
             }
         }
+YukariButonu(listeDurumu)
+}
     }
 }

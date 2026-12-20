@@ -1088,7 +1088,8 @@ fun MuzikEkrani(
                         }
                     }
                 }
-                LazyColumn(Modifier.weight(1f).then(surukleTutus), state = listeDurumu, contentPadding = PaddingValues(bottom = 8.dp)) {
+                Box(Modifier.weight(1f)) {
+LazyColumn(Modifier.fillMaxSize().then(surukleTutus), state = listeDurumu, contentPadding = PaddingValues(bottom = 8.dp)) {
                     val altListe = yerelSira ?: listeY
                     item(key = "oynat_satiri") {
                         OynatSatiri(
@@ -1162,6 +1163,8 @@ fun MuzikEkrani(
                         }
                     }
                 }
+YukariButonu(listeDurumu)
+}
             }
             if (birlestirme.aktif) {
                 // Seçim sırası = birleştirme sırası; arama süzgeci seçimi bozmaz
@@ -1532,7 +1535,8 @@ fun ListeEkrani(model: Mp3Model, acik: String?, mixAc: () -> Unit, klasorAc: () 
             else sarkilar.filter { duzle(it.baslik).contains(sorgu) || duzle(it.sanatci).contains(sorgu) }
         val surukle = rememberSurukle(listeDurumu, bulunan) { model.listeSirala(acik, it) }
         // Arama yazılıyken sıralama kapalı
-        LazyColumn(if (sorgu.isEmpty()) surukle.tutus else Modifier, state = listeDurumu, contentPadding = PaddingValues(bottom = 8.dp)) {
+        Box(Modifier.fillMaxSize()) {
+LazyColumn(if (sorgu.isEmpty()) surukle.tutus else Modifier, state = listeDurumu, contentPadding = PaddingValues(bottom = 8.dp)) {
             item {
                 Column {
                     SimgeDugme(Ikon.Geri, { ac(null) }, kutu = 48.dp)
@@ -1565,6 +1569,8 @@ fun ListeEkrani(model: Mp3Model, acik: String?, mixAc: () -> Unit, klasorAc: () 
                 }
             }
         }
+YukariButonu(listeDurumu)
+}
     }
 
     if (yeniDialog) {
@@ -2344,7 +2350,8 @@ fun KlasorEkrani(model: Mp3Model, acik: String?, ac: (String?) -> Unit) {
             else sarkilar.filter { duzle(it.baslik).contains(sorgu) || duzle(it.sanatci).contains(sorgu) }
         val surukle = rememberSurukle(listeDurumu, bulunan) { model.siraKaydet(it) }
         // Arama yazılıyken sıralama kapalı
-        LazyColumn(if (sorgu.isEmpty()) surukle.tutus else Modifier, state = listeDurumu, contentPadding = PaddingValues(bottom = 8.dp)) {
+        Box(Modifier.fillMaxSize()) {
+LazyColumn(if (sorgu.isEmpty()) surukle.tutus else Modifier, state = listeDurumu, contentPadding = PaddingValues(bottom = 8.dp)) {
             item {
                 Column {
                     SimgeDugme(Ikon.Geri, { ac(null) }, kutu = 48.dp)
@@ -2365,5 +2372,7 @@ fun KlasorEkrani(model: Mp3Model, acik: String?, ac: (String?) -> Unit) {
                 }
             }
         }
+YukariButonu(listeDurumu)
+}
     }
 }
