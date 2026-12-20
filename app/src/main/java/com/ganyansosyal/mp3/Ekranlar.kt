@@ -142,6 +142,18 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     var acikListe by remember { mutableStateOf<String?>(null) }
     var acikKlasor by remember { mutableStateOf<String?>(null) }
     var tamEkran by remember { mutableStateOf(false) }
+    // Müziklerim ve Favoriler kaydırma yerleri sekme değişince korunur
+    val muzikListeDurumu = androidx.compose.foundation.lazy.rememberLazyListState()
+    val favoriListeDurumu = androidx.compose.foundation.lazy.rememberLazyListState()
+    // İlk kapaklar uygulama açılırken hazırlanır: sekmeye girince boş kutu yerine hazır görünür
+    val onYukleBaglam = LocalContext.current
+    LaunchedEffect(model.sarkilar) {
+        withContext(Dispatchers.IO) {
+            model.sarkilar.take(40).forEach { s ->
+                if (OzelKapak.varMi(s.id)) OzelKapak.kucuk(onYukleBaglam, s.id) else KapakOnbellek.al(onYukleBaglam, s.albumId)
+            }
+        }
+    }
     // Isınma: player görünmezken (neredeyse sıfır alfa) bir kez çizilir; ilk çizim maliyeti açılış anına binmez.
     var oynaticiIsin by remember { mutableStateOf(true) }
     val calanIdIsin = model.calanId
@@ -253,8 +265,8 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
             ) {
                 // Sekme değişimi animasyonsuz: anında geçer
                 when (sekme) {
-                    0 -> MuzikEkrani(model, false, izinIste, { eklenecek = it }, { kirpilanSarki = it }, mixHazir = { sekme = 4 })
-                    1 -> MuzikEkrani(model, true, izinIste, { eklenecek = it }, { kirpilanSarki = it }, mixHazir = { sekme = 4 })
+                    0 -> MuzikEkrani(model, false, izinIste, { eklenecek = it }, { kirpilanSarki = it }, mixHazir = { sekme = 4 }, listeDurumu = muzikListeDurumu)
+                    1 -> MuzikEkrani(model, true, izinIste, { eklenecek = it }, { kirpilanSarki = it }, mixHazir = { sekme = 4 }, listeDurumu = favoriListeDurumu)
                     4 -> Column {
                         GeriBaslik(stringResource(R.string.sekme_mix)) { sekme = 2 }
                         Box(Modifier.weight(1f)) {
@@ -946,7 +958,12 @@ internal fun MenuOgesi(simge: androidx.compose.ui.graphics.vector.ImageVector, y
 }
 
 @Composable
-fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (Sarki) -> Unit, kirp: (Sarki) -> Unit, mix: Boolean = false, mixHazir: () -> Unit = {}, kesme: Boolean = false) {
+fun MuzikEkrani(
+    model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (Sarki) -> Unit, kirp: (Sarki) -> Unit,
+    mix: Boolean = false, mixHazir: () -> Unit = {}, kesme: Boolean = false,
+    // Sekme değişince kaydırma yeri kaybolmasın: durum üst ekranda tutulur
+    listeDurumu: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState()
+) {
     val odakYonet0 = LocalFocusManager.current
     val klavye = LocalSoftwareKeyboardController.current
     // Klavyeyi gerçekten kapatır (sadece odağı bırakmak bazı telefonlarda yetmiyor)
@@ -1048,7 +1065,6 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
             if (temel.isEmpty()) {
                 Box(Modifier.weight(1f)) { Bos(stringResource(R.string.bos_muzik)) }
             } else {
-                val listeDurumu = androidx.compose.foundation.lazy.rememberLazyListState()
                 // Sonuçlar kaydırılmaya başlanınca klavye kapansın
                 LaunchedEffect(listeDurumu.isScrollInProgress) {
                     if (listeDurumu.isScrollInProgress) odakYonet.clearFocus()

@@ -189,7 +189,7 @@ fun sarkiAdiKaydet(context: Context, id: Long, ad: String) {
 
 object KapakOnbellek {
     // Adet değil BAYT sınırı: 400x400'lük 150 kapak ~96 MB tutardı (bellek baskısı = GC takılması)
-    private val onbellek = object : LruCache<Long, Bitmap>((Runtime.getRuntime().maxMemory() / 8).toInt()) {
+    private val onbellek = object : LruCache<Long, Bitmap>((Runtime.getRuntime().maxMemory() / 8).toInt().coerceAtLeast(32 * 1024 * 1024)) {
         override fun sizeOf(key: Long, value: Bitmap): Int = value.byteCount
     }
     // Başarısız denemeler KALICI değil: 10 dk sonra tekrar denenir (geçici hata yüzünden kapak sonsuza dek kaybolmasın)

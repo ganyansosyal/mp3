@@ -122,6 +122,7 @@ private const val KARE_ADEDI = 10
 
 // Zaman çizelgesinin üstünde saniye balonlarına ayrılan yükseklik
 private val VideoBalonAlani = 30.dp
+private val VideoTutamacGenislik = 26.dp
 
 /**
  * "Videoyu Kırp" tam ekran düzenleyicisi: önizleme, kare şeritli zaman çizelgesi, saniye balonlu tutamaçlar,
@@ -185,14 +186,25 @@ fun VideoDuzenleyiciSayfasi(video: Video, yenile: () -> Unit, kapat: () -> Unit)
         }
     }
 
-    fun basAyarla(ms: Float) {
-        bas = ms.coerceIn(0f, bit - VIDEO_EN_AZ_MS)
-        git(bas.toLong())
+    // Çekerken video her pikselde atlamasın (zıplama): en fazla ~8 atlama/sn, bırakınca kesin konuma gider
+    var sonAtlama by remember { mutableLongStateOf(0L) }
+    fun seyrekGit(ms: Long) {
+        val n = System.currentTimeMillis()
+        if (n - sonAtlama > 120) {
+            sonAtlama = n
+            git(ms)
+        }
     }
 
-    fun bitAyarla(ms: Float) {
+    fun basAyarla(ms: Float, hemen: Boolean = false) {
+        bas = ms.coerceIn(0f, bit - VIDEO_EN_AZ_MS)
+        if (hemen) git(bas.toLong()) else seyrekGit(bas.toLong())
+    }
+
+    fun bitAyarla(ms: Float, hemen: Boolean = false) {
         bit = ms.coerceIn(bas + VIDEO_EN_AZ_MS, toplam)
-        git((bit - 1000f).coerceAtLeast(bas).toLong())
+        val hedef = (bit - 1000f).coerceAtLeast(bas).toLong()
+        if (hemen) git(hedef) else seyrekGit(hedef)
     }
 
     fun oynatDuraklat() {
@@ -291,41 +303,11 @@ fun VideoDuzenleyiciSayfasi(video: Video, yenile: () -> Unit, kapat: () -> Unit)
                 bas = bas,
                 bit = bit,
                 konum = { konum },
-                onBas = ::basAyarla,
-                onBit = ::bitAyarla,
+                onBas = { basAyarla(it) },
+                onBit = { bitAyarla(it) },
+                onBirak = { t -> if (t == 1) basAyarla(bas, true) else if (t == 2) bitAyarla(bit, true) },
                 onTik = { ms -> if (ms in bas..bit) git(ms.toLong()) },
                 modifier = Modifier.fillMaxWidth().height(100.dp)
-            )
-            val sliderRenk = SliderDefaults.colors(
-                thumbColor = Color.White,
-                activeTrackColor = Vurgu,
-                inactiveTrackColor = Color.White.copy(alpha = 0.2f)
-            )
-            val kaynakBas = remember { MutableInteractionSource() }
-            val kaynakBit = remember { MutableInteractionSource() }
-            RangeSlider(
-                value = bas..bit,
-                onValueChange = { r ->
-                    val en = minOf(VIDEO_EN_AZ_MS, toplam)
-                    var b = r.start
-                    var e = r.endInclusive
-                    if (e - b < en) {
-                        if (b != bas) b = e - en else e = b + en
-                    }
-                    b = b.coerceAtLeast(0f)
-                    e = e.coerceAtMost(toplam)
-                    val basDegisti = b != bas
-                    bas = b
-                    bit = e
-                    if (basDegisti) git(b.toLong()) else git((e - 1000f).coerceAtLeast(b).toLong())
-                },
-                valueRange = 0f..toplam,
-                colors = sliderRenk,
-                startInteractionSource = kaynakBas,
-                endInteractionSource = kaynakBit,
-                startThumb = { SliderDefaults.Thumb(interactionSource = kaynakBas, colors = sliderRenk, thumbSize = DpSize(30.dp, 30.dp)) },
-                endThumb = { SliderDefaults.Thumb(interactionSource = kaynakBit, colors = sliderRenk, thumbSize = DpSize(30.dp, 30.dp)) },
-                modifier = Modifier.fillMaxWidth().height(44.dp)
             )
             Spacer(Modifier.height(6.dp))
             Text(
@@ -343,15 +325,15 @@ fun VideoDuzenleyiciSayfasi(video: Video, yenile: () -> Unit, kapat: () -> Unit)
                 AyarKarti(
                     stringResource(R.string.kirp_baslangic),
                     videoSure(bas.toLong()),
-                    { basAyarla(bas - 1000f) },
-                    { basAyarla(bas + 1000f) },
+                    { basAyarla(bas - 1000f, true) },
+                    { basAyarla(bas + 1000f, true) },
                     Modifier.weight(1f)
                 )
                 AyarKarti(
                     stringResource(R.string.kirp_bitis),
                     videoSure(bit.toLong()),
-                    { bitAyarla(bit - 1000f) },
-                    { bitAyarla(bit + 1000f) },
+                    { bitAyarla(bit - 1000f, true) },
+                    { bitAyarla(bit + 1000f, true) },
                     Modifier.weight(1f)
                 )
             }
@@ -513,6 +495,7 @@ private fun ZamanCizelgesi(
     konum: () -> Long,
     onBas: (Float) -> Unit,
     onBit: (Float) -> Unit,
+    onBirak: (Int) -> Unit,
     onTik: (Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -530,32 +513,79 @@ private fun ZamanCizelgesi(
     val bitG by rememberUpdatedState(bit)
     val onBasG by rememberUpdatedState(onBas)
     val onBitG by rememberUpdatedState(onBit)
+    val onBirakG by rememberUpdatedState(onBirak)
     val onTikG by rememberUpdatedState(onTik)
+    // Çekilen tutamaç (0 yok, 1 başlangıç, 2 bitiş): çizimde büyür
+    var aktifTutamac by remember { mutableIntStateOf(0) }
 
     Box(modifier) {
         Canvas(
             Modifier
                 .fillMaxSize()
                 .pointerInput(toplam) {
-                    detectTapGestures { o -> onTikG(o.x / size.width * toplam) }
+                    var aktif = 0
+                    var fark = 0f
+                    val kol = VideoTutamacGenislik.toPx()
+                    val yakalama = 48.dp.toPx() // geniş yakalama alanı: kenarı tutmak yeter
+                    detectDragGestures(
+                        onDragStart = { o ->
+                            val wi = size.width - 2 * kol
+                            val xb = kol + basG / toplam * wi
+                            val xe = kol + bitG / toplam * wi
+                            val cb = xb - kol / 2f // başlangıç tutamacının merkezi
+                            val ce = xe + kol / 2f // bitiş tutamacının merkezi
+                            val eb = abs(o.x - cb)
+                            val ee = abs(o.x - ce)
+                            aktif = when {
+                                min(eb, ee) > yakalama -> 0
+                                eb < ee -> 1
+                                eb > ee -> 2
+                                o.x < cb -> 1
+                                else -> 2
+                            }
+                            fark = (if (aktif == 1) cb else ce) - o.x
+                            aktifTutamac = aktif
+                            if (aktif != 0) haptik.performHapticFeedback(HapticFeedbackType.LongPress)
+                        },
+                        onDrag = { degisim, _ ->
+                            if (aktif != 0) {
+                                degisim.consume()
+                                val wi = size.width - 2 * kol
+                                val merkez = degisim.position.x + fark
+                                val kenar = if (aktif == 1) merkez + kol / 2f else merkez - kol / 2f
+                                val ms = (kenar - kol) / wi * toplam
+                                if (aktif == 1) onBasG(ms) else onBitG(ms)
+                            }
+                        },
+                        onDragEnd = { onBirakG(aktif); aktif = 0; aktifTutamac = 0 },
+                        onDragCancel = { onBirakG(aktif); aktif = 0; aktifTutamac = 0 }
+                    )
+                }
+                .pointerInput(toplam) {
+                    detectTapGestures { o ->
+                        val kol = VideoTutamacGenislik.toPx()
+                        onTikG((o.x - kol) / (size.width - 2 * kol) * toplam)
+                    }
                 }
         ) {
             val w = size.width
+            val kol = VideoTutamacGenislik.toPx()
+            val wi = w - 2 * kol
             val ust = VideoBalonAlani.toPx()
             val yuk = size.height - ust
-            val xb = bas / toplam * w
-            val xe = bit / toplam * w
+            val xb = kol + bas / toplam * wi
+            val xe = kol + bit / toplam * wi
 
-            // Kare şeridi (yuvarlatılmış köşeli), seçili olmayan kısımlar koyulaştırılmış
+            // Kare şeridi (tutamaçların arasında), seçili olmayan kısımlar koyulaştırılmış
             val sekil = Path().apply {
-                addRoundRect(RoundRect(0f, ust, w, size.height, CornerRadius(12.dp.toPx())))
+                addRoundRect(RoundRect(kol, ust, kol + wi, size.height, CornerRadius(6.dp.toPx())))
             }
             clipPath(sekil) {
-                drawRect(ton, Offset(0f, ust), Size(w, yuk))
-                val hucre = w / KARE_ADEDI
+                drawRect(ton, Offset(kol, ust), Size(wi, yuk))
+                val hucre = wi / KARE_ADEDI
                 val hucreOran = hucre / yuk
                 for (i in 0 until KARE_ADEDI) {
-                    val x = i * hucre
+                    val x = kol + i * hucre
                     val img = kareler[i]
                     if (img == null) {
                         drawRect(yazi.copy(alpha = 0.08f), Offset(x, ust), Size(hucre, yuk))
@@ -581,28 +611,45 @@ private fun ZamanCizelgesi(
                     )
                 }
                 val karart = zemin.copy(alpha = 0.6f)
-                drawRect(karart, Offset(0f, ust), Size(xb, yuk))
-                drawRect(karart, Offset(xe, ust), Size(w - xe, yuk))
+                drawRect(karart, Offset(kol, ust), Size(xb - kol, yuk))
+                drawRect(karart, Offset(xe, ust), Size(kol + wi - xe, yuk))
             }
 
-            // Seçili aralığın üst ve alt çerçevesi + tutamaç çubukları
-            val kol = 14.dp.toPx()
+            // Seçili aralığın üst ve alt çerçevesi
             val cerceve = 3.dp.toPx()
-            val sol = xb.coerceIn(kol / 2f, w - kol / 2f)
-            val sag = xe.coerceIn(kol / 2f, w - kol / 2f)
-            drawRect(vurgu, Offset(sol, ust), Size((sag - sol).coerceAtLeast(0f), cerceve))
-            drawRect(vurgu, Offset(sol, size.height - cerceve), Size((sag - sol).coerceAtLeast(0f), cerceve))
-            for (x in floatArrayOf(sol, sag)) {
-                drawRoundRect(vurgu, Offset(x - kol / 2f, ust), Size(kol, yuk), CornerRadius(5.dp.toPx()))
-                drawRoundRect(
-                    vurguYazi,
-                    Offset(x - 1.5.dp.toPx(), ust + yuk * 0.3f),
-                    Size(3.dp.toPx(), yuk * 0.4f),
-                    CornerRadius(1.5.dp.toPx())
+            drawRect(vurgu, Offset(xb, ust), Size((xe - xb).coerceAtLeast(0f), cerceve))
+            drawRect(vurgu, Offset(xb, size.height - cerceve), Size((xe - xb).coerceAtLeast(0f), cerceve))
+
+            // Tutamaçlar: şeridin DIŞINDA, geniş ve yeşil (içerik kapanmaz). Çekilen biraz büyür.
+            val r = 10.dp.toPx()
+            for (t in 1..2) {
+                val buyuk = if (aktifTutamac == t) 1.12f else 1f
+                val en = kol * buyuk
+                val x0 = if (t == 1) xb - en else xe
+                val y0 = ust - (buyuk - 1f) * yuk / 2f
+                val yh = yuk * buyuk
+                val sol = if (t == 1) CornerRadius(r) else CornerRadius.Zero
+                val sag = if (t == 1) CornerRadius.Zero else CornerRadius(r)
+                drawPath(
+                    Path().apply { addRoundRect(RoundRect(x0, y0, x0 + en, y0 + yh, sol, sag, sag, sol)) },
+                    vurgu
                 )
+                // Ok işareti: başlangıç "‹", bitiş "›"
+                val cx = x0 + en / 2f
+                val cy = y0 + yh / 2f
+                val a = 4.dp.toPx()
+                val yon = if (t == 1) -1f else 1f
+                val ok = Path().apply {
+                    moveTo(cx - yon * a / 2f, cy - a * 1.4f)
+                    lineTo(cx + yon * a / 2f, cy)
+                    lineTo(cx - yon * a / 2f, cy + a * 1.4f)
+                }
+                drawPath(ok, vurguYazi, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
             }
 
             // Saniye balonları (çakışırsa ayrılır)
+            val sol = xb
+            val sag = xe
             val yb = olcer.measure(videoSure(bas.toLong()), balonStil)
             val ye = olcer.measure(videoSure(bit.toLong()), balonStil)
             val pad = 8.dp.toPx()
@@ -630,7 +677,8 @@ private fun ZamanCizelgesi(
         Canvas(Modifier.fillMaxSize()) {
             val p = konum().toFloat()
             if (p in bas..bit) {
-                val x = p / toplam * size.width
+                val kol = VideoTutamacGenislik.toPx()
+                val x = kol + p / toplam * (size.width - 2 * kol)
                 val ust = VideoBalonAlani.toPx()
                 drawLine(yazi, Offset(x, ust), Offset(x, size.height), 2.dp.toPx())
                 drawCircle(yazi, 4.dp.toPx(), Offset(x, ust))
