@@ -31,6 +31,11 @@
     <string name="uyku_dk_kisa">min</string>
     <string name="sekme_favori">Favorites</string>
     <string name="bos_favori">No favorites yet. Tap the heart on a song.</string>
+    <string name="fav_tasindi">Moved to Favorites</string>
+    <string name="fav_geri">Moved to My Music</string>
+    <string name="fav_eklendi">Added to Favorites</string>
+    <string name="fav_cikarildi">Removed from Favorites</string>
+    <string name="bos_muzik_hepsi_fav">All your songs are in Favorites. You can listen to them there.</string>
     <string name="tamam">OK</string>
     <string name="ekolayzer">Equalizer</string>
     <string name="on_ayarlar">Presets</string>
