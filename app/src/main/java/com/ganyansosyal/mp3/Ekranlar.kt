@@ -149,7 +149,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     val onYukleBaglam = LocalContext.current
     LaunchedEffect(model.sarkilar) {
         withContext(Dispatchers.IO) {
-            model.sarkilar.take(40).forEach { s ->
+            model.sarkilar.take(20).forEach { s ->
                 if (OzelKapak.varMi(s.id)) OzelKapak.kucuk(onYukleBaglam, s.id) else KapakOnbellek.al(onYukleBaglam, s.albumId)
             }
         }
