@@ -22,8 +22,6 @@ class App : Application() {
             runCatching { OzelKapak.yukle(this) }
             // SimpleCache + SQLite açılışı diske gider; servis (ana iş parçacığı) açılınca hazır olsun
             runCatching { AkisOnbellek.isit(this) }
-            // Ses dalgaları: telefon şarjdayken, uygulama kapalıyken hazırlanır
-            runCatching { DalgaIsi.planla(this) }
         }.start()
     }
 }

@@ -226,7 +226,8 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
             kapaklariIsit(sonuc)
             yukleniyor = false
             geriYukle()
-            // Dalgalar artık açılışta değil, şarjdayken WorkManager ile hazırlanır (DalgaIsi.kt)
+            // Yeni eklenen/indirilen şarkıların dalgası arka planda hazırlanır
+            dalgaOnHazirla(getApplication(), sonuc)
         }
     }
 
@@ -235,7 +236,7 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
     private fun kapaklariIsit(liste: List<Sarki>) {
         val ctx = getApplication<Application>()
         viewModelScope.launch(Dispatchers.IO) {
-            liste.take(20).map { it.albumId }.distinct().forEach { KapakOnbellek.al(ctx, it) }
+            liste.take(150).map { it.albumId }.distinct().forEach { KapakOnbellek.al(ctx, it) }
         }
     }
 
