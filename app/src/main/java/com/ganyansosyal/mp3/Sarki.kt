@@ -134,6 +134,7 @@ fun sarkilariTara(context: Context, hizli: Boolean = false): List<Sarki> {
                 val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
                 if (hizli && !CevrimdisiIndir.kapakHazirMi(context, no)) {
                     kapakBekleyen = true // liste önce gelsin, kapak sonra çıkarılır
+                    album = -1L // klasördeki ortak (yanlış) kapak görünmesin; kapak çıkınca gerçeği gelir
                 } else if (CevrimdisiIndir.gomuluKapagiCikar(context, uri, no)) album = no
                 // İçinde şarkı adı yazılı olanlar yenidir; adı dosya adıyla aynı olanlar eski
                 val govde = dosyaAdi.substringBeforeLast('.')
