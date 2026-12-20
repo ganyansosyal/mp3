@@ -544,8 +544,8 @@ fun Kapak(albumId: Long, modifier: Modifier, koseler: Dp = 6.dp, sarkiId: Long =
                 modifier = Modifier.fillMaxSize()
             )
         } else if (arandi) {
-            // Kapak yok: maskot (kullanıcı istediği zaman özel kapak ekleyip değiştirebilir)
-            PenguenKapak(Modifier.fillMaxSize())
+            // Kapak yok: müzik işareti (kullanıcı istediği zaman özel kapak ekleyip değiştirebilir)
+            Icon(Ikon.Nota, null, tint = Soluk.copy(alpha = 0.7f), modifier = Modifier.fillMaxSize(0.5f))
         }
     }
 }
