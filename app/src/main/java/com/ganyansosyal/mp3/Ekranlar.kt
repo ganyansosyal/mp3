@@ -324,6 +324,10 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                 TamOynatici(model, { ekoAcik = true }) { tamEkran = false }
             }
         }
+        FavoriBildirim(
+            model.favoriMesaj, model.favoriMesajSayac,
+            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 96.dp)
+        )
         oynatilanVideo?.let { i ->
             VideoOynatici(model.videolar, i, { s ->
                 kirpilanVideo = model.videolar.getOrNull(s)
@@ -996,7 +1000,11 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
     // Kırpılanlar (Şarkı Kesme) yalnızca kendi sekmesinde görünür
     val temel = remember(model.sarkilar, model.favoriler, model.kesmeIdler, favori, mix, kesme) {
         if (favori) model.sarkilar.filter { it.id in model.favoriler }
-        else model.sarkilar.filter { it.mixMi == mix && (it.id in model.kesmeIdler) == kesme }
+        else model.sarkilar.filter {
+            it.mixMi == mix && (it.id in model.kesmeIdler) == kesme &&
+                // Müziklerim: favoriye alınan şarkı Favoriler'e taşınır, favoriden çıkınca geri gelir
+                (mix || kesme || it.id !in model.favoriler)
+        }
     }
     if (!model.izinVar) {
         Column(
@@ -1018,6 +1026,8 @@ fun MuzikEkrani(model: Mp3Model, favori: Boolean, izinIste: () -> Unit, ekle: (S
         if (!model.yukleniyor) Bos(stringResource(R.string.bos_muzik))
     } else if (favori && temel.isEmpty()) {
         Bos(stringResource(R.string.bos_favori))
+    } else if (!favori && !mix && !kesme && temel.isEmpty()) {
+        Bos(stringResource(R.string.bos_muzik_hepsi_fav))
     } else if (mix && temel.isEmpty()) {
         Bos(stringResource(R.string.bos_mix))
     } else if (kesme && temel.isEmpty()) {
@@ -1528,6 +1538,47 @@ private fun YeniListeKarti(modifier: Modifier, ac: () -> Unit) {
         Column {
             Text(stringResource(R.string.yeni_liste), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Text(stringResource(R.string.yeni_liste_alt), color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp, maxLines = 1)
+        }
+    }
+}
+
+/** Favori değişince altta kısa süre görünen bildirim: yeşil kalp + yazı. */
+@Composable
+private fun FavoriBildirim(mesaj: Int, sayac: Int, modifier: Modifier) {
+    var gorunur by remember { mutableStateOf(false) }
+    LaunchedEffect(sayac) {
+        if (sayac > 0) {
+            gorunur = true
+            delay(1600)
+            gorunur = false
+        }
+    }
+    androidx.compose.animation.AnimatedVisibility(
+        visible = gorunur,
+        modifier = modifier,
+        enter = androidx.compose.animation.fadeIn(tween(150)) + androidx.compose.animation.slideInVertically(tween(200)) { it / 2 },
+        exit = androidx.compose.animation.fadeOut(tween(200))
+    ) {
+        Row(
+            Modifier.clip(RoundedCornerShape(50)).background(Color(0xEB16262E)).padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                if (mesaj == 2 || mesaj == 4) Ikon.Kalp else Ikon.KalpDolu, null,
+                tint = if (mesaj == 2 || mesaj == 4) Soluk else Vurgu, modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                stringResource(
+                    when (mesaj) {
+                        1 -> R.string.fav_tasindi
+                        2 -> R.string.fav_geri
+                        3 -> R.string.fav_eklendi
+                        else -> R.string.fav_cikarildi
+                    }
+                ),
+                color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium
+            )
         }
     }
 }

@@ -395,9 +395,18 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
         prefs.edit().putString("kesme", kesmeIdler.joinToString(",")).apply()
     }
 
+    /** Favori bildirimi: 0 yok, 1 Favorilere taşındı, 2 Müziklerim'e taşındı, 3 eklendi, 4 çıkarıldı. */
+    var favoriMesaj by mutableStateOf(0)
+    var favoriMesajSayac by mutableStateOf(0)
+
     fun favoriDegistir(id: Long) {
-        favoriler = if (id in favoriler) favoriler - id else favoriler + id
+        val ekle = id !in favoriler
+        favoriler = if (ekle) favoriler + id else favoriler - id
         prefs.edit().putString("fav", favoriler.joinToString(",")).apply()
+        // Mix ve Kesme şarkıları Müziklerim'de zaten yok: "taşındı" yerine "eklendi/çıkarıldı"
+        val tasinir = sarkilar.firstOrNull { it.id == id }?.let { !it.mixMi && it.id !in kesmeIdler } ?: true
+        favoriMesaj = if (tasinir) (if (ekle) 1 else 2) else (if (ekle) 3 else 4)
+        favoriMesajSayac++
     }
 
     fun aramaDegistir() {
