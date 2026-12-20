@@ -737,30 +737,44 @@ fun SarkiSatiri(
     // -1: seçim modu kapalı, 0: modda ama seçili değil, 1..: seçili (birleştirme sırası)
     secimSirasi: Int = -1,
     modifier: Modifier = Modifier,
+    sira: Int = 0,
     ek: @Composable () -> Unit
 ) {
-    // Kalın kart: dolu yuvarlak zemin + altında koyu kalınlık şeridi (gerçek gölge yok, yük yok).
-    // Zemin kapak tonuna boyalı; şarkı değişince tüm kartlar birlikte yumuşakça renk değiştirir.
-    // Kapak kartın içinde, kenarlardan boşluklu yuvarlak kutuda; çalan şarkıda kartın solunda yeşil şerit.
-    KalinKart(modifier = modifier, secili = calan || secimSirasi > 0, koseler = 16.dp, cerceve = calan, tikla = tikla) {
+    // Tipografik satır: kapak yok, solda büyük sıra numarası, altta süre; satırlar ince çizgiyle ayrılır.
+    // Çalan şarkıda numara, ad ve eşitleyici simgesi yeşil.
+    Column(modifier) {
+        if (ayirac) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .height(0.5.dp)
+                    .background(Color.White.copy(alpha = 0.10f))
+            )
+        }
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(84.dp) // 80dp yüzey + 4dp iç kalın kenar
-                .padding(start = 12.dp, end = 4.dp),
+                .background(if (secimSirasi > 0) Vurgu.copy(alpha = 0.12f) else Color.Transparent)
+                .clickable(onClick = tikla)
+                .height(68.dp)
+                .padding(start = 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (secimSirasi >= 0) {
-                Spacer(Modifier.width(10.dp))
                 SecimRozeti(secimSirasi)
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(12.dp))
             }
-            // Süre rozeti kapağın içinde, altta
-            Box(Modifier.size(64.dp)) {
-                Kapak(s.albumId, Modifier.fillMaxSize(), 12.dp, s.id)
-                SureRozeti(s.sure, Modifier.align(Alignment.BottomCenter))
+            if (sira > 0) {
+                Text(
+                    "%02d".format(sira),
+                    color = if (calan) Vurgu else Soluk,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    modifier = Modifier.width(42.dp)
+                )
             }
-            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                 // Tek satır: çalan şarkının adı kayar, diğerlerinin sonu solar
                 Text(
@@ -772,15 +786,15 @@ fun SarkiSatiri(
                     softWrap = false,
                     modifier = if (calan) Modifier.fillMaxWidth().sagaSol().basicMarquee(iterations = Int.MAX_VALUE) else Modifier.fillMaxWidth().sagaSol()
                 )
-                if (calan || s.sanatci.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     if (calan) {
                         Icon(Ikon.Esitleyici, null, tint = Vurgu, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(4.dp))
                     }
                     Text(
-                        s.sanatci,
+                        if (s.sanatci.isNotBlank()) sureYaz(s.sure) + " · " + s.sanatci else sureYaz(s.sure),
                         color = Soluk,
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1269,7 +1283,7 @@ fun MuzikEkrani(
                                 // Arama açık kalsın; sadece klavye kapanır
                                 odakYonet.clearFocus()
                             }
-                        }, if (birlestirme.aktif) birlestirme.sira(s.id) else -1, surukleDuzen) {
+                        }, if (birlestirme.aktif) birlestirme.sira(s.id) else -1, surukleDuzen, sira = i + 1) {
                             // Seçim modunda yanlışlıkla favori/menü açılmasın
                             if (!birlestirme.aktif) {
                                 val fav = s.id in model.favoriler
@@ -1682,7 +1696,7 @@ fun ListeEkrani(model: Mp3Model, acik: String?, mixAc: () -> Unit, klasorAc: () 
                 item { OynatSatiri(model, sarkilar, yerelAra = icAra, yerelDegis = { icAra = it }) }
                 itemsIndexed(surukle.gorunen, key = { _, s -> s.id }, contentType = { _, _ -> "sarki" }) { i, s ->
                     val duzen = surukle.satir(this, s.id)
-                    SarkiSatiri(s, s.id == model.calanId, s.id == model.calanId && model.caliyor, i > 0, { model.cal(sarkilar, sarkilar.indexOf(s).coerceAtLeast(0)) }, -1, duzen) {
+                    SarkiSatiri(s, s.id == model.calanId, s.id == model.calanId && model.caliyor, i > 0, { model.cal(sarkilar, sarkilar.indexOf(s).coerceAtLeast(0)) }, -1, duzen, sira = i + 1) {
                         SimgeDugme(Ikon.Kapat, { model.listedenCikar(acik, s.id) }, Soluk, boyut = 20.dp)
                     }
                 }
@@ -2482,7 +2496,7 @@ fun KlasorEkrani(model: Mp3Model, acik: String?, ac: (String?) -> Unit) {
             if (sarkilar.isNotEmpty()) item { OynatSatiri(model, sarkilar, yerelAra = icAra, yerelDegis = { icAra = it }) }
             itemsIndexed(surukle.gorunen, key = { _, s -> s.id }, contentType = { _, _ -> "sarki" }) { i, s ->
                     val duzen = surukle.satir(this, s.id)
-                SarkiSatiri(s, s.id == model.calanId, s.id == model.calanId && model.caliyor, i > 0, { model.cal(sarkilar, sarkilar.indexOf(s).coerceAtLeast(0)) }, -1, duzen) {
+                SarkiSatiri(s, s.id == model.calanId, s.id == model.calanId && model.caliyor, i > 0, { model.cal(sarkilar, sarkilar.indexOf(s).coerceAtLeast(0)) }, -1, duzen, sira = i + 1) {
                     val fav = s.id in model.favoriler
                     SimgeDugme(if (fav) Ikon.KalpDolu else Ikon.Kalp, { model.favoriDegistir(s.id) }, if (fav) Vurgu else Soluk, kutu = 40.dp, boyut = 22.dp)
                 }
