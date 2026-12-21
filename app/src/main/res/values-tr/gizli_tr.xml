@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gizli">Gizli</string>
+    <string name="gizli_alt">Şifreli klasör</string>
+    <string name="gizle">Gizle</string>
+    <string name="gizlendi">Şarkı gizlendi</string>
+    <string name="pin_olustur">PIN oluştur</string>
+    <string name="pin_gir">PIN gir</string>
+    <string name="pin_uyari">PIN’i unutursan geri alınamaz.</string>
+    <string name="pin">PIN (4–8 rakam)</string>
+    <string name="pin_tekrar">PIN tekrar</string>
+    <string name="pin_tamam">Tamam</string>
+    <string name="pin_kisa">En az 4 rakam</string>
+    <string name="pin_uyusmuyor">PIN’ler aynı değil</string>
+    <string name="pin_yanlis">Yanlış PIN</string>
+    <string name="gizli_bos">Gizli şarkı yok</string>
+</resources>
