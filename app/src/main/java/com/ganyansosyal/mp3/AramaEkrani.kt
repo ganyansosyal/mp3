@@ -2,6 +2,7 @@ package com.ganyansosyal.mp3
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -41,17 +42,25 @@ fun AramaSayfasi(model: Mp3Model) {
     LaunchedEffect(model.ara) { if (model.ara.isBlank()) akis.gonderilen = "" }
     val internetAra = gonderilen.length >= 2
     LaunchedEffect(gonderilen) { akis.yaz(if (internetAra) gonderilen else "") }
-    val oneriAcik = model.ara.trim().length >= 2 && gonderilen != model.ara.trim()
+    // Öneriler kullanıcı yazdıkça açılır; arama başlayınca (tuş veya öneri) kapanır
+    var yaziliyor by remember { mutableStateOf(false) }
+    val oneriAcik = model.ara.trim().length >= 2 && yaziliyor
     LaunchedEffect(model.ara, oneriAcik) { akis.oneriYaz(if (oneriAcik) model.ara else "") }
     val oneriler = if (oneriAcik) akis.oneriler else emptyList()
 
     val listeDurumu = rememberLazyListState()
-    LaunchedEffect(listeDurumu.isScrollInProgress) {
-        if (listeDurumu.isScrollInProgress) odakYonet.clearFocus()
+    // Klavye yalnızca parmakla kaydırınca kapanır (öneriler için otomatik kaydırma kapatmasın)
+    val surukleniyor by listeDurumu.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(surukleniyor) {
+        if (surukleniyor) odakYonet.clearFocus()
+    }
+    // Öneriler listenin en üstüne eklenir; sonuçlar kaydırılmışsa görünmez kalıyordu
+    LaunchedEffect(oneriler) {
+        if (oneriler.isNotEmpty()) listeDurumu.scrollToItem(0)
     }
 
     Column(Modifier.fillMaxSize()) {
-        AramaKutusu(model.ara, { model.aramaYaz(it) }, { akis.gonderilen = model.ara.trim() }, odaklan = akis.gonderilen.isEmpty())
+        AramaKutusu(model.ara, { model.aramaYaz(it); yaziliyor = true }, { yaziliyor = false; akis.gonderilen = model.ara.trim() }, odaklan = akis.gonderilen.isEmpty())
 
         Box(Modifier.weight(1f)) {
 LazyColumn(Modifier.fillMaxSize(), state = listeDurumu, contentPadding = PaddingValues(bottom = 8.dp)) {
@@ -66,7 +75,7 @@ LazyColumn(Modifier.fillMaxSize(), state = listeDurumu, contentPadding = Padding
                         .padding(horizontal = 16.dp)
                         .clip(sekil)
                         .background(Color.Black.copy(alpha = 0.5f))
-                        .clickable { model.aramaYaz(o); akis.gonderilen = o; odakYonet.clearFocus() }
+                        .clickable { yaziliyor = false; model.aramaYaz(o); akis.gonderilen = o; odakYonet.clearFocus() }
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
