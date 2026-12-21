@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gizli">Hidden</string>
+    <string name="gizli_alt">Locked folder</string>
+    <string name="gizle">Hide</string>
+    <string name="gizlendi">Song hidden</string>
+    <string name="pin_olustur">Create PIN</string>
+    <string name="pin_gir">Enter PIN</string>
+    <string name="pin_uyari">A forgotten PIN cannot be recovered.</string>
+    <string name="pin">PIN (4–8 digits)</string>
+    <string name="pin_tekrar">Repeat PIN</string>
+    <string name="pin_tamam">OK</string>
+    <string name="pin_kisa">At least 4 digits</string>
+    <string name="pin_uyusmuyor">PINs do not match</string>
+    <string name="pin_yanlis">Wrong PIN</string>
+    <string name="gizli_bos">No hidden songs</string>
+</resources>
