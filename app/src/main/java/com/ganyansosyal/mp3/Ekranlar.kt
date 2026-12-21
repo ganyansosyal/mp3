@@ -623,7 +623,7 @@ fun SarkiSatiri(
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(76.dp) // 72dp yüzey + 4dp iç kalın kenar
+                .height(84.dp) // 80dp yüzey + 4dp iç kalın kenar
                 .padding(start = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -632,9 +632,10 @@ fun SarkiSatiri(
                 SecimRozeti(secimSirasi)
                 Spacer(Modifier.width(10.dp))
             }
-            // Süre artık kapağın üstünde değil, sanatçı satırında yazılı
-            Box(Modifier.size(56.dp)) {
-                Kapak(s.albumId, Modifier.fillMaxSize(), 11.dp, s.id)
+            // Süre rozeti kapağın içinde, altta
+            Box(Modifier.size(64.dp)) {
+                Kapak(s.albumId, Modifier.fillMaxSize(), 12.dp, s.id)
+                SureRozeti(s.sure, Modifier.align(Alignment.BottomCenter))
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
@@ -648,15 +649,15 @@ fun SarkiSatiri(
                     softWrap = false,
                     modifier = if (calan) Modifier.fillMaxWidth().sagaSol().basicMarquee(iterations = Int.MAX_VALUE) else Modifier.fillMaxWidth().sagaSol()
                 )
-                if (calan || s.sanatci.isNotBlank() || s.sure > 0) Row(verticalAlignment = Alignment.CenterVertically) {
+                if (calan || s.sanatci.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
                     if (calan) {
                         Icon(Ikon.Esitleyici, null, tint = Vurgu, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(4.dp))
                     }
                     Text(
-                        listOfNotNull(s.sanatci.takeIf { it.isNotBlank() }, sureYaz(s.sure).takeIf { s.sure > 0 }).joinToString(" · "),
+                        s.sanatci,
                         color = Soluk,
-                        fontSize = 13.sp,
+                        fontSize = 14.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -778,7 +779,7 @@ private fun SarkiMenusu(s: Sarki, ekle: () -> Unit, kirp: () -> Unit, birlestir:
     var acik by remember { mutableStateOf(false) }
     val zemin = lerp(LocalTon.current(), Color.Black, 0.55f)
     Box {
-        SimgeDugme(Ikon.Nokta3, { acik = true }, Soluk, kutu = 48.dp)
+        SimgeDugme(Ikon.Nokta3, { acik = true }, Soluk, kutu = 40.dp)
         androidx.compose.material3.DropdownMenu(
             expanded = acik,
             onDismissRequest = { acik = false },
@@ -1154,7 +1155,7 @@ LazyColumn(Modifier.fillMaxSize().then(surukleTutus), state = listeDurumu, conte
                                     if (fav) Ikon.KalpDolu else Ikon.Kalp,
                                     { model.favoriDegistir(s.id) },
                                     if (fav) Vurgu else Soluk,
-                                    kutu = 48.dp,
+                                    kutu = 40.dp,
                                     boyut = 22.dp
                                 )
                                 SarkiMenusu(s, { ekle(s) }, { kirp(s) }, { birlestirme.baslat(s) }, { adDegisecek = s }, { silinecekSarki = s })
@@ -1563,7 +1564,7 @@ LazyColumn(if (sorgu.isEmpty()) surukle.tutus else Modifier, state = listeDurumu
                 itemsIndexed(surukle.gorunen, key = { _, s -> s.id }, contentType = { _, _ -> "sarki" }) { i, s ->
                     val duzen = surukle.satir(this, s.id)
                     SarkiSatiri(s, s.id == model.calanId, s.id == model.calanId && model.caliyor, i > 0, { model.cal(sarkilar, sarkilar.indexOf(s).coerceAtLeast(0)) }, -1, duzen) {
-                        SimgeDugme(Ikon.Kapat, { model.listedenCikar(acik, s.id) }, Soluk, kutu = 48.dp, boyut = 20.dp)
+                        SimgeDugme(Ikon.Kapat, { model.listedenCikar(acik, s.id) }, Soluk, boyut = 20.dp)
                     }
                 }
             }
@@ -2367,7 +2368,7 @@ LazyColumn(if (sorgu.isEmpty()) surukle.tutus else Modifier, state = listeDurumu
                     val duzen = surukle.satir(this, s.id)
                 SarkiSatiri(s, s.id == model.calanId, s.id == model.calanId && model.caliyor, i > 0, { model.cal(sarkilar, sarkilar.indexOf(s).coerceAtLeast(0)) }, -1, duzen) {
                     val fav = s.id in model.favoriler
-                    SimgeDugme(if (fav) Ikon.KalpDolu else Ikon.Kalp, { model.favoriDegistir(s.id) }, if (fav) Vurgu else Soluk, kutu = 48.dp, boyut = 22.dp)
+                    SimgeDugme(if (fav) Ikon.KalpDolu else Ikon.Kalp, { model.favoriDegistir(s.id) }, if (fav) Vurgu else Soluk, kutu = 40.dp, boyut = 22.dp)
                 }
             }
         }
