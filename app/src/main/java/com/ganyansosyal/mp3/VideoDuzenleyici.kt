@@ -15,6 +15,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -322,14 +325,14 @@ fun VideoDuzenleyiciSayfasi(video: Video, yenile: () -> Unit, kapat: () -> Unit)
 
             // Saniye saniye ince ayar (tutamaç parmakla kaba, bunlar ince ayar)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                AyarKarti(
+                SeffafAyarKarti(
                     stringResource(R.string.kirp_baslangic),
                     videoSure(bas.toLong()),
                     { basAyarla(bas - 1000f, true) },
                     { basAyarla(bas + 1000f, true) },
                     Modifier.weight(1f)
                 )
-                AyarKarti(
+                SeffafAyarKarti(
                     stringResource(R.string.kirp_bitis),
                     videoSure(bit.toLong()),
                     { bitAyarla(bit - 1000f, true) },
@@ -371,8 +374,8 @@ fun VideoDuzenleyiciSayfasi(video: Video, yenile: () -> Unit, kapat: () -> Unit)
 
             // Sadece kırpma: İptal ve Kaydet
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SarkiKirpDugme(stringResource(R.string.iptal), false, Modifier.weight(1f)) { iptalEt() }
-                SarkiKirpDugme(stringResource(R.string.kirp_kaydet), true, Modifier.weight(1.6f)) { kaydet() }
+                SeffafDugme(stringResource(R.string.iptal), false, Modifier.weight(1f)) { iptalEt() }
+                SeffafDugme(stringResource(R.string.kirp_kaydet), true, Modifier.weight(1.6f)) { kaydet() }
             }
             Spacer(Modifier.height(8.dp))
         }
@@ -523,43 +526,40 @@ private fun ZamanCizelgesi(
             Modifier
                 .fillMaxSize()
                 .pointerInput(toplam) {
-                    var aktif = 0
-                    var fark = 0f
-                    val kol = VideoTutamacGenislik.toPx()
-                    val yakalama = 48.dp.toPx() // geniş yakalama alanı: kenarı tutmak yeter
-                    detectDragGestures(
-                        onDragStart = { o ->
-                            val wi = size.width - 2 * kol
-                            val xb = kol + basG / toplam * wi
-                            val xe = kol + bitG / toplam * wi
-                            val cb = xb - kol / 2f // başlangıç tutamacının merkezi
-                            val ce = xe + kol / 2f // bitiş tutamacının merkezi
-                            val eb = abs(o.x - cb)
-                            val ee = abs(o.x - ce)
-                            aktif = when {
-                                min(eb, ee) > yakalama -> 0
-                                eb < ee -> 1
-                                eb > ee -> 2
-                                o.x < cb -> 1
-                                else -> 2
-                            }
-                            fark = (if (aktif == 1) cb else ce) - o.x
-                            aktifTutamac = aktif
-                            if (aktif != 0) haptik.performHapticFeedback(HapticFeedbackType.LongPress)
-                        },
-                        onDrag = { degisim, _ ->
-                            if (aktif != 0) {
-                                degisim.consume()
-                                val wi = size.width - 2 * kol
-                                val merkez = degisim.position.x + fark
-                                val kenar = if (aktif == 1) merkez + kol / 2f else merkez - kol / 2f
-                                val ms = (kenar - kol) / wi * toplam
-                                if (aktif == 1) onBasG(ms) else onBitG(ms)
-                            }
-                        },
-                        onDragEnd = { onBirakG(aktif); aktif = 0; aktifTutamac = 0 },
-                        onDragCancel = { onBirakG(aktif); aktif = 0; aktifTutamac = 0 }
-                    )
+                    // Tutamaç parmak değdiği anda yakalanır (kaydırma eşiği beklenmez), parmakla birlikte kaymadan gider
+                    awaitEachGesture {
+                        val kol = VideoTutamacGenislik.toPx()
+                        val yakalama = 52.dp.toPx() // geniş yakalama alanı: kenarı tutmak yeter
+                        val asagi = awaitFirstDown(requireUnconsumed = false)
+                        val wi = size.width - 2 * kol
+                        val xb = kol + basG / toplam * wi
+                        val xe = kol + bitG / toplam * wi
+                        val cb = xb - kol / 2f // başlangıç tutamacının merkezi
+                        val ce = xe + kol / 2f // bitiş tutamacının merkezi
+                        val eb = abs(asagi.position.x - cb)
+                        val ee = abs(asagi.position.x - ce)
+                        val aktif = when {
+                            min(eb, ee) > yakalama -> 0
+                            eb < ee -> 1
+                            eb > ee -> 2
+                            asagi.position.x < cb -> 1
+                            else -> 2
+                        }
+                        if (aktif == 0) return@awaitEachGesture // şeride dokunuş: tıklama işlenir
+                        asagi.consume()
+                        aktifTutamac = aktif
+                        haptik.performHapticFeedback(HapticFeedbackType.LongPress)
+                        val fark = (if (aktif == 1) cb else ce) - asagi.position.x
+                        drag(asagi.id) { degisim ->
+                            degisim.consume()
+                            val merkez = degisim.position.x + fark
+                            val kenar = if (aktif == 1) merkez + kol / 2f else merkez - kol / 2f
+                            val ms = (kenar - kol) / wi * toplam
+                            if (aktif == 1) onBasG(ms) else onBitG(ms)
+                        }
+                        onBirakG(aktif)
+                        aktifTutamac = 0
+                    }
                 }
                 .pointerInput(toplam) {
                     detectTapGestures { o ->
@@ -623,7 +623,7 @@ private fun ZamanCizelgesi(
             // Tutamaçlar: şeridin DIŞINDA, geniş ve yeşil (içerik kapanmaz). Çekilen biraz büyür.
             val r = 10.dp.toPx()
             for (t in 1..2) {
-                val buyuk = if (aktifTutamac == t) 1.12f else 1f
+                val buyuk = 1f
                 val en = kol * buyuk
                 val x0 = if (t == 1) xb - en else xe
                 val y0 = ust - (buyuk - 1f) * yuk / 2f
@@ -632,7 +632,7 @@ private fun ZamanCizelgesi(
                 val sag = if (t == 1) CornerRadius.Zero else CornerRadius(r)
                 drawPath(
                     Path().apply { addRoundRect(RoundRect(x0, y0, x0 + en, y0 + yh, sol, sag, sag, sol)) },
-                    vurgu
+                    if (aktifTutamac == t) androidx.compose.ui.graphics.lerp(vurgu, Color.White, 0.3f) else vurgu
                 )
                 // Ok işareti: başlangıç "‹", bitiş "›"
                 val cx = x0 + en / 2f
@@ -738,3 +738,53 @@ private suspend fun videoKirp(ctx: Context, kaynak: Uri, bas: Long, bit: Long, h
         donusturucu.start(duzenlenen, hedef.absolutePath)
         ana.post(yoklama)
     }
+
+
+/** Şarkı kırpma ekranındaki gibi şeffaf kart: gölge yok, hafif beyaz dolgu. */
+@Composable
+private fun SeffafAyarKarti(etiket: String, deger: String, eksi: () -> Unit, arti: () -> Unit, modifier: Modifier) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color.White.copy(alpha = 0.10f))
+            .padding(horizontal = 10.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(etiket, color = Color.White.copy(alpha = 0.65f), fontSize = 13.sp)
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SeffafAdim(Ikon.Eksi, eksi)
+            Text(
+                deger,
+                color = Color.White,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f)
+            )
+            SeffafAdim(Ikon.Ekle, arti)
+        }
+    }
+}
+
+@Composable
+private fun SeffafAdim(simge: androidx.compose.ui.graphics.vector.ImageVector, tikla: () -> Unit) {
+    Box(
+        Modifier.size(44.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)).clickable(onClick = tikla),
+        contentAlignment = Alignment.Center
+    ) { Icon(simge, null, tint = Color.White, modifier = Modifier.size(22.dp)) }
+}
+
+@Composable
+private fun SeffafDugme(yazi: String, birincil: Boolean, modifier: Modifier, tikla: () -> Unit) {
+    Box(
+        modifier
+            .height(54.dp)
+            .clip(RoundedCornerShape(50))
+            .background(if (birincil) Vurgu else Color.White.copy(alpha = 0.14f))
+            .clickable(onClick = tikla),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(yazi, color = if (birincil) Color.Black else Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+    }
+}

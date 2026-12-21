@@ -110,7 +110,7 @@ LazyColumn(Modifier.fillMaxSize(), state = listeDurumu, contentPadding = Padding
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 84.dp)
+                                    .heightIn(min = 76.dp)
                                     .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
                                     .padding(start = 12.dp, end = 14.dp, bottom = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -120,7 +120,7 @@ LazyColumn(Modifier.fillMaxSize(), state = listeDurumu, contentPadding = Padding
                                     model = p.kapak,
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
-                                    modifier = Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)).background(Color(0x33FFFFFF))
+                                    modifier = Modifier.size(56.dp).clip(RoundedCornerShape(11.dp)).background(Color(0x33FFFFFF))
                                 )
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
