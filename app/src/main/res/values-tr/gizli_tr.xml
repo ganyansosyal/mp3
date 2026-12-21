@@ -14,4 +14,7 @@
     <string name="pin_uyusmuyor">PIN’ler aynı değil</string>
     <string name="pin_yanlis">Yanlış PIN</string>
     <string name="gizli_bos">Gizli şarkı yok</string>
+    <string name="pin_unuttum">PIN’i unuttum</string>
+    <string name="pin_kalan">Sıfırlamaya kalan: %1$d dk (PIN’i bilirsen girebilirsin)</string>
+    <string name="pin_yeni_belirle">Süre doldu. Yeni bir PIN belirle; gizli şarkıların yerinde duruyor.</string>
 </resources>
