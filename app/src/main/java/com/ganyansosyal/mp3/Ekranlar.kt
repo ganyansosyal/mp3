@@ -1430,6 +1430,20 @@ private fun BolumKarti(simge: androidx.compose.ui.graphics.vector.ImageVector, a
     }
 }
 
+/** Listelerim'deki küçük kare kart: üstte simge, altında ad. */
+@Composable
+private fun KareKart(simge: androidx.compose.ui.graphics.vector.ImageVector, ad: String, zemin: androidx.compose.ui.graphics.Brush, modifier: Modifier, ac: () -> Unit) {
+    Column(
+        modifier.height(76.dp).clip(RoundedCornerShape(16.dp)).background(zemin).clickable(onClick = ac),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(simge, null, tint = Color.White, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.height(6.dp))
+        Text(ad, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 /** Listelerim'deki "Yeni liste" kartı: diğer kartlarla aynı boyda, mavi-mor gradyanlı. */
 @Composable
 private fun YeniListeKarti(modifier: Modifier, ac: () -> Unit) {
@@ -1506,25 +1520,22 @@ fun ListeEkrani(model: Mp3Model, acik: String?, mixAc: () -> Unit, klasorAc: () 
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // Üçlü kare kartlar: Mix, Klasörler, Şarkı Kesme / Gizli, Yeni liste
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    val mixSayi = model.sarkilar.count { it.mixMi }
-                    val klasorSayi = model.sarkilar.filter { !it.mixMi && it.id !in model.kesmeIdler && it.klasor.isNotEmpty() }.distinctBy { it.klasor }.size
-                    BolumKarti(Ikon.Karistir, stringResource(R.string.sekme_mix), stringResource(R.string.sarki_sayisi, mixSayi), Color(0xFF5A2D82), Modifier.weight(1f), mixAc)
-                    BolumKarti(Ikon.Klasor, stringResource(R.string.sekme_klasor), stringResource(R.string.klasor_sayisi, klasorSayi), Color(0xFF1E6B52), Modifier.weight(1f), klasorAc)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    KareKart(Ikon.Karistir, stringResource(R.string.sekme_mix), SolidColor(Color(0xFF5A2D82)), Modifier.weight(1f), mixAc)
+                    KareKart(Ikon.Klasor, stringResource(R.string.sekme_klasor), SolidColor(Color(0xFF1E6B52)), Modifier.weight(1f), klasorAc)
+                    KareKart(Ikon.Makas, stringResource(R.string.sekme_kesme), SolidColor(Color(0xFFB45309)), Modifier.weight(1f), kesmeAc)
                 }
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
-                val kesmeSayi = model.sarkilar.count { it.id in model.kesmeIdler }
-                // Şarkı Kesme + Yeni liste: Mix/Klasörler ile aynı boyda, yan yana
-                Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    BolumKarti(Ikon.Makas, stringResource(R.string.sekme_kesme), stringResource(R.string.sarki_sayisi, kesmeSayi), Color(0xFFB45309), Modifier.weight(1f).fillMaxHeight(), kesmeAc)
-                    BolumKarti(Ikon.Kilit, stringResource(R.string.gizli), stringResource(R.string.gizli_alt), Color(0xFF374151), Modifier.weight(1f).fillMaxHeight(), gizliAc)
-                }
-            }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    YeniListeKarti(Modifier.weight(1f).fillMaxHeight()) { yeniDialog = true }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    KareKart(Ikon.Kilit, stringResource(R.string.gizli), SolidColor(Color(0xFF374151)), Modifier.weight(1f), gizliAc)
+                    KareKart(
+                        Ikon.Ekle, stringResource(R.string.yeni_liste),
+                        androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF2563EB), Color(0xFF7C3AED))),
+                        Modifier.weight(1f)
+                    ) { yeniDialog = true }
                     Spacer(Modifier.weight(1f))
                 }
             }
