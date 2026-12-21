@@ -45,7 +45,7 @@ fun BoxScope.YukariButonu(durum: LazyListState) {
                     val oran = if (ilk == null || kalan <= 0) 1f else
                         ((durum.firstVisibleItemIndex + durum.firstVisibleItemScrollOffset.toFloat() / ilk.size.coerceAtLeast(1)) / kalan)
                             .coerceIn(0f, 1f)
-                    drawArc(Vurgu, startAngle = -90f, sweepAngle = 360f * oran, useCenter = true)
+                    drawArc(Color.White, startAngle = -90f, sweepAngle = 360f * oran, useCenter = true)
                 }
                 .padding(3.dp)
                 .clip(CircleShape)
