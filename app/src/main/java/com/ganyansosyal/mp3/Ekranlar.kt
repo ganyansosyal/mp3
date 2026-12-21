@@ -203,6 +203,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     BackHandler(enabled = tamEkran) { tamEkran = false }
     BackHandler(enabled = !tamEkran && cekmece.isOpen) { kapsam.launch { cekmece.close() } }
     BackHandler(enabled = !tamEkran && !ekoAcik && sekme == 6) { sekme = 0 }
+    BackHandler(enabled = !tamEkran && !ekoAcik && sekme == 8) { sekme = 2 }
     BackHandler(enabled = !tamEkran && sekme == 2 && acikListe != null) { acikListe = null }
     BackHandler(enabled = !tamEkran && sekme == 5 && acikKlasor != null) { acikKlasor = null }
     // Mix ve Klasörler Listelerim'in içinde: geri tuşu oraya döner
@@ -283,7 +284,8 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                         if (acikKlasor == null) GeriBaslik(stringResource(R.string.sekme_klasor)) { sekme = 2 }
                         Box(Modifier.weight(1f)) { KlasorEkrani(model, acikKlasor) { acikKlasor = it } }
                     }
-                    2 -> ListeEkrani(model, acikListe, mixAc = { sekme = 4 }, klasorAc = { sekme = 5 }, kesmeAc = { sekme = 7 }) { acikListe = it }
+                    2 -> ListeEkrani(model, acikListe, mixAc = { sekme = 4 }, klasorAc = { sekme = 5 }, kesmeAc = { sekme = 7 }, gizliAc = { sekme = 8 }) { acikListe = it }
+                    8 -> GizliEkrani(model) { sekme = 2 }
                     6 -> AramaSayfasi(model)
                     else -> VideoEkrani(model, izinIste, { i -> kirpilanVideo = model.videolar.getOrNull(i) }) { i ->
                         model.duraklat()
@@ -394,7 +396,7 @@ fun UstBar(secili: Int, favSayi: Int, dans: Boolean, menuAc: () -> Unit, aramaAc
                 stringResource(R.string.sekme_favori) + if (favSayi > 0) " $favSayi" else "",
                 secili == 1
             ) { sec(1) }
-            Hap(stringResource(R.string.sekme_liste), secili == 2 || secili == 4 || secili == 5 || secili == 7) { sec(2) }
+            Hap(stringResource(R.string.sekme_liste), secili == 2 || secili == 4 || secili == 5 || secili == 7 || secili == 8) { sec(2) }
             Hap(stringResource(R.string.sekme_video), secili == 3) { sec(3) }
         }
     }
@@ -774,7 +776,7 @@ fun Bos(yazi: String) {
 
 /** Şarkı satırındaki üç nokta menüsü: Kırp, Listeye ekle, Paylaş, Adı değiştir, Sil. */
 @Composable
-private fun SarkiMenusu(s: Sarki, ekle: () -> Unit, kirp: () -> Unit, birlestir: () -> Unit, adDegistir: () -> Unit, sil: () -> Unit) {
+private fun SarkiMenusu(s: Sarki, ekle: () -> Unit, kirp: () -> Unit, birlestir: () -> Unit, adDegistir: () -> Unit, gizle: () -> Unit, sil: () -> Unit) {
     val ctx = LocalContext.current
     var acik by remember { mutableStateOf(false) }
     val zemin = lerp(LocalTon.current(), Color.Black, 0.55f)
@@ -809,6 +811,7 @@ private fun SarkiMenusu(s: Sarki, ekle: () -> Unit, kirp: () -> Unit, birlestir:
                 }
             }
             MenuOgesi(Ikon.Kalem, stringResource(R.string.menu_ad_degistir), Color.White) { acik = false; adDegistir() }
+            MenuOgesi(Ikon.Kilit, stringResource(R.string.gizle), Color.White) { acik = false; gizle() }
             MenuOgesi(Ikon.Cop, stringResource(R.string.video_sil), Color(0xFFFF8A80)) { acik = false; sil() }
         }
     }
@@ -851,6 +854,7 @@ fun MuzikEkrani(
     var silinecekSarki by remember { mutableStateOf<Sarki?>(null) }
     var bekleyenSarki by remember { mutableStateOf<Sarki?>(null) }
     var adDegisecek by remember { mutableStateOf<Sarki?>(null) }
+    var gizlenecek by remember { mutableStateOf<Sarki?>(null) }
     val birlestirme = rememberBirlestirme(model)
     BackHandler(enabled = birlestirme.aktif && !birlestirme.calisiyor) { birlestirme.kapat() }
     val silSonucS = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -1158,7 +1162,12 @@ LazyColumn(Modifier.fillMaxSize().then(surukleTutus), state = listeDurumu, conte
                                     kutu = 40.dp,
                                     boyut = 22.dp
                                 )
-                                SarkiMenusu(s, { ekle(s) }, { kirp(s) }, { birlestirme.baslat(s) }, { adDegisecek = s }, { silinecekSarki = s })
+                                SarkiMenusu(s, { ekle(s) }, { kirp(s) }, { birlestirme.baslat(s) }, { adDegisecek = s }, {
+                                    if (GizliPin.varMi(ctxS)) {
+                                        model.gizle(s.id)
+                                        android.widget.Toast.makeText(ctxS, R.string.gizlendi, android.widget.Toast.LENGTH_SHORT).show()
+                                    } else gizlenecek = s
+                                }, { silinecekSarki = s })
                             }
                         }
                     }
@@ -1192,6 +1201,10 @@ YukariButonu(listeDurumu)
                 sarkiSil(x)
             }
         }
+    }
+    // İlk gizlemede önce PIN oluşturulur
+    gizlenecek?.let { x ->
+        PinDiyalog(kapat = { gizlenecek = null }) { model.gizle(x.id); gizlenecek = null }
     }
     adDegisecek?.let { x ->
         SarkiAdSayfasi(x.baslik, { yeni -> model.adDegistir(x.id, yeni); adDegisecek = null }) { adDegisecek = null }
@@ -1267,7 +1280,7 @@ private val ListeRenkleri = listOf(
 @Composable
 private fun ListeKapaklari(model: Mp3Model, ad: String) {
     val kapaklar = (model.listeler[ad] ?: emptyList())
-        .mapNotNull { model.harita[it] }
+        .mapNotNull { model.harita[it] }.filter { it.id !in model.gizliIdler }
         .distinctBy { if (OzelKapak.varMi(it.id)) -it.id - 1 else it.albumId }
         .take(4)
     Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(14.dp))) {
@@ -1299,7 +1312,7 @@ private fun ListeKapaklari(model: Mp3Model, ad: String) {
 @Composable
 private fun ListeYigini(model: Mp3Model, ad: String) {
     val kapaklar = (model.listeler[ad] ?: emptyList())
-        .mapNotNull { model.harita[it] }
+        .mapNotNull { model.harita[it] }.filter { it.id !in model.gizliIdler }
         .distinctBy { if (OzelKapak.varMi(it.id)) -it.id - 1 else it.albumId }
         .take(3)
     val ton = LocalTon.current
@@ -1337,7 +1350,7 @@ private fun ListeYigini(model: Mp3Model, ad: String) {
 /** Listelerim'deki tek satır: kapak yığını, ad, şarkı sayısı, oynat ve sil. */
 @Composable
 private fun ListeSatiri(model: Mp3Model, ad: String, ac: () -> Unit, sil: () -> Unit) {
-    val sarkilar = (model.listeler[ad] ?: emptyList()).mapNotNull { model.harita[it] }
+    val sarkilar = (model.listeler[ad] ?: emptyList()).mapNotNull { model.harita[it] }.filter { it.id !in model.gizliIdler }
     Row(
         Modifier
             .fillMaxWidth()
@@ -1369,7 +1382,7 @@ private const val LISTE_SUTUN = 3
 /** Kapak kartı: ad ve şarkı sayısı altta, oynat kapağın sağ altında, sil sağ üstte. */
 @Composable
 private fun ListeKarti(model: Mp3Model, ad: String, ac: () -> Unit, sil: () -> Unit) {
-    val sarkilar = (model.listeler[ad] ?: emptyList()).mapNotNull { model.harita[it] }
+    val sarkilar = (model.listeler[ad] ?: emptyList()).mapNotNull { model.harita[it] }.filter { it.id !in model.gizliIdler }
     Column(Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = ac)) {
         Box {
             ListeKapaklari(model, ad)
@@ -1394,7 +1407,7 @@ private fun ListeKarti(model: Mp3Model, ad: String, ac: () -> Unit, sil: () -> U
 
 /** Mix ve Klasörler başlığı: geri oku Listelerim'e döner. */
 @Composable
-private fun GeriBaslik(baslik: String, geri: () -> Unit) {
+internal fun GeriBaslik(baslik: String, geri: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         SimgeDugme(Ikon.Geri, geri, kutu = 48.dp)
         Text(baslik, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -1480,7 +1493,7 @@ private fun FavoriBildirim(mesaj: Int, sayac: Int, modifier: Modifier) {
 }
 
 @Composable
-fun ListeEkrani(model: Mp3Model, acik: String?, mixAc: () -> Unit, klasorAc: () -> Unit, kesmeAc: () -> Unit, ac: (String?) -> Unit) {
+fun ListeEkrani(model: Mp3Model, acik: String?, mixAc: () -> Unit, klasorAc: () -> Unit, kesmeAc: () -> Unit, gizliAc: () -> Unit, ac: (String?) -> Unit) {
     var yeniDialog by remember { mutableStateOf(false) }
 
     var silinecek by remember { mutableStateOf<String?>(null) }
@@ -1509,6 +1522,12 @@ fun ListeEkrani(model: Mp3Model, acik: String?, mixAc: () -> Unit, klasorAc: () 
                     YeniListeKarti(Modifier.weight(1f).fillMaxHeight()) { yeniDialog = true }
                 }
             }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    BolumKarti(Ikon.Kilit, stringResource(R.string.gizli), stringResource(R.string.gizli_alt), Color(0xFF374151), Modifier.weight(1f), gizliAc)
+                    Spacer(Modifier.weight(1f))
+                }
+            }
             gridItems(model.listeler.keys.toList(), key = { it }) { ad ->
                 ListeKarti(model, ad, { ac(ad) }, { silinecek = ad })
             }
@@ -1527,7 +1546,7 @@ fun ListeEkrani(model: Mp3Model, acik: String?, mixAc: () -> Unit, klasorAc: () 
             }
         }
     } else {
-        val sarkilar = (model.listeler[acik] ?: emptyList()).mapNotNull { model.harita[it] }
+        val sarkilar = (model.listeler[acik] ?: emptyList()).mapNotNull { model.harita[it] }.filter { it.id !in model.gizliIdler }
         val listeDurumu = androidx.compose.foundation.lazy.rememberLazyListState()
         var icAra by remember(acik) { mutableStateOf("") }
         val sorgu = duzle(icAra.trim())

@@ -1,5 +1,6 @@
 package com.ganyansosyal.mp3
 
+import androidx.compose.runtime.derivedStateOf
 import android.app.Application
 import android.content.ComponentName
 import android.content.Context
@@ -27,8 +28,15 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
     var izinVar by mutableStateOf(true)
     var yukleniyor by mutableStateOf(true)
         private set
-    var sarkilar by mutableStateOf<List<Sarki>>(emptyList())
+    /** Telefondaki tüm şarkılar (gizliler dahil). */
+    private var tum by mutableStateOf<List<Sarki>>(emptyList())
+    var gizliIdler by mutableStateOf<Set<Long>>(emptySet())
         private set
+    /** Ekranlarda görünen şarkılar: gizliler hariç. */
+    val sarkilar: List<Sarki> by derivedStateOf {
+        if (gizliIdler.isEmpty()) tum else tum.filter { it.id !in gizliIdler }
+    }
+    val gizliSarkilar: List<Sarki> get() = tum.filter { it.id in gizliIdler }
     var harita by mutableStateOf<Map<Long, Sarki>>(emptyMap())
         private set
     var listeler by mutableStateOf<Map<String, List<Long>>>(emptyMap())
@@ -73,12 +81,12 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
     fun siraKaydet(yeniSira: List<Long>) {
         val kume = yeniSira.toSet()
         val it2 = yeniSira.iterator()
-        val tam = sarkilar.map { if (it.id in kume && it2.hasNext()) it2.next() else it.id }
+        val tam = tum.map { if (it.id in kume && it2.hasNext()) it2.next() else it.id }
         ozelSira = tam
         prefs.edit().putString("sira", tam.joinToString(",")).apply()
         val sonuc = tam.mapNotNull { harita[it] }
-        if (sonuc.size == sarkilar.size) {
-            sarkilar = sonuc
+        if (sonuc.size == tum.size) {
+            tum = sonuc
             onbellegeYaz(sonuc)
         }
     }
@@ -146,6 +154,7 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
         )
         guclendirme = prefs.getInt("guc", 0)
         favoriler = prefs.getString("fav", "")?.split(",")?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet()
+        gizliIdler = prefs.getString("gizli", "")?.split(",")?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet()
         kesmeIdler = prefs.getString("kesme", "")?.split(",")?.mapNotNull { it.toLongOrNull() }?.toSet() ?: emptySet()
         ozelSira = prefs.getString("sira", "")?.split(",")?.mapNotNull { it.toLongOrNull() } ?: emptyList()
         SesGuclendirici.ayarla(guclendirme)
@@ -168,6 +177,7 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
             ?.split(",")?.mapNotNull { it.toLongOrNull() } ?: return
         val id = idler.getOrNull(kay.getInt("son_sira", 0)) ?: return
         val s = harita[id] ?: return
+        if (id in gizliIdler) return
         calanId = id
         sure = s.sure
         konum = kay.getLong("son_konum", 0L)
@@ -216,8 +226,8 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             var sonuc = withContext(Dispatchers.IO) { siraUygula(sarkilariTara(getApplication(), hizli = true)) }
             // Liste önbellektekiyle aynıysa dokunma: ekran yeniden çizilmez, kapaklar yeniden yüklenmez
-            if (sonuc != sarkilar) {
-                sarkilar = sonuc
+            if (sonuc != tum) {
+                tum = sonuc
                 harita = sonuc.associateBy { it.id }
                 KapakOnbellek.yokTemizle()
                 onbellegeYaz(sonuc)
@@ -228,7 +238,7 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
                 val tam = withContext(Dispatchers.IO) { siraUygula(sarkilariTara(getApplication())) }
                 if (tam != sonuc) {
                     sonuc = tam
-                    sarkilar = tam
+                    tum = tam
                     harita = tam.associateBy { it.id }
                     KapakOnbellek.yokTemizle()
                     onbellegeYaz(tam)
@@ -275,7 +285,7 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
             }
             if (liste.isNotEmpty()) {
                 val dizili = siraUygula(liste)
-                sarkilar = dizili
+                tum = dizili
                 harita = dizili.associateBy { it.id }
                 yukleniyor = false
                 kapaklariIsit(liste)
@@ -366,7 +376,7 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
         val kay = durumKaynagi()
         val idler = kay.getString("son_kuyruk", null)
             ?.split(",")?.mapNotNull { it.toLongOrNull() } ?: return
-        val liste = idler.mapNotNull { harita[it] }
+        val liste = idler.filter { it !in gizliIdler }.mapNotNull { harita[it] }
         if (liste.isEmpty()) return
         val sira = kay.getInt("son_sira", 0)
         val hedefId = idler.getOrNull(sira)
@@ -398,6 +408,25 @@ class Mp3Model(app: Application) : AndroidViewModel(app) {
         guclendirme = yuzde.coerceIn(0, 100)
         SesGuclendirici.ayarla(guclendirme)
         prefs.edit().putInt("guc", guclendirme).apply()
+    }
+
+    fun gizle(id: Long) {
+        if (id == calanId) kontrol?.pause()
+        gizliIdler = gizliIdler + id
+        prefs.edit().putString("gizli", gizliIdler.joinToString(",")).apply()
+        gizlileriKuyruktanCikar()
+    }
+
+    fun gizlemeyiKaldir(id: Long) {
+        gizliIdler = gizliIdler - id
+        prefs.edit().putString("gizli", gizliIdler.joinToString(",")).apply()
+    }
+
+    fun gizlileriKuyruktanCikar() {
+        val k = kontrol ?: return
+        for (i in k.mediaItemCount - 1 downTo 0) {
+            if (k.getMediaItemAt(i).mediaId.toLongOrNull() in gizliIdler) k.removeMediaItem(i)
+        }
     }
 
     fun kesmeEkle(id: Long) {
