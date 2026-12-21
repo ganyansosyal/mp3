@@ -14,4 +14,7 @@
     <string name="pin_uyusmuyor">PINs do not match</string>
     <string name="pin_yanlis">Wrong PIN</string>
     <string name="gizli_bos">No hidden songs</string>
+    <string name="pin_unuttum">I forgot my PIN</string>
+    <string name="pin_kalan">Time left to reset: %1$d min (you can still enter your PIN)</string>
+    <string name="pin_yeni_belirle">Time is up. Set a new PIN; your hidden songs are unchanged.</string>
 </resources>
