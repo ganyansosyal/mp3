@@ -2,6 +2,7 @@ package com.ganyansosyal.mp3
 
 import android.content.Context
 import android.util.Base64
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -38,7 +39,25 @@ object GizliPin {
     fun kaydet(c: Context, pin: String) {
         val tuz = ByteArray(16).also { SecureRandom().nextBytes(it) }
         p(c).edit().putString("tuz", Base64.encodeToString(tuz, Base64.NO_WRAP))
-            .putString("ozet", ozet(pin, tuz)).apply()
+            .putString("ozet", ozet(pin, tuz)).remove("sifirla").apply()
+    }
+
+    private const val BEKLEME_MS = 60L * 60L * 1000L
+
+    /** Unuttum denince 1 saatlik bekleme başlar; zaten başlamışsa süre yeniden başlamaz. */
+    fun sifirlaBaslat(c: Context) {
+        if (!p(c).contains("sifirla")) p(c).edit().putLong("sifirla", System.currentTimeMillis()).apply()
+    }
+
+    fun sifirlaIptal(c: Context) { p(c).edit().remove("sifirla").apply() }
+
+    /** Bekleme yoksa null; varsa kalan milisaniye (0 = süre doldu). Saat geri alınırsa süre baştan başlar. */
+    fun sifirlaKalan(c: Context): Long? {
+        val bas = p(c).getLong("sifirla", -1L)
+        if (bas < 0) return null
+        val simdi = System.currentTimeMillis()
+        if (simdi < bas) { p(c).edit().putLong("sifirla", simdi).apply(); return BEKLEME_MS }
+        return (bas + BEKLEME_MS - simdi).coerceAtLeast(0L)
     }
 
     fun dogru(c: Context, pin: String): Boolean {
@@ -51,7 +70,13 @@ object GizliPin {
 @Composable
 fun PinDiyalog(kapat: () -> Unit, tamam: () -> Unit) {
     val ctx = LocalContext.current
-    val yeni = remember { !GizliPin.varMi(ctx) }
+    val pinYok = remember { !GizliPin.varMi(ctx) }
+    // Sıfırlama süresi (1 saat) dolduysa yeni PIN belirlenir
+    var kalan by remember { mutableStateOf(GizliPin.sifirlaKalan(ctx)) }
+    LaunchedEffect(Unit) {
+        while (true) { kotlinx.coroutines.delay(1000); kalan = GizliPin.sifirlaKalan(ctx) }
+    }
+    val yeni = pinYok || kalan == 0L
     var pin by remember { mutableStateOf("") }
     var tekrar by remember { mutableStateOf("") }
     var hata by remember { mutableStateOf(0) }
@@ -59,11 +84,21 @@ fun PinDiyalog(kapat: () -> Unit, tamam: () -> Unit) {
         baslik = stringResource(if (yeni) R.string.pin_olustur else R.string.pin_gir),
         simge = Ikon.Kilit,
         kapat = kapat,
-        aciklama = if (yeni) stringResource(R.string.pin_uyari) else null,
+        aciklama = if (yeni) stringResource(if (pinYok) R.string.pin_uyari else R.string.pin_yeni_belirle) else null,
         icerik = {
             PinAlani(pin, R.string.pin) { pin = it; hata = 0 }
             if (yeni) PinAlani(tekrar, R.string.pin_tekrar) { tekrar = it; hata = 0 }
             if (hata != 0) Text(stringResource(hata), color = Color(0xFFFF8A80))
+            if (!yeni) {
+                val k = kalan
+                if (k == null) Text(
+                    stringResource(R.string.pin_unuttum), color = Color.White,
+                    modifier = Modifier.clickable { GizliPin.sifirlaBaslat(ctx); kalan = GizliPin.sifirlaKalan(ctx) }.padding(vertical = 8.dp)
+                ) else Text(
+                    stringResource(R.string.pin_kalan, ((k + 59_999L) / 60_000L).toInt()), color = Soluk,
+                    modifier = Modifier.padding(vertical = 8.dp)
+                )
+            }
         }
     ) {
         DiyalogDugme(stringResource(R.string.iptal)) { kapat() }
@@ -72,7 +107,7 @@ fun PinDiyalog(kapat: () -> Unit, tamam: () -> Unit) {
                 pin.length < 4 -> hata = R.string.pin_kisa
                 yeni && pin != tekrar -> hata = R.string.pin_uyusmuyor
                 yeni -> { GizliPin.kaydet(ctx, pin); tamam() }
-                GizliPin.dogru(ctx, pin) -> tamam()
+                GizliPin.dogru(ctx, pin) -> { GizliPin.sifirlaIptal(ctx); tamam() }
                 else -> { hata = R.string.pin_yanlis; pin = "" }
             }
         }
