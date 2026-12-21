@@ -4,22 +4,20 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
 /** Liste aşağı kaydırılınca sağ altta çıkan "Yukarı" butonu; rengi seçili temaya uyar. */
@@ -34,19 +32,28 @@ fun BoxScope.YukariButonu(durum: LazyListState) {
         exit = fadeOut(),
         modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 14.dp)
     ) {
-        Row(
+        Box(
             Modifier
-                .height(36.dp)
+                .size(46.dp)
                 .clip(CircleShape)
-                .background(lerp(ton, Color.White, 0.3f))
-                .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape)
-                .clickable { kapsam.launch { durum.animateScrollToItem(0) } }
-                .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .background(Color.White.copy(alpha = 0.18f))
+                // İlerleme halkası: listede ne kadar aşağıda olunduğunu gösterir
+                .drawBehind {
+                    val bilgi = durum.layoutInfo
+                    val ilk = bilgi.visibleItemsInfo.firstOrNull()
+                    val kalan = bilgi.totalItemsCount - bilgi.visibleItemsInfo.size
+                    val oran = if (ilk == null || kalan <= 0) 1f else
+                        ((durum.firstVisibleItemIndex + durum.firstVisibleItemScrollOffset.toFloat() / ilk.size.coerceAtLeast(1)) / kalan)
+                            .coerceIn(0f, 1f)
+                    drawArc(Vurgu, startAngle = -90f, sweepAngle = 360f * oran, useCenter = true)
+                }
+                .padding(3.dp)
+                .clip(CircleShape)
+                .background(lerp(ton, Color.Black, 0.45f))
+                .clickable { kapsam.launch { durum.animateScrollToItem(0) } },
+            contentAlignment = Alignment.Center
         ) {
-            Icon(Ikon.Yukari, null, tint = Color.White, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(4.dp))
-            Text(stringResource(R.string.yukari_cik), color = Color.White, fontSize = 13.sp)
+            Icon(Ikon.Yukari, stringResource(R.string.yukari_cik), tint = Color.White, modifier = Modifier.size(20.dp))
         }
     }
 }

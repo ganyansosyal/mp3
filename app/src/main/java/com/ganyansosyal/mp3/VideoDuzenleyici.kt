@@ -747,17 +747,16 @@ private fun SeffafAyarKarti(etiket: String, deger: String, eksi: () -> Unit, art
         modifier
             .clip(RoundedCornerShape(20.dp))
             .background(Color.White.copy(alpha = 0.10f))
-            .padding(horizontal = 10.dp, vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .padding(start = 10.dp, end = 10.dp, top = 12.dp, bottom = 8.dp)
     ) {
-        Text(etiket, color = Color.White.copy(alpha = 0.65f), fontSize = 13.sp)
-        Spacer(Modifier.height(6.dp))
+        Text(etiket, color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp)
+        Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             SeffafAdim(Ikon.Eksi, eksi)
             Text(
                 deger,
                 color = Color.White,
-                fontSize = 26.sp,
+                fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.weight(1f)
@@ -770,21 +769,21 @@ private fun SeffafAyarKarti(etiket: String, deger: String, eksi: () -> Unit, art
 @Composable
 private fun SeffafAdim(simge: androidx.compose.ui.graphics.vector.ImageVector, tikla: () -> Unit) {
     Box(
-        Modifier.size(44.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)).clickable(onClick = tikla),
+        Modifier.size(30.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)).clickable(onClick = tikla),
         contentAlignment = Alignment.Center
-    ) { Icon(simge, null, tint = Color.White, modifier = Modifier.size(22.dp)) }
+    ) { Icon(simge, null, tint = Color.White, modifier = Modifier.size(14.dp)) }
 }
 
 @Composable
 private fun SeffafDugme(yazi: String, birincil: Boolean, modifier: Modifier, tikla: () -> Unit) {
     Box(
         modifier
-            .height(54.dp)
+            .height(52.dp)
             .clip(RoundedCornerShape(50))
             .background(if (birincil) Vurgu else Color.White.copy(alpha = 0.14f))
             .clickable(onClick = tikla),
         contentAlignment = Alignment.Center
     ) {
-        Text(yazi, color = if (birincil) Color.Black else Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text(yazi, color = if (birincil) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     }
 }
