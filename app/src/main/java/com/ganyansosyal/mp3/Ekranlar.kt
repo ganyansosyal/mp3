@@ -623,7 +623,7 @@ fun SarkiSatiri(
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(64.dp) // 60dp yüzey + 4dp iç kalın kenar
+                .height(76.dp) // 72dp yüzey + 4dp iç kalın kenar
                 .padding(start = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -633,8 +633,8 @@ fun SarkiSatiri(
                 Spacer(Modifier.width(10.dp))
             }
             // Süre artık kapağın üstünde değil, sanatçı satırında yazılı
-            Box(Modifier.size(48.dp)) {
-                Kapak(s.albumId, Modifier.fillMaxSize(), 10.dp, s.id)
+            Box(Modifier.size(56.dp)) {
+                Kapak(s.albumId, Modifier.fillMaxSize(), 11.dp, s.id)
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
