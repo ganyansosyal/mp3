@@ -1519,12 +1519,12 @@ fun ListeEkrani(model: Mp3Model, acik: String?, mixAc: () -> Unit, klasorAc: () 
                 // Şarkı Kesme + Yeni liste: Mix/Klasörler ile aynı boyda, yan yana
                 Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     BolumKarti(Ikon.Makas, stringResource(R.string.sekme_kesme), stringResource(R.string.sarki_sayisi, kesmeSayi), Color(0xFFB45309), Modifier.weight(1f).fillMaxHeight(), kesmeAc)
-                    YeniListeKarti(Modifier.weight(1f).fillMaxHeight()) { yeniDialog = true }
+                    BolumKarti(Ikon.Kilit, stringResource(R.string.gizli), stringResource(R.string.gizli_alt), Color(0xFF374151), Modifier.weight(1f).fillMaxHeight(), gizliAc)
                 }
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    BolumKarti(Ikon.Kilit, stringResource(R.string.gizli), stringResource(R.string.gizli_alt), Color(0xFF374151), Modifier.weight(1f), gizliAc)
+                Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    YeniListeKarti(Modifier.weight(1f).fillMaxHeight()) { yeniDialog = true }
                     Spacer(Modifier.weight(1f))
                 }
             }
