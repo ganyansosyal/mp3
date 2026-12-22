@@ -105,6 +105,7 @@ class VideoBirlestirServisi : Service() {
             } finally {
                 VideoBirlestirDurum.calisiyor = false
                 VideoBirlestirDurum.bitti++
+                if (sonuc == true) VideoBirlestirDurum.yeniMix = true
                 runCatching { kilit?.release() }
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 if (sonuc != null) bitisBildirimi(sonuc)

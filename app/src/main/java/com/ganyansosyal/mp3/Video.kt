@@ -15,7 +15,8 @@ data class Video(
     val sure: Long,
     val genislik: Int,
     val yukseklik: Int,
-    val boyut: Long
+    val boyut: Long,
+    val mix: Boolean = false // birleştirilerek "Video Mix" klasörüne kaydedilen
 ) {
     val uri: Uri get() = ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id)
 
@@ -46,7 +47,8 @@ fun videolariTara(context: Context): List<Video> {
         MediaStore.Video.Media.DURATION,
         MediaStore.Video.Media.WIDTH,
         MediaStore.Video.Media.HEIGHT,
-        MediaStore.Video.Media.SIZE
+        MediaStore.Video.Media.SIZE,
+        if (Build.VERSION.SDK_INT >= 29) MediaStore.MediaColumns.RELATIVE_PATH else MediaStore.MediaColumns.DATA
     )
     val adlar = context.getSharedPreferences("adlar", Context.MODE_PRIVATE)
     try {
@@ -63,6 +65,7 @@ fun videolariTara(context: Context): List<Video> {
             val iGen = c.getColumnIndexOrThrow(MediaStore.Video.Media.WIDTH)
             val iYuk = c.getColumnIndexOrThrow(MediaStore.Video.Media.HEIGHT)
             val iBoyut = c.getColumnIndexOrThrow(MediaStore.Video.Media.SIZE)
+            val iYol = c.getColumnIndexOrThrow(kolonlar.last())
             while (c.moveToNext()) {
                 val vid = c.getLong(iId)
                 liste.add(
@@ -72,7 +75,8 @@ fun videolariTara(context: Context): List<Video> {
                         sure = c.getLong(iSure),
                         genislik = c.getInt(iGen),
                         yukseklik = c.getInt(iYuk),
-                        boyut = c.getLong(iBoyut)
+                        boyut = c.getLong(iBoyut),
+                        mix = c.getString(iYol)?.contains("Movies/$VIDEO_MIX_KLASOR/") == true
                     )
                 )
             }

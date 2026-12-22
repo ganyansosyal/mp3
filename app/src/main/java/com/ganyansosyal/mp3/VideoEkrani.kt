@@ -115,7 +115,7 @@ import kotlin.math.roundToInt
 // ---------- Video listesi ----------
 
 @Composable
-fun VideoEkrani(model: Mp3Model, izinIste: () -> Unit, kirp: (Int) -> Unit, ac: (Int) -> Unit) {
+fun VideoEkrani(model: Mp3Model, izinIste: () -> Unit, kirp: (Int) -> Unit, mix: Boolean = false, ac: (Int) -> Unit) {
     val ctx = LocalContext.current
     val hedef = SabitTema.ton
     val vurguRenk by animateColorAsState(hslTon(hedef, 0f, 0.38f, 1f), tween(250), label = "videoVurgu")
@@ -124,6 +124,8 @@ fun VideoEkrani(model: Mp3Model, izinIste: () -> Unit, kirp: (Int) -> Unit, ac: 
     var bekleyen by remember { mutableStateOf<Video?>(null) }
     var adDegisecek by remember { mutableStateOf<Video?>(null) }
     val birlestirme = rememberVideoBirlestirme(model)
+    // Birleştirme seçerken hepsi görünür: eski birleştirmeye yeni video eklenebilsin
+    val liste = if (birlestirme.aktif) model.videolar else model.videolar.filter { it.mix == mix }
     BackHandler(enabled = birlestirme.aktif && !birlestirme.calisiyor) { birlestirme.kapat() }
     // Arka planda biten birleştirme listeye yeni video olarak düşsün
     LaunchedEffect(VideoBirlestirDurum.bitti) { model.videoTara() }
@@ -183,14 +185,14 @@ fun VideoEkrani(model: Mp3Model, izinIste: () -> Unit, kirp: (Int) -> Unit, ac: 
                 colors = ButtonDefaults.buttonColors(containerColor = Vurgu, contentColor = Color.Black)
             ) { Text(stringResource(R.string.izin_ver), fontWeight = FontWeight.Bold) }
         }
-    } else if (model.videolar.isEmpty()) {
+    } else if (liste.isEmpty()) {
         if (!model.videoYukleniyor) Bos(stringResource(R.string.bos_video))
     } else {
         Column(Modifier.fillMaxSize()) {
             val listeDurumu = rememberLazyListState()
             Box(Modifier.weight(1f)) {
                 LazyColumn(state = listeDurumu, contentPadding = PaddingValues(bottom = 8.dp)) {
-                    itemsIndexed(model.videolar, key = { _, v -> v.id }, contentType = { _, _ -> "video" }) { i, v ->
+                    itemsIndexed(liste, key = { _, v -> v.id }, contentType = { _, _ -> "video" }) { i, v ->
                         VideoSatiri(
                             v = v,
                             vurgu = vurguRenk,

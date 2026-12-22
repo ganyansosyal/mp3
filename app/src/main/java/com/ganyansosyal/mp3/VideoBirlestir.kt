@@ -81,6 +81,9 @@ import kotlin.coroutines.CoroutineContext
 /** Tek seferde birleştirilebilecek en fazla video sayısı. */
 const val VIDEO_BIRLESTIR_MAKS = 5
 
+/** Birleştirilen videoların kaydedildiği klasör (Movies içinde). */
+const val VIDEO_MIX_KLASOR = "Video Mix"
+
 /** Birleştirme durumu: servis yazar, ekranlar okur. Uygulama kapansa da iş serviste sürer. */
 object VideoBirlestirDurum {
     var calisiyor by mutableStateOf(false)
@@ -88,6 +91,8 @@ object VideoBirlestirDurum {
     var adet by mutableIntStateOf(0)
     /** Her bitişte artar; ekran bunu görünce listeyi yeniler. */
     var bitti by mutableIntStateOf(0)
+    /** Yeni birleştirme hazır: ekran "Video Mix" klasörünü açar. */
+    var yeniMix by mutableStateOf(false)
 }
 
 /** "Videoları Birleştir": seçim sırası = birleştirme sırası. İşi [VideoBirlestirServisi] arka planda yürütür. */
@@ -180,7 +185,7 @@ internal suspend fun videolariBirlestir(ctx: Context, videolar: List<Video>, ad:
             tamam = withContext(Dispatchers.Main) { dosyayaBirlestir(ctx, videolar.map { it.uri }, g, y, gecici, ilerleme) }
         }
         if (!tamam) return false
-        return withContext(Dispatchers.IO) { galeriyeYazAd(ctx, gecici, ad) }
+        return withContext(Dispatchers.IO) { galeriyeYazAd(ctx, gecici, ad, VIDEO_MIX_KLASOR) }
     } finally {
         gecici.delete()
     }
@@ -473,17 +478,18 @@ private fun kopyalaBirlestir(ctx: Context, uriler: List<Uri>, toplamMs: Long, he
 }
 
 /** Dosyayı galeriye (Movies) yeni video olarak ekler. */
-internal fun galeriyeYazAd(ctx: Context, dosya: File, ad: String): Boolean {
+internal fun galeriyeYazAd(ctx: Context, dosya: File, ad: String, altKlasor: String? = null): Boolean {
     return try {
         val temiz = ad.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().ifEmpty { "Video" }
         val deger = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, "$temiz.mp4")
             put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
             if (Build.VERSION.SDK_INT >= 29) {
-                put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES)
+                put(MediaStore.Video.Media.RELATIVE_PATH, if (altKlasor == null) Environment.DIRECTORY_MOVIES else "${Environment.DIRECTORY_MOVIES}/$altKlasor")
                 put(MediaStore.Video.Media.IS_PENDING, 1)
             } else {
-                val klasor = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES)
+                val kok = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES)
+                val klasor = if (altKlasor == null) kok else File(kok, altKlasor)
                 klasor.mkdirs()
                 put(MediaStore.MediaColumns.DATA, File(klasor, "$temiz.mp4").absolutePath)
             }

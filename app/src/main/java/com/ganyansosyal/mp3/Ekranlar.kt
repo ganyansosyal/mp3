@@ -208,7 +208,18 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
     BackHandler(enabled = !tamEkran && sekme == 5 && acikKlasor != null) { acikKlasor = null }
     // Mix ve Klasörler Listelerim'in içinde: geri tuşu oraya döner
     BackHandler(enabled = !tamEkran && !ekoAcik && (sekme == 4 || sekme == 7 || (sekme == 5 && acikKlasor == null))) { sekme = 2 }
+    BackHandler(enabled = !tamEkran && !ekoAcik && sekme == 9) { sekme = 2 }
     BackHandler(enabled = ekoAcik) { ekoAcik = false }
+    // Birleştirme bitince "Video Mix" açılır; video izlenirken ya da kırpılırken beklenir
+    LaunchedEffect(VideoBirlestirDurum.yeniMix, oynatilanVideo, kirpilanVideo) {
+        if (VideoBirlestirDurum.yeniMix && oynatilanVideo == null && kirpilanVideo == null) {
+            VideoBirlestirDurum.yeniMix = false
+            model.videoTara()
+            acikListe = null
+            acikKlasor = null
+            sekme = 9
+        }
+    }
 
     DisposableEffect(model) {
         WifiAktarim.listeyiYenile = { model.tara() }
@@ -284,10 +295,19 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
                         if (acikKlasor == null) GeriBaslik(stringResource(R.string.sekme_klasor)) { sekme = 2 }
                         Box(Modifier.weight(1f)) { KlasorEkrani(model, acikKlasor) { acikKlasor = it } }
                     }
-                    2 -> ListeEkrani(model, acikListe, mixAc = { sekme = 4 }, klasorAc = { sekme = 5 }, kesmeAc = { sekme = 7 }, gizliAc = { sekme = 8 }) { acikListe = it }
+                    2 -> ListeEkrani(model, acikListe, mixAc = { sekme = 4 }, klasorAc = { sekme = 5 }, kesmeAc = { sekme = 7 }, gizliAc = { sekme = 8 }, videoMixAc = { sekme = 9 }) { acikListe = it }
                     8 -> GizliEkrani(model) { sekme = 2 }
                     6 -> AramaSayfasi(model)
-                    else -> VideoEkrani(model, izinIste, { i -> kirpilanVideo = model.videolar.getOrNull(i) }) { i ->
+                    9 -> Column {
+                        GeriBaslik(VIDEO_MIX_KLASOR) { sekme = 2 }
+                        Box(Modifier.weight(1f)) {
+                            VideoEkrani(model, izinIste, { i -> kirpilanVideo = model.videolar.filter { it.mix }.getOrNull(i) }, mix = true) { i ->
+                                model.duraklat()
+                                oynatilanVideo = i
+                            }
+                        }
+                    }
+                    else -> VideoEkrani(model, izinIste, { i -> kirpilanVideo = model.videolar.filter { !it.mix }.getOrNull(i) }) { i ->
                         model.duraklat()
                         oynatilanVideo = i
                     }
@@ -343,8 +363,9 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 96.dp)
         )
         oynatilanVideo?.let { i ->
-            VideoOynatici(model.videolar, i, { s ->
-                kirpilanVideo = model.videolar.getOrNull(s)
+            val izlenen = model.videolar.filter { it.mix == (sekme == 9) }
+            VideoOynatici(izlenen, i, { s ->
+                kirpilanVideo = izlenen.getOrNull(s)
                 oynatilanVideo = null
             }) { oynatilanVideo = null }
         }
@@ -396,7 +417,7 @@ fun UstBar(secili: Int, favSayi: Int, dans: Boolean, menuAc: () -> Unit, aramaAc
                 stringResource(R.string.sekme_favori) + if (favSayi > 0) " $favSayi" else "",
                 secili == 1
             ) { sec(1) }
-            Hap(stringResource(R.string.sekme_liste), secili == 2 || secili == 4 || secili == 5 || secili == 7 || secili == 8) { sec(2) }
+            Hap(stringResource(R.string.sekme_liste), secili == 2 || secili == 4 || secili == 5 || secili == 7 || secili == 8 || secili == 9) { sec(2) }
             Hap(stringResource(R.string.sekme_video), secili == 3) { sec(3) }
         }
     }
@@ -1551,7 +1572,7 @@ private fun FavoriBildirim(mesaj: Int, sayac: Int, modifier: Modifier) {
 }
 
 @Composable
-fun ListeEkrani(model: Mp3Model, acik: String?, mixAc: () -> Unit, klasorAc: () -> Unit, kesmeAc: () -> Unit, gizliAc: () -> Unit, ac: (String?) -> Unit) {
+fun ListeEkrani(model: Mp3Model, acik: String?, mixAc: () -> Unit, klasorAc: () -> Unit, kesmeAc: () -> Unit, gizliAc: () -> Unit, videoMixAc: () -> Unit, ac: (String?) -> Unit) {
     var yeniDialog by remember { mutableStateOf(false) }
 
     var silinecek by remember { mutableStateOf<String?>(null) }
@@ -1580,7 +1601,7 @@ fun ListeEkrani(model: Mp3Model, acik: String?, mixAc: () -> Unit, klasorAc: () 
                         androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF2563EB), Color(0xFF7C3AED))),
                         Modifier.weight(1f)
                     ) { yeniDialog = true }
-                    Spacer(Modifier.weight(1f))
+                    KareKart(Ikon.Karistir, VIDEO_MIX_KLASOR, SolidColor(Color(0xFF9D174D)), Modifier.weight(1f), videoMixAc)
                 }
             }
             gridItems(model.listeler.keys.toList(), key = { it }) { ad ->
