@@ -1596,12 +1596,12 @@ fun ListeEkrani(model: Mp3Model, acik: String?, mixAc: () -> Unit, klasorAc: () 
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     KareKart(Ikon.Kilit, stringResource(R.string.gizli), SolidColor(Color(0xFF374151)), Modifier.weight(1f), gizliAc)
+                    KareKart(Ikon.Karistir, VIDEO_MIX_KLASOR, SolidColor(Color(0xFF9D174D)), Modifier.weight(1f), videoMixAc)
                     KareKart(
                         Ikon.Ekle, stringResource(R.string.yeni_liste),
                         androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF2563EB), Color(0xFF7C3AED))),
                         Modifier.weight(1f)
                     ) { yeniDialog = true }
-                    KareKart(Ikon.Karistir, VIDEO_MIX_KLASOR, SolidColor(Color(0xFF9D174D)), Modifier.weight(1f), videoMixAc)
                 }
             }
             gridItems(model.listeler.keys.toList(), key = { it }) { ad ->
