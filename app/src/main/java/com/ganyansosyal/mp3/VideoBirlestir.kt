@@ -349,7 +349,7 @@ private fun kopyalaBirlestir(ctx: Context, videolar: List<Video>, hedef: File, i
                     val bayrak = if (o.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
                     bilgi.set(0, boy, zaman, bayrak)
                     cikis.writeSampleData(if (iz == gi) gIz else sIz, tampon, bilgi)
-                    if (iz == gi) son = maxOf(son, zaman - kayma)
+                    son = maxOf(son, zaman - kayma) // ses görüntüden uzunsa sonraki video onun da ardından başlasın
                     val y = (zaman / toplamUs * 100).toInt().coerceIn(0, 100)
                     if (y != yuzde) {
                         yuzde = y
