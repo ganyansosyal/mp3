@@ -54,6 +54,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -186,21 +187,25 @@ fun VideoEkrani(model: Mp3Model, izinIste: () -> Unit, kirp: (Int) -> Unit, ac: 
         if (!model.videoYukleniyor) Bos(stringResource(R.string.bos_video))
     } else {
         Column(Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 8.dp)) {
-                itemsIndexed(model.videolar, key = { _, v -> v.id }, contentType = { _, _ -> "video" }) { i, v ->
-                    VideoSatiri(
-                        v = v,
-                        vurgu = vurguRenk,
-                        oynat = { if (birlestirme.aktif) birlestirme.degistir(v) else ac(i) },
-                        kirp = { kirp(i) },
-                        paylas = { paylas(v) },
-                        sil = { silinecek = v },
-                        adDegistir = { adDegisecek = v },
-                        birlestir = { birlestirme.baslat(v) },
-                        secimModu = birlestirme.aktif,
-                        secimSira = birlestirme.sira(v.id)
-                    )
+            val listeDurumu = rememberLazyListState()
+            Box(Modifier.weight(1f)) {
+                LazyColumn(state = listeDurumu, contentPadding = PaddingValues(bottom = 8.dp)) {
+                    itemsIndexed(model.videolar, key = { _, v -> v.id }, contentType = { _, _ -> "video" }) { i, v ->
+                        VideoSatiri(
+                            v = v,
+                            vurgu = vurguRenk,
+                            oynat = { if (birlestirme.aktif) birlestirme.degistir(v) else ac(i) },
+                            kirp = { kirp(i) },
+                            paylas = { paylas(v) },
+                            sil = { silinecek = v },
+                            adDegistir = { adDegisecek = v },
+                            birlestir = { birlestirme.baslat(v) },
+                            secimModu = birlestirme.aktif,
+                            secimSira = birlestirme.sira(v.id)
+                        )
+                    }
                 }
+                YukariButonu(listeDurumu, esik = 2)
             }
             if (birlestirme.calisiyor) {
                 VideoBirlestirSerit(VideoBirlestirDurum.adet, { VideoBirlestirDurum.ilerleme }) { birlestirme.iptalEt() }

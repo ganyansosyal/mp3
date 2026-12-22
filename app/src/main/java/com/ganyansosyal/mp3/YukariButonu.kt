@@ -22,8 +22,8 @@ import kotlinx.coroutines.launch
 
 /** Liste aşağı kaydırılınca sağ altta çıkan "Yukarı" butonu; rengi seçili temaya uyar. */
 @Composable
-fun BoxScope.YukariButonu(durum: LazyListState) {
-    val goster by remember(durum) { derivedStateOf { durum.firstVisibleItemIndex >= 5 } }
+fun BoxScope.YukariButonu(durum: LazyListState, esik: Int = 5) {
+    val goster by remember(durum) { derivedStateOf { durum.firstVisibleItemIndex >= esik } }
     val kapsam = rememberCoroutineScope()
     val ton = LocalTon.current()
     AnimatedVisibility(
