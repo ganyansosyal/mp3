@@ -276,7 +276,18 @@ private fun eklenebilir(a: VideoBilgi, b: VideoBilgi): Boolean {
     if (sa == null || sb == null) return sa == null && sb == null
     return sa.getString(MediaFormat.KEY_MIME) == sb.getString(MediaFormat.KEY_MIME) &&
         intAyni(sa, sb, MediaFormat.KEY_SAMPLE_RATE) && intAyni(sa, sb, MediaFormat.KEY_CHANNEL_COUNT) &&
-        csdAyni(sa, sb, "csd-0")
+        aacAyari(sa) == aacAyari(sb)
+}
+
+/**
+ * AAC ayarının çalmayı belirleyen ilk 13 biti (tür, örnekleme hızı, kanal). Bazı dosyalarda bunun
+ * ardına ek baytlar yazılır; telefonun kodlayıcısı yazmadığı için bire bir karşılaştırma tutmaz.
+ */
+private fun aacAyari(f: MediaFormat): Int {
+    val b = f.getByteBuffer("csd-0") ?: return -1
+    if (b.remaining() < 2) return -1
+    val p = b.position()
+    return (((b.get(p).toInt() and 0xFF) shl 8) or (b.get(p + 1).toInt() and 0xFF)) shr 3
 }
 
 /** İlk videonun (dönüklüğü hesaba katılmış) boyutu; en fazla 720p (1280x720), çift sayıya yuvarlanır. */
