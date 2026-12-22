@@ -4,11 +4,13 @@ package com.ganyansosyal.mp3
 
 import android.content.ContentValues
 import android.content.Context
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaMuxer
 import android.media.MediaMetadataRetriever
 import android.os.Build
 import android.os.Environment
-import android.os.Handler
-import android.os.Looper
 import android.provider.MediaStore
 import android.widget.Toast
 import androidx.compose.foundation.layout.Column
@@ -39,8 +41,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import android.os.Handler
+import android.os.Looper
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
@@ -50,16 +61,13 @@ import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
-import java.io.File
 import kotlin.coroutines.resume
+import java.io.File
+import java.nio.ByteBuffer
+import kotlin.coroutines.CoroutineContext
 
-/** Video yeniden kodlandığı için telefonu yormamak adına sınır şarkıdan düşüktür. */
+/** Tek seferde birleştirilebilecek en fazla video sayısı. */
 const val VIDEO_BIRLESTIR_MAKS = 5
 
 /** "Videoları Birleştir": seçim sırası = birleştirme sırası. Sonuç Movies klasörüne yazılır, galeride ve listede görünür. */
@@ -141,7 +149,70 @@ fun rememberVideoBirlestirme(model: Mp3Model): VideoBirlestirDenetleyici {
     return remember(model) { VideoBirlestirDenetleyici(ctx, model, kapsam) }
 }
 
-/** İlk videonun (dönüklüğü hesaba katılmış) boyutu; en uzun kenar 1920 ile sınırlanır, çift sayıya yuvarlanır. */
+/** Aynı format/çözünürlük/kodekteyse kopyalayarak, değilse donanım kodlayıcıyla (en fazla 720p) birleştirir. */
+private suspend fun videolariBirlestir(ctx: Context, videolar: List<Video>, ad: String, ilerleme: (Float) -> Unit): Boolean {
+    val gecici = File(ctx.cacheDir, "vbirlestir_${System.currentTimeMillis()}.mp4")
+    try {
+        val bilgiler = withContext(Dispatchers.IO) { videolar.map { bilgiAl(ctx, it) } }
+        val ilk = bilgiler.first()
+        val uyumlu = ilk != null && bilgiler.all { it != null && uyumluMu(ilk, it) }
+        var tamam = uyumlu && withContext(Dispatchers.IO) { kopyalaBirlestir(ctx, videolar, gecici, ilerleme, coroutineContext) }
+        if (!tamam) {
+            gecici.delete()
+            ilerleme(0f)
+            val (g, y) = withContext(Dispatchers.IO) { hedefBoyut(ctx, videolar.first()) }
+            tamam = withContext(Dispatchers.Main) { dosyayaBirlestir(ctx, videolar, g, y, gecici, ilerleme) }
+        }
+        if (!tamam) return false
+        return withContext(Dispatchers.IO) { galeriyeYazAd(ctx, gecici, ad) }
+    } finally {
+        gecici.delete()
+    }
+}
+
+private class VideoBilgi(val g: MediaFormat, val s: MediaFormat?, val donus: Int)
+
+private fun bilgiAl(ctx: Context, v: Video): VideoBilgi? {
+    val o = MediaExtractor()
+    return try {
+        o.setDataSource(ctx, v.uri, null)
+        val gi = izBul(o, "video/")
+        if (gi < 0) return null
+        val si = izBul(o, "audio/")
+        val donus = runCatching {
+            val r = MediaMetadataRetriever()
+            r.setDataSource(ctx, v.uri)
+            val d = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+            r.release()
+            d
+        }.getOrDefault(0)
+        VideoBilgi(o.getTrackFormat(gi), if (si >= 0) o.getTrackFormat(si) else null, donus)
+    } catch (e: Exception) {
+        null
+    } finally {
+        o.release()
+    }
+}
+
+private fun intAyni(a: MediaFormat, b: MediaFormat, k: String) =
+    (if (a.containsKey(k)) a.getInteger(k) else -1) == (if (b.containsKey(k)) b.getInteger(k) else -1)
+
+private fun csdAyni(a: MediaFormat, b: MediaFormat, k: String) = a.getByteBuffer(k) == b.getByteBuffer(k)
+
+private fun uyumluMu(a: VideoBilgi, b: VideoBilgi): Boolean {
+    if (a.g.getString(MediaFormat.KEY_MIME) != b.g.getString(MediaFormat.KEY_MIME)) return false
+    if (a.donus != b.donus) return false
+    if (!intAyni(a.g, b.g, MediaFormat.KEY_WIDTH) || !intAyni(a.g, b.g, MediaFormat.KEY_HEIGHT)) return false
+    if (!csdAyni(a.g, b.g, "csd-0") || !csdAyni(a.g, b.g, "csd-1")) return false
+    val sa = a.s
+    val sb = b.s
+    if (sa == null || sb == null) return sa == null && sb == null
+    return sa.getString(MediaFormat.KEY_MIME) == sb.getString(MediaFormat.KEY_MIME) &&
+        intAyni(sa, sb, MediaFormat.KEY_SAMPLE_RATE) && intAyni(sa, sb, MediaFormat.KEY_CHANNEL_COUNT) &&
+        csdAyni(sa, sb, "csd-0")
+}
+
+/** İlk videonun (dönüklüğü hesaba katılmış) boyutu; en fazla 720p (1280x720), çift sayıya yuvarlanır. */
 private fun hedefBoyut(ctx: Context, v: Video): Pair<Int, Int> {
     var g = v.genislik
     var y = v.yukseklik
@@ -155,24 +226,11 @@ private fun hedefBoyut(ctx: Context, v: Video): Pair<Int, Int> {
         if (dondur == 90 || dondur == 270) { g = ry; y = rg } else { g = rg; y = ry }
     }
     if (g <= 0 || y <= 0) { g = 1280; y = 720 }
-    val kat = minOf(1f, 1920f / maxOf(g, y))
+    val kat = minOf(1f, 1280f / maxOf(g, y), 720f / minOf(g, y))
     return Pair(((g * kat).toInt() / 2) * 2, ((y * kat).toInt() / 2) * 2)
 }
 
-/** Videoları sırayla tek MP4 yapar, Movies klasörüne yazar. İptal edilirse Transformer durur, geçici dosya silinir. */
-private suspend fun videolariBirlestir(ctx: Context, videolar: List<Video>, ad: String, ilerleme: (Float) -> Unit): Boolean {
-    val gecici = File(ctx.cacheDir, "vbirlestir_${System.currentTimeMillis()}.mp4")
-    try {
-        val (g, y) = withContext(Dispatchers.IO) { hedefBoyut(ctx, videolar.first()) }
-        val tamam = withContext(Dispatchers.Main) { dosyayaBirlestir(ctx, videolar, g, y, gecici, ilerleme) }
-        if (!tamam) return false
-        return withContext(Dispatchers.IO) { galeriyeYazAd(ctx, gecici, ad) }
-    } finally {
-        gecici.delete()
-    }
-}
-
-/** Farklı boyutlu videolar ilk videonun boyutuna sığdırılır (kenarlara siyah boşluk). Ana iş parçacığında çağır. */
+/** Donanım (MediaCodec) H.264 kodlayıcı; kare hızı zorlanmaz, ses mümkünse kopyalanır. Ana iş parçacığında çağır. */
 private suspend fun dosyayaBirlestir(ctx: Context, videolar: List<Video>, g: Int, y: Int, hedef: File, ilerleme: (Float) -> Unit): Boolean =
     suspendCancellableCoroutine { devam ->
         val sunum = Presentation.createForWidthAndHeight(g, y, Presentation.LAYOUT_SCALE_TO_FIT)
@@ -181,12 +239,11 @@ private suspend fun dosyayaBirlestir(ctx: Context, videolar: List<Video>, g: Int
                 .setEffects(Effects(emptyList(), listOf(sunum)))
                 .build()
         }
-        val kompozisyon = Composition.Builder(listOf(EditedMediaItemSequence(ogeler)))
-            .experimentalSetForceAudioTrack(true) // sessiz video olursa da birleşsin
-            .build()
+        val kompozisyon = Composition.Builder(listOf(EditedMediaItemSequence(ogeler))).build()
         val ana = Handler(Looper.getMainLooper())
         val tutucu = ProgressHolder()
         val donusturucu = Transformer.Builder(ctx)
+            .setVideoMimeType(MimeTypes.VIDEO_H264)
             .addListener(object : Transformer.Listener {
                 override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                     if (devam.isActive) devam.resume(true)
@@ -213,6 +270,100 @@ private suspend fun dosyayaBirlestir(ctx: Context, videolar: List<Video>, g: Int
         donusturucu.start(kompozisyon, hedef.absolutePath)
         ana.post(yoklama)
     }
+
+private fun izBul(okuyucu: MediaExtractor, onEk: String): Int {
+    for (i in 0 until okuyucu.trackCount) {
+        if (okuyucu.getTrackFormat(i).getString(MediaFormat.KEY_MIME)?.startsWith(onEk) == true) return i
+    }
+    return -1
+}
+
+private fun kopyalaBirlestir(ctx: Context, videolar: List<Video>, hedef: File, ilerleme: (Float) -> Unit, is_: CoroutineContext): Boolean {
+    var yazici: MediaMuxer? = null
+    return try {
+        // İlk videonun görüntü ayarı çıktının ayarı olur; ses ayarı ilk sesli videodan alınır
+        var gFormat: MediaFormat? = null
+        var sFormat: MediaFormat? = null
+        for (v in videolar) {
+            val o = MediaExtractor()
+            try {
+                o.setDataSource(ctx, v.uri, null)
+                if (gFormat == null) {
+                    val gi = izBul(o, "video/")
+                    if (gi < 0) return false
+                    gFormat = o.getTrackFormat(gi)
+                }
+                if (sFormat == null) {
+                    val si = izBul(o, "audio/")
+                    if (si >= 0) sFormat = o.getTrackFormat(si)
+                }
+            } finally {
+                o.release()
+            }
+        }
+        val donus = runCatching {
+            val r = MediaMetadataRetriever()
+            r.setDataSource(ctx, videolar.first().uri)
+            val d = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+            r.release()
+            d
+        }.getOrDefault(0)
+        val cikis = MediaMuxer(hedef.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        yazici = cikis
+        cikis.setOrientationHint(donus)
+        val gIz = cikis.addTrack(gFormat ?: return false)
+        val sIz = if (sFormat != null) cikis.addTrack(sFormat) else -1
+        cikis.start()
+
+        val tampon = ByteBuffer.allocate(4 * 1024 * 1024)
+        val bilgi = MediaCodec.BufferInfo()
+        val toplamUs = videolar.sumOf { it.sure }.coerceAtLeast(1L) * 1000f
+        var kayma = 0L
+        var yuzde = 0
+        for (v in videolar) {
+            val o = MediaExtractor()
+            try {
+                o.setDataSource(ctx, v.uri, null)
+                val gi = izBul(o, "video/")
+                val si = izBul(o, "audio/")
+                if (gi < 0) return false
+                o.selectTrack(gi)
+                if (si >= 0 && sIz >= 0) o.selectTrack(si)
+                val bas = o.sampleTime
+                var son = 0L
+                while (true) {
+                    is_.ensureActive()
+                    val boy = o.readSampleData(tampon, 0)
+                    if (boy < 0) break
+                    val iz = o.sampleTrackIndex
+                    val zaman = kayma + (o.sampleTime - bas).coerceAtLeast(0L)
+                    val bayrak = if (o.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
+                    bilgi.set(0, boy, zaman, bayrak)
+                    cikis.writeSampleData(if (iz == gi) gIz else sIz, tampon, bilgi)
+                    if (iz == gi) son = maxOf(son, zaman - kayma)
+                    val y = (zaman / toplamUs * 100).toInt().coerceIn(0, 100)
+                    if (y != yuzde) {
+                        yuzde = y
+                        ilerleme(y / 100f)
+                    }
+                    o.advance()
+                }
+                val sureUs = runCatching { o.getTrackFormat(gi).getLong(MediaFormat.KEY_DURATION) }.getOrDefault(0L)
+                kayma += maxOf(sureUs, son + 33_000L)
+            } finally {
+                o.release()
+            }
+        }
+        cikis.stop()
+        true
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        false
+    } finally {
+        runCatching { yazici?.release() }
+    }
+}
 
 /** Dosyayı galeriye (Movies) yeni video olarak ekler. */
 private fun galeriyeYazAd(ctx: Context, dosya: File, ad: String): Boolean {
