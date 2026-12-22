@@ -779,40 +779,84 @@ fun Bos(yazi: String) {
 private fun SarkiMenusu(s: Sarki, ekle: () -> Unit, kirp: () -> Unit, birlestir: () -> Unit, adDegistir: () -> Unit, gizle: () -> Unit, sil: () -> Unit) {
     val ctx = LocalContext.current
     var acik by remember { mutableStateOf(false) }
-    val zemin = lerp(LocalTon.current(), Color.Black, 0.55f)
+    val zemin = lerp(LocalTon.current(), Color.Black, 0.6f)
+    fun paylas() {
+        runCatching {
+            val paylasUri = if (s.dosya != null)
+                androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", java.io.File(s.dosya))
+            else s.uri
+            val i = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                type = "audio/*"
+                putExtra(android.content.Intent.EXTRA_STREAM, paylasUri)
+                clipData = android.content.ClipData.newRawUri("", paylasUri)
+                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            ctx.startActivity(
+                android.content.Intent.createChooser(i, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+    }
     Box {
         SimgeDugme(Ikon.Nokta3, { acik = true }, Soluk, kutu = 40.dp)
         androidx.compose.material3.DropdownMenu(
             expanded = acik,
             onDismissRequest = { acik = false },
-            shape = RoundedCornerShape(30.dp),
+            shape = RoundedCornerShape(22.dp),
             containerColor = zemin,
             tonalElevation = 0.dp,
-            shadowElevation = 0.dp
+            shadowElevation = 6.dp
         ) {
-            MenuOgesi(Ikon.Makas, stringResource(R.string.video_kirp), Vurgu) { acik = false; kirp() }
-            MenuOgesi(Ikon.Karistir, stringResource(R.string.birlestir_menu), MaterialTheme.colorScheme.onSurface) { acik = false; birlestir() }
-            MenuOgesi(Ikon.ListeEkle, stringResource(R.string.listeye_ekle), Color.White) { acik = false; ekle() }
-            MenuOgesi(Ikon.Paylas, stringResource(R.string.video_paylas), Color.White) {
-                acik = false
-                runCatching {
-                    val paylasUri = if (s.dosya != null)
-                        androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", java.io.File(s.dosya))
-                    else s.uri
-                    val i = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                        type = "audio/*"
-                        putExtra(android.content.Intent.EXTRA_STREAM, paylasUri)
-                        clipData = android.content.ClipData.newRawUri("", paylasUri)
-                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    ctx.startActivity(
-                        android.content.Intent.createChooser(i, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
+            Column(Modifier.width(280.dp).padding(horizontal = 10.dp, vertical = 6.dp)) {
+                // En sık kullanılanlar tek dokunuşluk ikon sırası
+                Row(Modifier.fillMaxWidth()) {
+                    MenuHizli(Ikon.Makas, stringResource(R.string.video_kirp), Vurgu, Modifier.weight(1f)) { acik = false; kirp() }
+                    MenuHizli(Ikon.ListeEkle, stringResource(R.string.menu_listeye), Color.White, Modifier.weight(1f)) { acik = false; ekle() }
+                    MenuHizli(Ikon.Paylas, stringResource(R.string.video_paylas), Color.White, Modifier.weight(1f)) { acik = false; paylas() }
+                    MenuHizli(Ikon.Kilit, stringResource(R.string.gizle), Color.White, Modifier.weight(1f)) { acik = false; gizle() }
                 }
+                MenuSatir(Ikon.Karistir, stringResource(R.string.birlestir_menu), Color.White) { acik = false; birlestir() }
+                MenuSatir(Ikon.Kalem, stringResource(R.string.menu_ad_degistir), Color.White) { acik = false; adDegistir() }
+                MenuSatir(Ikon.Cop, stringResource(R.string.video_sil), Color(0xFFFF8A80)) { acik = false; sil() }
             }
-            MenuOgesi(Ikon.Kalem, stringResource(R.string.menu_ad_degistir), Color.White) { acik = false; adDegistir() }
-            MenuOgesi(Ikon.Kilit, stringResource(R.string.gizle), Color.White) { acik = false; gizle() }
-            MenuOgesi(Ikon.Cop, stringResource(R.string.video_sil), Color(0xFFFF8A80)) { acik = false; sil() }
+        }
+    }
+}
+
+@Composable
+private fun MenuHizli(simge: androidx.compose.ui.graphics.vector.ImageVector, yazi: String, renk: Color, modifier: Modifier, tikla: () -> Unit) {
+    val ton = LocalTon.current
+    // Eski menüdeki gibi kalın (3D) yüzey: kapak renginde zemin + altında koyu şerit
+    Box(modifier.padding(start = 3.dp, end = 3.dp, top = 2.dp, bottom = 6.dp)) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .kalinYuzey({ kartZemin(ton(), false) }, 16.dp, 3.dp)
+                .clickable(onClick = tikla)
+                .padding(vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(simge, null, tint = renk, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.height(5.dp))
+            Text(yazi, color = Color.White, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun MenuSatir(simge: androidx.compose.ui.graphics.vector.ImageVector, yazi: String, renk: Color, tikla: () -> Unit) {
+    val ton = LocalTon.current
+    Box(Modifier.padding(start = 3.dp, end = 3.dp, top = 2.dp, bottom = 6.dp)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .kalinYuzey({ kartZemin(ton(), false) }, 16.dp, 3.dp)
+                .clickable(onClick = tikla)
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(simge, null, tint = renk, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(12.dp))
+            Text(yazi, color = renk, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
