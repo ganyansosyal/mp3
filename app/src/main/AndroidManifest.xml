@@ -46,6 +46,10 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
         <service
+            android:name=".VideoBirlestirServisi"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <service
             android:name=".WifiAktarimServisi"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
