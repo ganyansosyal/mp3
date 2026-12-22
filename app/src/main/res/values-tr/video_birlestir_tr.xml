@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vb_menu">Birleştir</string>
+    <string name="vb_baslik">Videolar birleştiriliyor</string>
+    <string name="vb_sayac">%1$d/%2$d video</string>
+    <string name="vb_buton">Tek Video Yap</string>
+    <string name="vb_en_az">En az 2 video seç</string>
+    <string name="vb_maks">En fazla %1$d video birleştirilebilir</string>
+    <string name="vb_hazir">Video hazır, galeride ve listede</string>
+    <string name="vb_hata">Videolar birleştirilemedi</string>
+    <string name="vb_adet">%1$d video</string>
+</resources>
