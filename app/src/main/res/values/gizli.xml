@@ -17,4 +17,5 @@
     <string name="pin_unuttum">I forgot my PIN</string>
     <string name="pin_kalan">Time left to reset: %1$d min (you can still enter your PIN)</string>
     <string name="pin_yeni_belirle">Time is up. Set a new PIN; your hidden songs are unchanged.</string>
+    <string name="menu_listeye">Add to list</string>
 </resources>
