@@ -83,7 +83,7 @@ class VideoBirlestirServisi : Service() {
             try {
                 val videolar = withContext(Dispatchers.IO) {
                     val tum = videolariTara(uyg)
-                    idler.mapNotNull { id -> tum.firstOrNull { it.id == id } }
+                    idler.toList().mapNotNull { id -> tum.firstOrNull { it.id == id } }
                 }
                 if (videolar.size >= 2) {
                     val ad = videolar.first().baslik.substringBeforeLast('.') + " + " + (videolar.size - 1)
