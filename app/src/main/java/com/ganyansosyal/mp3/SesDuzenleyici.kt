@@ -113,6 +113,7 @@ fun SesDuzenleyiciSayfasi(model: Mp3Model, s: Sarki, kesmeAc: () -> Unit = {}, k
     var oynuyor by remember { mutableStateOf(false) }
     var konum by remember { mutableLongStateOf(0L) }
     var secimAcik by remember { mutableStateOf(false) }
+    var tusHedef by remember { mutableStateOf(0) } // 1: başlangıç, 2: bitiş
     var ilerleme by remember { mutableFloatStateOf(0f) }
 
     // Gerçek dalga yerine şarkıya özgü sabit görünüm: hesap yok, kasma yok, anında hazır
@@ -263,14 +264,16 @@ fun SesDuzenleyiciSayfasi(model: Mp3Model, s: Sarki, kesmeAc: () -> Unit = {}, k
                         videoSure(bas.toLong()),
                         { basAyarla(bas - 1000f) },
                         { basAyarla(bas + 1000f) },
-                        Modifier.weight(1f)
+                        Modifier.weight(1f),
+                        tikla = { tusHedef = 1 }
                     )
                     ZamanAyari(
                         stringResource(R.string.kirp_bitis),
                         videoSure(bit.toLong()),
                         { bitAyarla(bit - 1000f) },
                         { bitAyarla(bit + 1000f) },
-                        Modifier.weight(1f)
+                        Modifier.weight(1f),
+                        tikla = { tusHedef = 2 }
                     )
                 }
                 Spacer(Modifier.height(24.dp))
@@ -295,6 +298,15 @@ fun SesDuzenleyiciSayfasi(model: Mp3Model, s: Sarki, kesmeAc: () -> Unit = {}, k
                 Spacer(Modifier.height(8.dp))
             }
         }
+    }
+
+    if (tusHedef != 0) {
+        val basMi = tusHedef == 1
+        SureTusTakimi(
+            stringResource(if (basMi) R.string.kirp_baslangic else R.string.kirp_bitis),
+            (if (basMi) bas else bit).toLong() / 1000,
+            { tusHedef = 0 }
+        ) { sn -> if (basMi) basAyarla(sn * 1000f) else bitAyarla(sn * 1000f) }
     }
 
     if (secimAcik) {
@@ -338,8 +350,9 @@ private fun DuzDugme(yazi: String, birincil: Boolean, modifier: Modifier, tikla:
 
 /** Başlangıç/bitiş için ince ayar: büyük (44dp) − ve + düğmeleri, ortada süre. */
 @Composable
-private fun ZamanAyari(etiket: String, deger: String, eksi: () -> Unit, arti: () -> Unit, modifier: Modifier) {
+private fun ZamanAyari(etiket: String, deger: String, eksi: () -> Unit, arti: () -> Unit, modifier: Modifier, tikla: () -> Unit) {
     val yazi = MaterialTheme.colorScheme.onSurface
+    val uzun = deger.length > 5 // saatli süre sığsın
     Column(
         modifier
             .clip(RoundedCornerShape(22.dp))
@@ -350,26 +363,27 @@ private fun ZamanAyari(etiket: String, deger: String, eksi: () -> Unit, arti: ()
         Text(etiket, color = yazi.copy(alpha = 0.6f), fontSize = 12.sp)
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            ZamanDugmesi(Ikon.Eksi, eksi)
+            ZamanDugmesi(Ikon.Eksi, if (uzun) 38 else 44, eksi)
             Text(
                 deger,
                 color = yazi,
-                fontSize = 20.sp,
+                fontSize = if (uzun) 15.sp else 20.sp,
+                softWrap = false,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).clickable(onClick = tikla)
             )
-            ZamanDugmesi(Ikon.Ekle, arti)
+            ZamanDugmesi(Ikon.Ekle, if (uzun) 38 else 44, arti)
         }
     }
 }
 
 @Composable
-private fun ZamanDugmesi(simge: androidx.compose.ui.graphics.vector.ImageVector, tikla: () -> Unit) {
+private fun ZamanDugmesi(simge: androidx.compose.ui.graphics.vector.ImageVector, boy: Int, tikla: () -> Unit) {
     val yazi = MaterialTheme.colorScheme.onSurface
     Box(
-        Modifier.size(44.dp).clip(CircleShape).background(yazi.copy(alpha = 0.14f)).clickable(onClick = tikla),
+        Modifier.size(boy.dp).clip(CircleShape).background(yazi.copy(alpha = 0.14f)).clickable(onClick = tikla),
         contentAlignment = Alignment.Center
     ) { Icon(simge, null, tint = yazi, modifier = Modifier.size(20.dp)) }
 }
