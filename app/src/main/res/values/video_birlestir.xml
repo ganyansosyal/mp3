@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vb_menu">Merge</string>
+    <string name="vb_baslik">Merging videos</string>
+    <string name="vb_sayac">%1$d/%2$d videos</string>
+    <string name="vb_buton">Make One Video</string>
+    <string name="vb_en_az">Select at least 2 videos</string>
+    <string name="vb_maks">You can merge up to %1$d videos</string>
+    <string name="vb_hazir">Video ready in gallery and list</string>
+    <string name="vb_hata">Videos could not be merged</string>
+    <string name="vb_adet">%1$d videos</string>
+</resources>
