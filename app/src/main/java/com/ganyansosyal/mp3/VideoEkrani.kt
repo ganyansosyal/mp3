@@ -122,6 +122,8 @@ fun VideoEkrani(model: Mp3Model, izinIste: () -> Unit, kirp: (Int) -> Unit, ac: 
     var silinecek by remember { mutableStateOf<Video?>(null) }
     var bekleyen by remember { mutableStateOf<Video?>(null) }
     var adDegisecek by remember { mutableStateOf<Video?>(null) }
+    val birlestirme = rememberVideoBirlestirme(model)
+    BackHandler(enabled = birlestirme.aktif && !birlestirme.calisiyor) { birlestirme.kapat() }
     val silSonuc = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
         if (r.resultCode == Activity.RESULT_OK) {
             if (Build.VERSION.SDK_INT < 30) {
@@ -181,19 +183,31 @@ fun VideoEkrani(model: Mp3Model, izinIste: () -> Unit, kirp: (Int) -> Unit, ac: 
     } else if (model.videolar.isEmpty()) {
         if (!model.videoYukleniyor) Bos(stringResource(R.string.bos_video))
     } else {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 8.dp)) {
-            itemsIndexed(model.videolar, key = { _, v -> v.id }, contentType = { _, _ -> "video" }) { i, v ->
-                VideoSatiri(
-                    v = v,
-                    vurgu = vurguRenk,
-                    oynat = { ac(i) },
-                    kirp = { kirp(i) },
-                    paylas = { paylas(v) },
-                    sil = { silinecek = v },
-                    adDegistir = { adDegisecek = v }
-                )
+        Column(Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 8.dp)) {
+                itemsIndexed(model.videolar, key = { _, v -> v.id }, contentType = { _, _ -> "video" }) { i, v ->
+                    VideoSatiri(
+                        v = v,
+                        vurgu = vurguRenk,
+                        oynat = { if (birlestirme.aktif) birlestirme.degistir(v) else ac(i) },
+                        kirp = { kirp(i) },
+                        paylas = { paylas(v) },
+                        sil = { silinecek = v },
+                        adDegistir = { adDegisecek = v },
+                        birlestir = { birlestirme.baslat(v) },
+                        secimModu = birlestirme.aktif,
+                        secimSira = birlestirme.sira(v.id)
+                    )
+                }
+            }
+            if (birlestirme.aktif) {
+                val secilenler = birlestirme.idler.mapNotNull { id -> model.videolar.firstOrNull { it.id == id } }
+                VideoBirlestirAltCubugu(secilenler.size, secilenler.sumOf { it.sure }, { birlestirme.birlestir(secilenler) })
             }
         }
+    }
+    if (birlestirme.calisiyor) {
+        VideoBirlestirIlerlemeSayfasi(birlestirme.idler.size, { birlestirme.ilerleme }) { birlestirme.iptalEt() }
     }
 
     adDegisecek?.let { v ->
@@ -225,7 +239,10 @@ fun VideoSatiri(
     kirp: () -> Unit,
     paylas: () -> Unit,
     sil: () -> Unit,
-    adDegistir: () -> Unit
+    adDegistir: () -> Unit,
+    birlestir: () -> Unit = {},
+    secimModu: Boolean = false,
+    secimSira: Int = 0
 ) {
     val cizgi = Color.White.copy(alpha = 0.10f)
     val ton = LocalTon.current
@@ -243,6 +260,10 @@ fun VideoSatiri(
                 .padding(start = 12.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (secimModu) {
+                SecimRozeti(secimSira)
+                Spacer(Modifier.width(10.dp))
+            }
             VideoKucuk(v, Modifier.width(96.dp))
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
@@ -255,11 +276,13 @@ fun VideoSatiri(
                     maxLines = 1
                 )
             }
-            SimgeDugme(Ikon.Kalem, adDegistir, Soluk, kutu = 36.dp, boyut = 18.dp)
+            if (!secimModu) SimgeDugme(Ikon.Kalem, adDegistir, Soluk, kutu = 36.dp, boyut = 18.dp)
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(cizgi))
-        Row(Modifier.fillMaxWidth().height(40.dp)) {
+        if (!secimModu) Box(Modifier.fillMaxWidth().height(1.dp).background(cizgi))
+        if (!secimModu) Row(Modifier.fillMaxWidth().height(40.dp)) {
             SeritDugme(stringResource(R.string.video_kirp), Ikon.Makas, vurgu, Modifier.weight(1f), kirp)
+            Box(Modifier.width(1.dp).fillMaxHeight().background(cizgi))
+            SeritDugme(stringResource(R.string.vb_menu), Ikon.Karistir, Color.White.copy(alpha = 0.8f), Modifier.weight(1f), birlestir)
             Box(Modifier.width(1.dp).fillMaxHeight().background(cizgi))
             SeritDugme(stringResource(R.string.video_paylas), Ikon.Paylas, Color.White.copy(alpha = 0.8f), Modifier.weight(1f), paylas)
             Box(Modifier.width(1.dp).fillMaxHeight().background(cizgi))
