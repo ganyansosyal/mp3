@@ -124,6 +124,8 @@ fun VideoEkrani(model: Mp3Model, izinIste: () -> Unit, kirp: (Int) -> Unit, ac: 
     var adDegisecek by remember { mutableStateOf<Video?>(null) }
     val birlestirme = rememberVideoBirlestirme(model)
     BackHandler(enabled = birlestirme.aktif && !birlestirme.calisiyor) { birlestirme.kapat() }
+    // Arka planda biten birleştirme listeye yeni video olarak düşsün
+    LaunchedEffect(VideoBirlestirDurum.bitti) { model.videoTara() }
     val silSonuc = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
         if (r.resultCode == Activity.RESULT_OK) {
             if (Build.VERSION.SDK_INT < 30) {
@@ -200,14 +202,14 @@ fun VideoEkrani(model: Mp3Model, izinIste: () -> Unit, kirp: (Int) -> Unit, ac: 
                     )
                 }
             }
-            if (birlestirme.aktif) {
+            if (birlestirme.calisiyor) {
+                VideoBirlestirSerit(VideoBirlestirDurum.adet, { VideoBirlestirDurum.ilerleme }) { birlestirme.iptalEt() }
+            }
+            if (birlestirme.aktif && !birlestirme.calisiyor) {
                 val secilenler = birlestirme.idler.mapNotNull { id -> model.videolar.firstOrNull { it.id == id } }
                 VideoBirlestirAltCubugu(secilenler.size, secilenler.sumOf { it.sure }, { birlestirme.birlestir(secilenler) })
             }
         }
-    }
-    if (birlestirme.calisiyor) {
-        VideoBirlestirIlerlemeSayfasi(birlestirme.idler.size, { birlestirme.ilerleme }) { birlestirme.iptalEt() }
     }
 
     adDegisecek?.let { v ->

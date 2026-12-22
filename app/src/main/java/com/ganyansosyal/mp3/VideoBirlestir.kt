@@ -4,6 +4,10 @@ package com.ganyansosyal.mp3
 
 import android.content.ContentValues
 import android.content.Context
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.clickable
+import androidx.core.content.ContextCompat
+import android.content.Intent
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -70,7 +74,16 @@ import kotlin.coroutines.CoroutineContext
 /** Tek seferde birleştirilebilecek en fazla video sayısı. */
 const val VIDEO_BIRLESTIR_MAKS = 5
 
-/** "Videoları Birleştir": seçim sırası = birleştirme sırası. Sonuç Movies klasörüne yazılır, galeride ve listede görünür. */
+/** Birleştirme durumu: servis yazar, ekranlar okur. Uygulama kapansa da iş serviste sürer. */
+object VideoBirlestirDurum {
+    var calisiyor by mutableStateOf(false)
+    var ilerleme by mutableFloatStateOf(0f)
+    var adet by mutableIntStateOf(0)
+    /** Her bitişte artar; ekran bunu görünce listeyi yeniler. */
+    var bitti by mutableIntStateOf(0)
+}
+
+/** "Videoları Birleştir": seçim sırası = birleştirme sırası. İşi [VideoBirlestirServisi] arka planda yürütür. */
 @Stable
 class VideoBirlestirDenetleyici(
     private val ctx: Context,
@@ -81,12 +94,8 @@ class VideoBirlestirDenetleyici(
 
     var aktif by mutableStateOf(false)
         private set
-    var calisiyor by mutableStateOf(false)
-        private set
-    var ilerleme by mutableFloatStateOf(0f)
-        private set
-
-    private var calisma: Job? = null
+    val calisiyor: Boolean get() = VideoBirlestirDurum.calisiyor
+    val ilerleme: Float get() = VideoBirlestirDurum.ilerleme
 
     fun baslat(v: Video) {
         idler.clear()
@@ -113,32 +122,32 @@ class VideoBirlestirDenetleyici(
         aktif = false
     }
 
+    /** Servisi başlatır ve seçim modunu kapatır; kullanıcı beklemeden uygulamayı kullanmaya devam eder. */
     fun birlestir(secilenler: List<Video>) {
         if (calisiyor) return
         if (secilenler.size < 2) {
             Toast.makeText(ctx, ctx.getString(R.string.vb_en_az), Toast.LENGTH_SHORT).show()
             return
         }
-        calisiyor = true
-        ilerleme = 0f
-        calisma = kapsam.launch {
-            val ad = secilenler.first().baslik.substringBeforeLast('.') + " + " + (secilenler.size - 1)
-            val tamam = videolariBirlestir(ctx, secilenler, ad) { ilerleme = it }
-            calisiyor = false
-            if (tamam) {
-                Toast.makeText(ctx, ctx.getString(R.string.vb_hazir), Toast.LENGTH_LONG).show()
-                model.videoTara()
-                kapat()
-            } else {
-                Toast.makeText(ctx, ctx.getString(R.string.vb_hata), Toast.LENGTH_LONG).show()
-            }
+        VideoBirlestirDurum.adet = secilenler.size
+        VideoBirlestirDurum.ilerleme = 0f
+        VideoBirlestirDurum.calisiyor = true
+        val i = Intent(ctx, VideoBirlestirServisi::class.java)
+            .putExtra("idler", secilenler.map { it.id }.toLongArray())
+        try {
+            ContextCompat.startForegroundService(ctx, i)
+        } catch (e: Throwable) {
+            VideoBirlestirDurum.calisiyor = false
+            Toast.makeText(ctx, ctx.getString(R.string.vb_hata), Toast.LENGTH_LONG).show()
+            return
         }
+        kapat()
     }
 
     fun iptalEt() {
-        calisma?.cancel()
-        calisma = null
-        calisiyor = false
+        runCatching {
+            ctx.startService(Intent(ctx, VideoBirlestirServisi::class.java).setAction(VideoBirlestirServisi.IPTAL))
+        }
     }
 }
 
@@ -150,7 +159,7 @@ fun rememberVideoBirlestirme(model: Mp3Model): VideoBirlestirDenetleyici {
 }
 
 /** Aynı format/çözünürlük/kodekteyse kopyalayarak, değilse donanım kodlayıcıyla (en fazla 720p) birleştirir. */
-private suspend fun videolariBirlestir(ctx: Context, videolar: List<Video>, ad: String, ilerleme: (Float) -> Unit): Boolean {
+internal suspend fun videolariBirlestir(ctx: Context, videolar: List<Video>, ad: String, ilerleme: (Float) -> Unit): Boolean {
     val gecici = File(ctx.cacheDir, "vbirlestir_${System.currentTimeMillis()}.mp4")
     try {
         val bilgiler = withContext(Dispatchers.IO) { videolar.map { bilgiAl(ctx, it) } }
@@ -366,7 +375,7 @@ private fun kopyalaBirlestir(ctx: Context, videolar: List<Video>, hedef: File, i
 }
 
 /** Dosyayı galeriye (Movies) yeni video olarak ekler. */
-private fun galeriyeYazAd(ctx: Context, dosya: File, ad: String): Boolean {
+internal fun galeriyeYazAd(ctx: Context, dosya: File, ad: String): Boolean {
     return try {
         val temiz = ad.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().ifEmpty { "Video" }
         val deger = ContentValues().apply {
@@ -426,22 +435,36 @@ fun VideoBirlestirAltCubugu(sayi: Int, toplamMs: Long, tikla: () -> Unit, modifi
     }
 }
 
-/** Birleştirme sürerken açılan ilerleme sayfası; yalnızca İptal ile kapanır. */
+/** Birleştirme sürerken listenin altında duran ince şerit; ekranı kilitlemez, İptal ile durdurulur. */
 @Composable
-fun VideoBirlestirIlerlemeSayfasi(adet: Int, ilerleme: () -> Float, iptal: () -> Unit) {
+fun VideoBirlestirSerit(adet: Int, ilerleme: () -> Float, iptal: () -> Unit) {
+    val ton = LocalTon.current
     val yazi = MaterialTheme.colorScheme.onSurface
-    AltSayfa(stringResource(R.string.vb_baslik), Ikon.Karistir, {}) {
-        Text(stringResource(R.string.vb_adet, adet), color = yazi.copy(alpha = 0.65f), fontSize = 13.sp)
-        Spacer(Modifier.height(12.dp))
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp)
+            .kalinYuzey({ yuzeyZemin(ton()) }, 20.dp, 3.dp)
+            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.vb_baslik), color = yazi, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(
+                    stringResource(R.string.vb_adet, adet) + " · %" + (ilerleme() * 100).toInt(),
+                    color = yazi.copy(alpha = 0.65f), fontSize = 12.sp, maxLines = 1
+                )
+            }
+            Text(
+                stringResource(R.string.iptal), color = MaterialTheme.colorScheme.primary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable { iptal() }.padding(horizontal = 14.dp, vertical = 10.dp)
+            )
+        }
         LinearProgressIndicator(
             progress = { ilerleme().coerceIn(0f, 1f) },
-            modifier = Modifier.fillMaxWidth().height(6.dp),
+            modifier = Modifier.fillMaxWidth().height(4.dp).padding(end = 8.dp),
             color = MaterialTheme.colorScheme.primary,
             trackColor = yazi.copy(alpha = 0.15f)
         )
-        Spacer(Modifier.height(8.dp))
-        Text("%" + (ilerleme() * 100).toInt(), color = yazi.copy(alpha = 0.7f), fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(12.dp))
-        SarkiKirpDugme(stringResource(R.string.iptal), false, Modifier.fillMaxWidth()) { iptal() }
     }
 }
