@@ -477,7 +477,7 @@ fun CalanKapak(model: Mp3Model, s: Sarki, modifier: Modifier, koseler: Dp = 6.dp
             )
         }
     } else {
-        Kapak(s.albumId, modifier, koseler, bulanik = true)
+        Kapak(s.albumId, modifier, koseler, bulanik = true, renkId = s.id)
     }
 }
 
@@ -516,7 +516,7 @@ private fun KapakDugmesi(simge: ImageVector, tikla: () -> Unit) {
 }
 
 @Composable
-fun Kapak(albumId: Long, modifier: Modifier, koseler: Dp = 6.dp, sarkiId: Long = -1L, bulanik: Boolean = false) {
+fun Kapak(albumId: Long, modifier: Modifier, koseler: Dp = 6.dp, sarkiId: Long = -1L, bulanik: Boolean = false, renkId: Long = sarkiId) {
     if (sarkiId >= 0 && OzelKapak.varMi(sarkiId)) {
         OzelKucuk(sarkiId, modifier, koseler)
         return
@@ -567,8 +567,8 @@ fun Kapak(albumId: Long, modifier: Modifier, koseler: Dp = 6.dp, sarkiId: Long =
                 modifier = Modifier.fillMaxSize()
             )
         } else if (arandi) {
-            // Kapak yok: müzik işareti (kullanıcı istediği zaman özel kapak ekleyip değiştirebilir)
-            Icon(Ikon.Nota, null, tint = Soluk.copy(alpha = 0.7f), modifier = Modifier.fillMaxSize(0.5f))
+            // Kapak yok: şarkıya özel renkli 3D nota (kullanıcı isterse özel kapak ekleyebilir)
+            NotaKapak(if (renkId >= 0) renkId else albumId, Modifier.fillMaxSize())
         }
     }
 }
