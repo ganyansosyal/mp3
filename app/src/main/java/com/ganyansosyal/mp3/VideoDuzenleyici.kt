@@ -2,6 +2,14 @@
 
 package com.ganyansosyal.mp3
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.CoroutineContext
+import java.nio.ByteBuffer
+import android.media.MediaMuxer
+import android.media.MediaFormat
+import android.media.MediaExtractor
+import android.media.MediaCodec
 import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
@@ -691,11 +699,94 @@ private fun ZamanCizelgesi(
 private suspend fun videoKirpVeKaydet(ctx: Context, video: Video, bas: Long, bit: Long, ilerleme: (Float) -> Unit): Boolean {
     val gecici = File(ctx.cacheDir, "kirp_${System.currentTimeMillis()}.mp4")
     try {
-        val tamam = withContext(Dispatchers.Main) { videoKirp(ctx, video.uri, bas, bit, gecici, ilerleme) }
+        // Önce kodlamadan kopyalayarak; olmazsa yeniden kodlayarak
+        var tamam = withContext(Dispatchers.IO) { hizliKirp(ctx, video.uri, bas, bit, gecici, ilerleme, coroutineContext) }
+        if (!tamam) {
+            gecici.delete()
+            ilerleme(0f)
+            tamam = withContext(Dispatchers.Main) { videoKirp(ctx, video.uri, bas, bit, gecici, ilerleme) }
+        }
         if (!tamam) return false
         return withContext(Dispatchers.IO) { galeriyeYaz(ctx, gecici, video) }
     } finally {
         gecici.delete()
+    }
+}
+
+/** Yeniden kodlamadan kırpar. Başlangıç, [bas]'tan önceki ilk ana kareye kayar. */
+private fun hizliKirp(ctx: Context, kaynak: Uri, bas: Long, bit: Long, hedef: File, ilerleme: (Float) -> Unit, is_: CoroutineContext): Boolean {
+    val okuyucu = MediaExtractor()
+    var yazici: MediaMuxer? = null
+    return try {
+        okuyucu.setDataSource(ctx, kaynak, null)
+        var gi = -1
+        var si = -1
+        for (i in 0 until okuyucu.trackCount) {
+            val tur = okuyucu.getTrackFormat(i).getString(MediaFormat.KEY_MIME) ?: continue
+            if (gi < 0 && tur.startsWith("video/")) gi = i
+            if (si < 0 && tur.startsWith("audio/")) si = i
+        }
+        if (gi < 0) return false
+        val donus = runCatching {
+            val bilgi = MediaMetadataRetriever()
+            bilgi.setDataSource(ctx, kaynak)
+            val d = bilgi.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+            bilgi.release()
+            d
+        }.getOrDefault(0)
+        val cikis = MediaMuxer(hedef.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        yazici = cikis
+        cikis.setOrientationHint(donus)
+        val gIz = cikis.addTrack(okuyucu.getTrackFormat(gi))
+        val sIz = if (si >= 0) cikis.addTrack(okuyucu.getTrackFormat(si)) else -1
+        cikis.start()
+
+        // Başlangıç noktası videonun ana karesine göre bulunur, ses de oradan başlar
+        okuyucu.selectTrack(gi)
+        okuyucu.seekTo(bas * 1000, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+        val ilk = okuyucu.sampleTime
+        if (ilk < 0) return false
+        if (si >= 0) {
+            okuyucu.selectTrack(si)
+            okuyucu.seekTo(ilk, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+        }
+
+        val tampon = ByteBuffer.allocate(4 * 1024 * 1024)
+        val ornek = MediaCodec.BufferInfo()
+        val son = bit * 1000
+        var yuzde = 0
+        while (true) {
+            is_.ensureActive()
+            val iz = okuyucu.sampleTrackIndex
+            if (iz < 0) break
+            val an = okuyucu.sampleTime
+            if (an > son) {
+                okuyucu.unselectTrack(iz) // bu iz bitti, diğeri sürsün
+                continue
+            }
+            if (an >= ilk) {
+                val boy = okuyucu.readSampleData(tampon, 0)
+                if (boy < 0) break
+                val bayrak = if (okuyucu.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
+                ornek.set(0, boy, an - ilk, bayrak)
+                cikis.writeSampleData(if (iz == gi) gIz else sIz, tampon, ornek)
+                val y = ((an - ilk) * 100 / (son - ilk).coerceAtLeast(1L)).toInt().coerceIn(0, 100)
+                if (y != yuzde) {
+                    yuzde = y
+                    ilerleme(y / 100f)
+                }
+            }
+            okuyucu.advance()
+        }
+        cikis.stop()
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        false
+    } finally {
+        runCatching { yazici?.release() }
+        okuyucu.release()
     }
 }
 
