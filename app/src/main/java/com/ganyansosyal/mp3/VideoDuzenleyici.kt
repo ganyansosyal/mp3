@@ -140,7 +140,6 @@ fun VideoDuzenleyiciSayfasi(video: Video, yenile: () -> Unit, kapat: () -> Unit)
 
     var bas by remember { mutableFloatStateOf(0f) }
     var bit by remember { mutableFloatStateOf(toplam) }
-    var tusHedef by remember { mutableStateOf(0) } // 1: başlangıç, 2: bitiş
     var oynuyor by remember { mutableStateOf(false) }
     var konum by remember { mutableLongStateOf(0L) }
     // 0 hazır, 1 kaydediliyor, 2 hata
@@ -209,15 +208,6 @@ fun VideoDuzenleyiciSayfasi(video: Video, yenile: () -> Unit, kapat: () -> Unit)
         bit = ms.coerceIn(bas + VIDEO_EN_AZ_MS, toplam)
         val hedef = (bit - 1000f).coerceAtLeast(bas).toLong()
         if (hemen) git(hedef) else seyrekGit(hedef)
-    }
-
-    if (tusHedef != 0) {
-        val basMi = tusHedef == 1
-        SureTusTakimi(
-            stringResource(if (basMi) R.string.kirp_baslangic else R.string.kirp_bitis),
-            (if (basMi) bas else bit).toLong() / 1000,
-            { tusHedef = 0 }
-        ) { sn -> if (basMi) basAyarla(sn * 1000f, true) else bitAyarla(sn * 1000f, true) }
     }
 
     fun oynatDuraklat() {
@@ -340,16 +330,14 @@ fun VideoDuzenleyiciSayfasi(video: Video, yenile: () -> Unit, kapat: () -> Unit)
                     videoSure(bas.toLong()),
                     { basAyarla(bas - 1000f, true) },
                     { basAyarla(bas + 1000f, true) },
-                    Modifier.weight(1f),
-                    tikla = { tusHedef = 1 }
+                    Modifier.weight(1f)
                 )
                 SeffafAyarKarti(
                     stringResource(R.string.kirp_bitis),
                     videoSure(bit.toLong()),
                     { bitAyarla(bit - 1000f, true) },
                     { bitAyarla(bit + 1000f, true) },
-                    Modifier.weight(1f),
-                    tikla = { tusHedef = 2 }
+                    Modifier.weight(1f)
                 )
             }
             Spacer(Modifier.height(16.dp))
@@ -754,7 +742,7 @@ private suspend fun videoKirp(ctx: Context, kaynak: Uri, bas: Long, bit: Long, h
 
 /** Şarkı kırpma ekranındaki gibi şeffaf kart: gölge yok, hafif beyaz dolgu. */
 @Composable
-private fun SeffafAyarKarti(etiket: String, deger: String, eksi: () -> Unit, arti: () -> Unit, modifier: Modifier, tikla: () -> Unit) {
+private fun SeffafAyarKarti(etiket: String, deger: String, eksi: () -> Unit, arti: () -> Unit, modifier: Modifier) {
     Column(
         modifier
             .clip(RoundedCornerShape(20.dp))
@@ -771,7 +759,7 @@ private fun SeffafAyarKarti(etiket: String, deger: String, eksi: () -> Unit, art
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.weight(1f).clickable(onClick = tikla)
+                modifier = Modifier.weight(1f)
             )
             SeffafAdim(Ikon.Ekle, arti)
         }
