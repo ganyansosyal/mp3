@@ -72,7 +72,7 @@ fun VideoYapSayfasi(s: Sarki, yenile: () -> Unit, kapat: () -> Unit) {
     }
     val dalga = remember(analiz) { analiz?.dalga(140) }
     val bit by rememberUpdatedState(model.bitMs)
-    LaunchedEffect(oynatici.caliyor) { oynatici.izle { bit } }
+    LaunchedEffect(oynatici.caliyor, oynatici.tur) { oynatici.izle { bit } }
     LaunchedEffect(model.basMs, model.bitMs) {
         if (oynatici.konumMs < model.basMs || oynatici.konumMs >= model.bitMs) oynatici.git(model.basMs)
     }
@@ -150,9 +150,19 @@ fun VideoYapSayfasi(s: Sarki, yenile: () -> Unit, kapat: () -> Unit) {
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 when (sekme) {
-                                    0 -> Kirpici(dalga, model.sureMs, model.basMs, model.bitMs, { oynatici.konumMs }) { b, e ->
-                                        model.aralik(b, e)
-                                    }
+                                    0 -> Kirpici(
+                                        dalga, model.sureMs, model.basMs, model.bitMs, { oynatici.konumMs },
+                                        degis = { b, e -> model.aralik(b, e) },
+                                        birakildi = {
+                                            // Yeni başlangıçtan çal
+                                            oynatici.git(model.basMs)
+                                            oynatici.oynat(model.basMs, model.bitMs)
+                                        },
+                                        ara = { ms ->
+                                            oynatici.git(ms)
+                                            oynatici.oynat(model.basMs, model.bitMs)
+                                        }
+                                    )
                                     1 -> EkolayzerAyarlari(ayar) { model.ayar = it }
                                     2 -> GorselAyarlari(model)
                                     else -> YaziAyarlari(ayar) { model.ayar = it }

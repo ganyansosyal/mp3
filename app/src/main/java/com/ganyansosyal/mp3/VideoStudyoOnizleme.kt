@@ -27,14 +27,23 @@ class Onizleyici(private val ctx: Context, uri: Uri) {
         private set
     private val ses = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val odak = AudioManager.OnAudioFocusChangeListener { if (it < 0) duraklat() }
+    /** Her oynatmada artar; çubuk döngüsü baştan başlar. */
+    var tur by mutableIntStateOf(0)
+        private set
     private var hazir = false
+    private var araniyor = false
+    private var sonaGeldi = false
     private val oynatici = MediaPlayer()
 
     init {
         runCatching {
             oynatici.setDataSource(ctx, uri)
             oynatici.setOnPreparedListener { hazir = true }
-            oynatici.setOnCompletionListener { duraklat() }
+            oynatici.setOnCompletionListener {
+                duraklat()
+                sonaGeldi = true
+            }
+            oynatici.setOnSeekCompleteListener { araniyor = false }
             oynatici.prepareAsync()
         }
     }
@@ -44,9 +53,10 @@ class Onizleyici(private val ctx: Context, uri: Uri) {
         if (!hazir) return
         // Uygulamanın ana oynatıcısı ses odağını bırakıp duraklar
         ses.requestAudioFocus(odak, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-        if (konumMs < basMs || konumMs >= bitMs - 100) git(basMs)
+        if (sonaGeldi || konumMs < basMs || konumMs >= bitMs - 100) git(basMs)
         oynatici.start()
         caliyor = true
+        tur++
     }
 
     @Suppress("DEPRECATION")
@@ -59,13 +69,22 @@ class Onizleyici(private val ctx: Context, uri: Uri) {
 
     fun git(ms: Long) {
         konumMs = ms
-        if (hazir) oynatici.seekTo(ms.toInt())
+        sonaGeldi = false
+        if (hazir) {
+            araniyor = true
+            oynatici.seekTo(ms.toInt())
+        }
     }
 
     suspend fun izle(bitMs: () -> Long) {
+        var bekleme = 0
         while (caliyor) {
             withFrameNanos { }
             if (!caliyor) break
+            // Konum atlaması bitmeden eski konum okunmaz (en fazla 60 kare beklenir)
+            if (araniyor && ++bekleme < 60) continue
+            araniyor = false
+            bekleme = 0
             konumMs = oynatici.currentPosition.toLong()
             if (konumMs >= bitMs()) duraklat()
         }

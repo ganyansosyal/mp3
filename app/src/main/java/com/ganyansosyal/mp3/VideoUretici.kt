@@ -15,6 +15,7 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.min
 
 /** Menüden açılan şarkı. */
@@ -37,15 +38,70 @@ fun videoUret(
 ) {
     check(ctx.cacheDir.usableSpace > tahminiBoyut(bitMs - basMs) * 2 + 50_000_000) { "telefonda yeterli boş alan yok" }
     val ses = File.createTempFile("vs_ses", ".m4a", ctx.cacheDir)
+    val goruntu = File.createTempFile("vs_goruntu", ".mp4", ctx.cacheDir)
     val video = File.createTempFile("vs_video", ".mp4", ctx.cacheDir)
+    // Ses ayrı iş parçacığında, görüntüyle aynı anda hazırlanır
+    val dur = AtomicBoolean(false)
+    var sesHatasi: Throwable? = null
+    val sesIsi = Thread {
+        try {
+            sesYaz(ctx, uri, ses, basMs * 1000, bitMs * 1000, { iptal(); check(!dur.get()) }) {}
+        } catch (e: Throwable) {
+            sesHatasi = e
+        }
+    }
     try {
-        sesYaz(ctx, uri, ses, basMs * 1000, bitMs * 1000, iptal) { ilerleme(it * 0.2f) }
-        goruntuYaz(video, ses, analiz, ayar, arka, basMs, bitMs, iptal) { ilerleme(0.2f + it * 0.78f) }
+        sesIsi.start()
+        goruntuYaz(goruntu, analiz, ayar, arka, basMs, bitMs, iptal) { ilerleme(it * 0.92f) }
+        sesIsi.join()
+        iptal()
+        sesHatasi?.let { throw it }
+        birlestir(goruntu, ses, video, iptal)
+        ilerleme(0.96f)
         galeriyeKoy(ctx, video, ad, iptal)
         ilerleme(1f)
     } finally {
+        dur.set(true)
+        sesIsi.join()
         ses.delete()
+        goruntu.delete()
         video.delete()
+    }
+}
+
+/** Hazır görüntü ve sesi yeniden kodlamadan tek MP4'e koyar. */
+private fun birlestir(goruntu: File, ses: File, hedef: File, iptal: () -> Unit) {
+    val okuyucular = listOf(MediaExtractor(), MediaExtractor())
+    var yazici: MediaMuxer? = null
+    try {
+        okuyucular[0].setDataSource(goruntu.path)
+        okuyucular[1].setDataSource(ses.path)
+        val m = MediaMuxer(hedef.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        yazici = m
+        val izler = okuyucular.map {
+            it.selectTrack(0)
+            m.addTrack(it.getTrackFormat(0))
+        }
+        m.start()
+        val tampon = ByteBuffer.allocate(4 * 1024 * 1024)
+        val bilgi = MediaCodec.BufferInfo()
+        while (true) {
+            iptal()
+            // Zamanı en geride olan izden sıradaki örnek alınır
+            val i = okuyucular.indices.filter { okuyucular[it].sampleTime >= 0 }
+                .minByOrNull { okuyucular[it].sampleTime } ?: break
+            val oku = okuyucular[i]
+            val n = oku.readSampleData(tampon, 0)
+            if (n < 0) break
+            val anahtar = oku.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0
+            bilgi.set(0, n, oku.sampleTime, if (anahtar) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
+            m.writeSampleData(izler[i], tampon, bilgi)
+            oku.advance()
+        }
+        m.stop()
+    } finally {
+        yazici?.release()
+        okuyucular.forEach { it.release() }
     }
 }
 
@@ -136,7 +192,7 @@ private fun sesYaz(ctx: Context, uri: Uri, dosya: File, basUs: Long, bitUs: Long
 }
 
 private fun goruntuYaz(
-    dosya: File, sesDosyasi: File, analiz: Analiz, ayar: Ayar, arka: Bitmap,
+    dosya: File, analiz: Analiz, ayar: Ayar, arka: Bitmap,
     basMs: Long, bitMs: Long, iptal: () -> Unit, ilerleme: (Float) -> Unit
 ) {
     val bicim = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, ayar.oran.en, ayar.oran.boy).apply {
@@ -145,15 +201,20 @@ private fun goruntuYaz(
         setInteger(MediaFormat.KEY_FRAME_RATE, FPS)
         setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
     }
-    val oku = MediaExtractor()
     val kodlayici = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
     var cizici: Cizici? = null
     var yazici: MediaMuxer? = null
     var yaziyor = false
     try {
-        oku.setDataSource(sesDosyasi.path)
-        oku.selectTrack(0)
-        kodlayici.configure(bicim, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        // Kodlayıcıdan tam hız istenir; desteklemeyen telefonda normal ayara dönülür
+        try {
+            bicim.setInteger(MediaFormat.KEY_OPERATING_RATE, 240)
+            kodlayici.configure(bicim, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        } catch (e: Exception) {
+            kodlayici.reset()
+            bicim.setInteger(MediaFormat.KEY_OPERATING_RATE, FPS)
+            kodlayici.configure(bicim, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        }
         val yuzey = kodlayici.createInputSurface()
         kodlayici.start()
         val renkler = cubukRenkleri(ayar)
@@ -161,21 +222,7 @@ private fun goruntuYaz(
         val m = MediaMuxer(dosya.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         yazici = m
         val bilgi = MediaCodec.BufferInfo()
-        val sesBilgi = MediaCodec.BufferInfo()
-        val sesTamponu = ByteBuffer.allocate(256 * 1024)
         var videoIzi = -1
-        var sesIzi = -1
-
-        fun sesKopyala(sinirUs: Long) {
-            while (oku.sampleTime >= 0 && oku.sampleTime <= sinirUs) {
-                iptal()
-                val n = oku.readSampleData(sesTamponu, 0)
-                if (n < 0) return
-                sesBilgi.set(0, n, oku.sampleTime, MediaCodec.BUFFER_FLAG_KEY_FRAME)
-                m.writeSampleData(sesIzi, sesTamponu, sesBilgi)
-                oku.advance()
-            }
-        }
 
         fun bosalt(son: Boolean) {
             var bos = 0
@@ -184,13 +231,11 @@ private fun goruntuYaz(
                 val o = kodlayici.dequeueOutputBuffer(bilgi, if (son) 10_000L else 0L)
                 if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                     videoIzi = m.addTrack(kodlayici.outputFormat)
-                    sesIzi = m.addTrack(oku.getTrackFormat(0))
                     m.start()
                     yaziyor = true
                 } else if (o >= 0) {
                     if (bilgi.size > 0 && bilgi.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
                         m.writeSampleData(videoIzi, kodlayici.getOutputBuffer(o)!!, bilgi)
-                        sesKopyala(bilgi.presentationTimeUs)
                     }
                     kodlayici.releaseOutputBuffer(o, false)
                     if (bilgi.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return
@@ -216,7 +261,6 @@ private fun goruntuYaz(
         }
         kodlayici.signalEndOfInputStream()
         bosalt(true)
-        sesKopyala(Long.MAX_VALUE)
         m.stop()
         yaziyor = false
     } finally {
@@ -224,7 +268,6 @@ private fun goruntuYaz(
         yazici?.release()
         cizici?.birak()
         kodlayici.release()
-        oku.release()
     }
 }
 

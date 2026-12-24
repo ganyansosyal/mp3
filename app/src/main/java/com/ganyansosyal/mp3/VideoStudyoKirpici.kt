@@ -28,8 +28,15 @@ fun sureYazisi(ms: Long): String {
 @Composable
 fun Kirpici(
     dalga: FloatArray, sureMs: Long, basMs: Long, bitMs: Long, konumMs: () -> Long,
-    degis: (Long, Long) -> Unit
+    degis: (Long, Long) -> Unit,
+    /** Aralık değiştirilip bırakıldı. */
+    birakildi: () -> Unit,
+    /** Kırmızı çubuk bırakıldı: buradan dinle. */
+    ara: (Long) -> Unit
 ) {
+    val bitti by rememberUpdatedState(birakildi)
+    val atla by rememberUpdatedState(ara)
+    var suruklenen by remember { mutableStateOf<Long?>(null) }
     val bas by rememberUpdatedState(basMs)
     val bit by rememberUpdatedState(bitMs)
     val bildir by rememberUpdatedState(degis)
@@ -44,14 +51,32 @@ fun Kirpici(
                         ilk.consume()
                         val en = size.width - 2 * kenar
                         fun yeri(ms: Long) = kenar + ms.toFloat() / sureMs * en
-                        val basTutamaci = abs(ilk.position.x - yeri(bas)) <= abs(ilk.position.x - yeri(bit))
-                        // Parmağın tutamaca göre kayması korunur, tutamaç dokununca sıçramaz
-                        val kayma = yeri(if (basTutamaci) bas else bit) - ilk.position.x
-                        drag(ilk.id) { olay ->
-                            olay.consume()
-                            val ms = ((olay.position.x + kayma - kenar) / en * sureMs).toLong()
-                            if (basTutamaci) bildir(ms.coerceAtMost(bit - 1000), bit)
-                            else bildir(bas, ms.coerceAtLeast(bas + 1000))
+                        val x = ilk.position.x
+                        val basUzak = abs(x - yeri(bas))
+                        val bitUzak = abs(x - yeri(bit))
+                        // Tutamaçlardan uzakta, seçili bölgenin içi: kırmızı çubuk taşınır
+                        if (minOf(basUzak, bitUzak) > 22.dp.toPx() && x > yeri(bas) && x < yeri(bit)) {
+                            fun konum(px: Float) = ((px - kenar) / en * sureMs).toLong().coerceIn(bas, bit)
+                            suruklenen = konum(x)
+                            val tamam = drag(ilk.id) { olay ->
+                                olay.consume()
+                                suruklenen = konum(olay.position.x)
+                            }
+                            if (tamam) suruklenen?.let { atla(it) }
+                            suruklenen = null
+                        } else {
+                            val basTutamaci = basUzak <= bitUzak
+                            // Parmağın tutamaca göre kayması korunur, tutamaç dokununca sıçramaz
+                            val kayma = yeri(if (basTutamaci) bas else bit) - x
+                            var degisti = false
+                            drag(ilk.id) { olay ->
+                                olay.consume()
+                                degisti = true
+                                val ms = ((olay.position.x + kayma - kenar) / en * sureMs).toLong()
+                                if (basTutamaci) bildir(ms.coerceAtMost(bit - 1000), bit)
+                                else bildir(bas, ms.coerceAtLeast(bas + 1000))
+                            }
+                            if (degisti) bitti()
                         }
                     }
                 }
@@ -75,9 +100,11 @@ fun Kirpici(
                     Size(16.dp.toPx(), 28.dp.toPx()), CornerRadius(8.dp.toPx())
                 )
             }
-            val k = konumMs()
+            val k = suruklenen ?: konumMs()
             if (k in basMs..bitMs) {
-                drawRect(Color(0xFFFF5252), Offset(k.toFloat() / sureMs * size.width, 0f), Size(2.dp.toPx(), size.height))
+                val x = k.toFloat() / sureMs * size.width
+                drawRect(Color(0xFFFF5252), Offset(x - 1.dp.toPx(), 0f), Size(2.dp.toPx(), size.height))
+                drawCircle(Color(0xFFFF5252), 6.dp.toPx(), Offset(x, 6.dp.toPx()))
             }
         }
         @Composable
@@ -89,13 +116,13 @@ fun Kirpici(
                 KucukHap("+1 sn") { ayarla(deger + 1000) }
             }
         }
-        uc("Başlangıç", basMs) { degis(it.coerceAtMost(bitMs - 1000), bitMs) }
-        uc("Bitiş", bitMs) { degis(basMs, it.coerceAtLeast(basMs + 1000)) }
+        uc("Başlangıç", basMs) { degis(it.coerceAtMost(bitMs - 1000), bitMs); birakildi() }
+        uc("Bitiş", bitMs) { degis(basMs, it.coerceAtLeast(basMs + 1000)); birakildi() }
         Text("Seçilen: ${sureYazisi(bitMs - basMs)} / ${sureYazisi(sureMs)}", color = Color.White)
         Text(
             "Video süresi: ${sureYazisi(bitMs - basMs)} • yaklaşık ${(tahminiBoyut(bitMs - basMs) / 1_000_000).coerceAtLeast(1)} MB",
             color = Soluk, fontSize = 13.sp
         )
-        KucukHap("Tam Şarkı") { degis(0L, sureMs) }
+        KucukHap("Tam Şarkı") { degis(0L, sureMs); birakildi() }
     }
 }
