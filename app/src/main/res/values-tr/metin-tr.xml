@@ -130,6 +130,8 @@
     <string name="wifi_baslik">Wi-Fi Müzik Aktarımı</string>
     <string name="bizi_puanla">Bizi puanla</string>
     <string name="bizi_puanla_alt">Play Store\'da yıldız ver</string>
+    <string name="telegram_katil">Telegram\'a katıl</string>
+    <string name="telegram_katil_alt">Duyuru ve destek kanalı</string>
     <string name="wifi_alt">Bilgisayardan kablosuz yükle</string>
     <string name="wifi_sunucu">Sunucu</string>
     <string name="wifi_acik">Açık</string>
