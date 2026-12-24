@@ -130,6 +130,8 @@
     <string name="wifi_baslik">Wi-Fi Music Transfer</string>
     <string name="bizi_puanla">Rate us</string>
     <string name="bizi_puanla_alt">Give us stars on Play Store</string>
+    <string name="telegram_katil">Join our Telegram</string>
+    <string name="telegram_katil_alt">News and support channel</string>
     <string name="wifi_alt">Upload wirelessly from your computer</string>
     <string name="wifi_sunucu">Server</string>
     <string name="wifi_acik">On</string>
