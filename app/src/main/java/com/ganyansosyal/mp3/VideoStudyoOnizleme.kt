@@ -4,6 +4,8 @@ import android.content.Context
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
+import android.os.Handler
+import android.os.HandlerThread
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.aspectRatio
@@ -30,10 +32,16 @@ class Onizleyici(private val ctx: Context, uri: Uri) {
     /** Her oynatmada artar; çubuk döngüsü baştan başlar. */
     var tur by mutableIntStateOf(0)
         private set
-    private var hazir = false
-    private var araniyor = false
-    private var hedefMs = 0L
-    private var aramaBasi = 0L
+    @Volatile private var hazir = false
+    @Volatile private var araniyor = false
+    // Oynatıcıya giden tüm çağrılar bu ayrı iş parçacığında: ekran onu hiç beklemez
+    private val isci = HandlerThread("onizleme").apply { start() }
+    private val arka = Handler(isci.looper)
+    // Çubukların kendi saati
+    private var taban = 0L
+    private var tabanAni = 0L
+    @Volatile private var nesil = 0
+    @Volatile private var olculen = -1L
     private var sonaGeldi = false
     private val oynatici = MediaPlayer()
 
@@ -56,11 +64,8 @@ class Onizleyici(private val ctx: Context, uri: Uri) {
         // Uygulamanın ana oynatıcısı ses odağını bırakıp duraklar
         ses.requestAudioFocus(odak, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
         if (sonaGeldi || konumMs < basMs || konumMs >= bitMs - 100) git(basMs)
-        if (araniyor) {
-            hedefMs = konumMs
-            aramaBasi = 0L
-        }
-        oynatici.start()
+        saatKur(konumMs)
+        arka.post { runCatching { oynatici.start() } }
         caliyor = true
         tur++
     }
@@ -68,35 +73,63 @@ class Onizleyici(private val ctx: Context, uri: Uri) {
     @Suppress("DEPRECATION")
     fun duraklat() {
         if (!caliyor) return
-        oynatici.pause()
+        arka.post { runCatching { oynatici.pause() } }
         caliyor = false
         ses.abandonAudioFocus(odak)
     }
 
+    private fun saatKur(ms: Long) {
+        taban = ms
+        tabanAni = 0L
+        nesil++
+        olculen = -1L
+    }
+
     fun git(ms: Long) {
+        saatKur(ms)
         konumMs = ms
         sonaGeldi = false
         if (hazir) {
             araniyor = true
-            hedefMs = ms
-            aramaBasi = 0L
-            oynatici.seekTo(ms.toInt())
+            arka.post { runCatching { oynatici.seekTo(ms.toInt()) } }
         }
     }
 
     suspend fun izle(bitMs: () -> Long) {
+        var sonSorgu = 0L
         while (caliyor) {
             val an = withFrameNanos { it }
             if (!caliyor) break
-            if (araniyor && aramaBasi == 0L) aramaBasi = an
-            val gecen = (an - aramaBasi) / 1_000_000
-            // Sarma bitene kadar çubuklar beklemez, kendi saatiyle ilerler (en fazla 1 sn)
-            if (araniyor && gecen < 1000) {
-                konumMs = hedefMs + gecen
-            } else {
-                araniyor = false
-                konumMs = oynatici.currentPosition.toLong()
+            if (tabanAni == 0L) {
+                tabanAni = an
+                sonSorgu = an
             }
+            var konum = taban + (an - tabanAni) / 1_000_000
+            if (araniyor && an - tabanAni > 3_000_000_000L) araniyor = false
+            // Yarım saniyede bir gerçek konum sorulur, fark varsa saat azar azar düzeltilir
+            if (!araniyor && an - sonSorgu > 500_000_000L) {
+                sonSorgu = an
+                val benim = nesil
+                arka.post {
+                    runCatching {
+                        val p = oynatici.currentPosition.toLong()
+                        if (benim == nesil) olculen = p
+                    }
+                }
+            }
+            val p = olculen
+            if (p >= 0) {
+                olculen = -1L
+                val fark = p - konum
+                val duzeltme = when {
+                    kotlin.math.abs(fark) > 1500 -> fark
+                    kotlin.math.abs(fark) > 80 -> fark.coerceIn(-15L, 15L)
+                    else -> 0L
+                }
+                taban += duzeltme
+                konum += duzeltme
+            }
+            konumMs = konum
             if (konumMs >= bitMs()) duraklat()
         }
     }
@@ -104,7 +137,8 @@ class Onizleyici(private val ctx: Context, uri: Uri) {
     fun birak() {
         duraklat()
         hazir = false
-        oynatici.release()
+        arka.post { runCatching { oynatici.release() } }
+        isci.quitSafely()
     }
 }
 
