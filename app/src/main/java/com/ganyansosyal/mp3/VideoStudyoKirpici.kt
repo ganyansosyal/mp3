@@ -1,7 +1,9 @@
 package com.ganyansosyal.mp3
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -33,22 +35,27 @@ fun Kirpici(
     val bildir by rememberUpdatedState(degis)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Canvas(
-            Modifier.fillMaxWidth().height(68.dp).padding(horizontal = 14.dp)
+            // Dokunma alanı kenar boşluğunu da kapsar; uçtaki tutamaç rahatça tutulur
+            Modifier.fillMaxWidth().height(68.dp)
                 .pointerInput(sureMs) {
-                    var basTutamaci = true
-                    var x = 0f
-                    detectHorizontalDragGestures(onDragStart = { nokta ->
-                        x = nokta.x
-                        val ms = nokta.x / size.width * sureMs
-                        basTutamaci = abs(ms - bas) <= abs(ms - bit)
-                    }) { olay, fark ->
-                        olay.consume()
-                        x += fark
-                        val ms = (x / size.width * sureMs).toLong()
-                        if (basTutamaci) bildir(ms.coerceAtMost(bit - 1000), bit)
-                        else bildir(bas, ms.coerceAtLeast(bas + 1000))
+                    val kenar = 20.dp.toPx()
+                    awaitEachGesture {
+                        val ilk = awaitFirstDown(requireUnconsumed = false)
+                        ilk.consume()
+                        val en = size.width - 2 * kenar
+                        fun yeri(ms: Long) = kenar + ms.toFloat() / sureMs * en
+                        val basTutamaci = abs(ilk.position.x - yeri(bas)) <= abs(ilk.position.x - yeri(bit))
+                        // Parmağın tutamaca göre kayması korunur, tutamaç dokununca sıçramaz
+                        val kayma = yeri(if (basTutamaci) bas else bit) - ilk.position.x
+                        drag(ilk.id) { olay ->
+                            olay.consume()
+                            val ms = ((olay.position.x + kayma - kenar) / en * sureMs).toLong()
+                            if (basTutamaci) bildir(ms.coerceAtMost(bit - 1000), bit)
+                            else bildir(bas, ms.coerceAtLeast(bas + 1000))
+                        }
                     }
                 }
+                .padding(horizontal = 20.dp)
         ) {
             val sol = basMs.toFloat() / sureMs * size.width
             val sag = bitMs.toFloat() / sureMs * size.width
