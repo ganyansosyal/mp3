@@ -2357,6 +2357,14 @@ fun MenuPaneli(ustRenk: () -> Color, dans: Boolean, gucYuzde: Int, eko: () -> Un
             MenuSatiri(Ikon.Yildiz, stringResource(R.string.bizi_puanla), stringResource(R.string.bizi_puanla_alt), false) {
                 bizimPuanla(ctx)
             }
+            MenuSatiri(Ikon.Telegram, stringResource(R.string.telegram_katil), stringResource(R.string.telegram_katil_alt), false) {
+                // Telegram yüklüyse uygulamada, değilse tarayıcıda açılır
+                runCatching {
+                    ctx.startActivity(
+                        android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://t.me/mp3indirme"))
+                    )
+                }
+            }
         }
     }
 }
