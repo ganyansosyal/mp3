@@ -32,6 +32,8 @@ class Onizleyici(private val ctx: Context, uri: Uri) {
         private set
     private var hazir = false
     private var araniyor = false
+    private var hedefMs = 0L
+    private var aramaBasi = 0L
     private var sonaGeldi = false
     private val oynatici = MediaPlayer()
 
@@ -54,6 +56,10 @@ class Onizleyici(private val ctx: Context, uri: Uri) {
         // Uygulamanın ana oynatıcısı ses odağını bırakıp duraklar
         ses.requestAudioFocus(odak, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
         if (sonaGeldi || konumMs < basMs || konumMs >= bitMs - 100) git(basMs)
+        if (araniyor) {
+            hedefMs = konumMs
+            aramaBasi = 0L
+        }
         oynatici.start()
         caliyor = true
         tur++
@@ -72,20 +78,25 @@ class Onizleyici(private val ctx: Context, uri: Uri) {
         sonaGeldi = false
         if (hazir) {
             araniyor = true
+            hedefMs = ms
+            aramaBasi = 0L
             oynatici.seekTo(ms.toInt())
         }
     }
 
     suspend fun izle(bitMs: () -> Long) {
-        var bekleme = 0
         while (caliyor) {
-            withFrameNanos { }
+            val an = withFrameNanos { it }
             if (!caliyor) break
-            // Konum atlaması bitmeden eski konum okunmaz (en fazla 60 kare beklenir)
-            if (araniyor && ++bekleme < 60) continue
-            araniyor = false
-            bekleme = 0
-            konumMs = oynatici.currentPosition.toLong()
+            if (araniyor && aramaBasi == 0L) aramaBasi = an
+            val gecen = (an - aramaBasi) / 1_000_000
+            // Sarma bitene kadar çubuklar beklemez, kendi saatiyle ilerler (en fazla 1 sn)
+            if (araniyor && gecen < 1000) {
+                konumMs = hedefMs + gecen
+            } else {
+                araniyor = false
+                konumMs = oynatici.currentPosition.toLong()
+            }
             if (konumMs >= bitMs()) duraklat()
         }
     }
