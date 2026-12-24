@@ -58,10 +58,16 @@ fun VideoYapSayfasi(s: Sarki, yenile: () -> Unit, kapat: () -> Unit) {
     var yardim by remember { mutableStateOf(false) }
 
     // Sabit katman yalnızca görünümü değiştiğinde, arka planda yeniden çizilir
-    val katman by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, ayar, model.foto) {
-        delay(80)
+    // Yalnızca çubukları ilgilendiren ayarlar arka planı yeniden çizdirmez
+    val d = Ayar()
+    val zeminAyari = ayar.copy(
+        stil = d.stil, genislik = d.genislik, sayi = d.sayi,
+        kalinlik = d.kalinlik, palet = d.palet, opaklik = d.opaklik
+    )
+    val katman by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, zeminAyari, model.foto) {
+        delay(200) // sürgü hareket ederken beklenir
         value = withContext(Dispatchers.Default) {
-            sabitKatman(ayar, model.foto, temaRengi).asImageBitmap()
+            sabitKatman(zeminAyari, model.foto, temaRengi).asImageBitmap()
         }
     }
     val dalga = remember(analiz) { analiz?.dalga(140) }
