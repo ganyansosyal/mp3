@@ -174,13 +174,62 @@ fun VideoYapSayfasi(s: Sarki, yenile: () -> Unit, kapat: () -> Unit) {
             }
         }
     }
-    if (yardim) {
-        AlertDialog(
-            onDismissRequest = { yardim = false },
-            confirmButton = { TextButton(onClick = { yardim = false }) { Text("Tamam") } },
-            title = { Text("Nasıl kullanılır?") },
-            text = { Text("Süre sekmesinde beyaz tutamaçları sürükleyerek aralığı seç. Ekolayzer, fotoğraf ve yazıyı ayarla, yeşil oynat düğmesiyle dene, sonra Oluştur’a bas. Video Videolar sekmesine kaydedilir.") }
-        )
+    if (yardim) YardimPenceresi(tema) { yardim = false }
+}
+
+/** "Nasıl kullanılır?" penceresi: menü kartlarıyla aynı kalın, yuvarlak tasarım. */
+@Composable
+private fun YardimPenceresi(tema: Color, kapat: () -> Unit) {
+    val adimlar = listOf(
+        Triple(Ikon.Zamanlayici, "1. Süreyi seç", "Beyaz tutamaçları sürükle"),
+        Triple(Ikon.Ayar, "2. Tasarla", "Ekolayzer, fotoğraf ve yazı"),
+        Triple(Ikon.Oynat, "3. Dene", "Yeşil oynat düğmesine bas"),
+        Triple(Ikon.Video, "4. Oluştur", "Video “Videolar” sekmesine kaydedilir")
+    )
+    androidx.compose.ui.window.Dialog(onDismissRequest = kapat) {
+        Column(
+            Modifier.fillMaxWidth().padding(bottom = 5.dp)
+                .kalinYuzey({ kartZemin(tema, false) }, 28.dp, 5.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(start = 12.dp, end = 12.dp, top = 18.dp, bottom = 16.dp)
+        ) {
+            Row(
+                Modifier.padding(start = 6.dp, bottom = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.size(40.dp).clip(CircleShape).background(Yuzey), contentAlignment = Alignment.Center) {
+                    Text("?", color = Vurgu, fontSize = 20.sp)
+                }
+                Spacer(Modifier.width(12.dp))
+                Text("Nasıl kullanılır?", color = Color.White, fontSize = 19.sp)
+            }
+            adimlar.forEach { (simge, baslik, aciklama) ->
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 10.dp)
+                        .kalinYuzey({ lerp(tema, Color.Black, 0.5f) }, 24.dp, 4.dp)
+                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(Yuzey), contentAlignment = Alignment.Center) {
+                        Icon(simge, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(baslik, color = Color.White, fontSize = 15.sp)
+                        Text(aciklama, color = Soluk, fontSize = 12.sp)
+                    }
+                }
+            }
+            Box(
+                Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp).height(48.dp)
+                    .kalinYuzey({ Vurgu }, 24.dp, 4.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = kapat),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Tamam", color = Color.Black, fontSize = 16.sp)
+            }
+        }
     }
 }
 
