@@ -2,488 +2,383 @@ package com.ganyansosyal.mp3
 
 import android.content.ContentValues
 import android.content.Context
-import android.graphics.*
+import android.graphics.Bitmap
 import android.media.*
 import android.net.Uri
 import android.opengl.*
 import android.os.Environment
-import android.os.Handler
-import android.os.Looper
 import android.provider.MediaStore
-import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import kotlin.math.*
+import java.nio.FloatBuffer
+import kotlin.math.min
 
-const val VG = 720
-const val VY = 1280
-private const val KARE = 30
-const val BANT = 32
-
-/** Çubuk dikdörtgenleri (sol, üst, sağ, alt). Önizleme ve video aynı hesabı kullanır. */
-fun cubuklar(d: FloatArray, stil: Int): List<IntArray> {
-    val liste = ArrayList<IntArray>(BANT * 8)
-    val adim = (VG - 64) / BANT
-    for (i in 0 until BANT) {
-        val x = 32 + i * adim
-        val sag = x + adim - 6
-        val h = 8 + (d[i] * 300).toInt()
-        when (stil) {
-            0 -> liste.add(intArrayOf(x, 1100 - h, sag, 1100))          // Çubuk
-            1 -> liste.add(intArrayOf(x, 940 - h / 2, sag, 940 + h / 2)) // Ayna
-            else -> for (k in 0..(h / 22)) {                              // Blok
-                liste.add(intArrayOf(x, 1100 - k * 22 - 14, sag, 1100 - k * 22))
-            }
-        }
-    }
-    return liste
-}
-
-/** Fotoğrafı (yoksa renk geçişini) videoya sığdırır, üstüne şarkı adını yazar. */
-fun arkaPlan(foto: Bitmap?, ton: Int, baslik: String): Bitmap {
-    val b = Bitmap.createBitmap(VG, VY, Bitmap.Config.ARGB_8888)
-    val c = Canvas(b)
-    val boya = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    if (foto != null) {
-        val olcek = max(VG.toFloat() / foto.width, VY.toFloat() / foto.height)
-        val g = foto.width * olcek
-        val y = foto.height * olcek
-        c.drawBitmap(foto, null, RectF((VG - g) / 2, (VY - y) / 2, (VG + g) / 2, (VY + y) / 2), boya)
-        c.drawColor(0x55000000)
-    } else {
-        boya.shader = LinearGradient(0f, 0f, 0f, VY.toFloat(), ton, android.graphics.Color.BLACK, Shader.TileMode.CLAMP)
-        c.drawRect(0f, 0f, VG.toFloat(), VY.toFloat(), boya)
-        boya.shader = null
-    }
-    boya.color = android.graphics.Color.WHITE
-    boya.textSize = 40f
-    boya.textAlign = Paint.Align.CENTER
-    boya.typeface = Typeface.DEFAULT_BOLD
-    boya.setShadowLayer(8f, 0f, 2f, android.graphics.Color.BLACK)
-    var ad = baslik
-    while (ad.length > 4 && boya.measureText(ad) > VG - 80) ad = ad.dropLast(2).trimEnd() + "…"
-    c.drawText(ad, VG / 2f, 1190f, boya)
-    return b
-}
-
-/** Video hazırlama işi. Yalnızca "Oluştur" denince ayrı bir iş parçacığında çalışır. */
+/** Menüden açılan şarkı. */
 object VideoYapDurum {
     var acik by mutableStateOf<Sarki?>(null)
-    var calisiyor by mutableStateOf(false)
-        private set
-    var yuzde by mutableIntStateOf(0)
-        private set
-    var bitenSayisi by mutableIntStateOf(0)
-        private set
-    @Volatile private var iptalEdildi = false
+}
 
-    fun iptal() { iptalEdildi = true }
+private const val VIDEO_BIT = 3_000_000
+private const val SES_BIT = 128_000
 
-    fun basla(ctx: Context, uri: Uri, ad: String, arka: Bitmap, renk: Int, stil: Int, basMs: Long, sureMs: Long) {
-        if (calisiyor) return
-        calisiyor = true
-        yuzde = 0
-        iptalEdildi = false
-        val uyg = ctx.applicationContext
-        Thread {
-            val gecici = File(uyg.cacheDir, "video_yap.mp4")
-            val sonuc = runCatching {
-                val ses = sesCoz(uyg, uri, basMs * 1000, sureMs * 1000)
-                uret(gecici, ses, arka, renk, stil)
-                kaydet(uyg, gecici, ad)
-            }
-            gecici.delete()
-            Handler(Looper.getMainLooper()).post {
-                calisiyor = false
-                val mesaj = when {
-                    iptalEdildi -> null
-                    sonuc.isSuccess -> "Video hazır: Videolar sekmesinde"
-                    else -> "Video oluşturulamadı: " + sonuc.exceptionOrNull()?.message
-                }
-                if (sonuc.isSuccess) bitenSayisi++
-                if (mesaj != null) Toast.makeText(uyg, mesaj, Toast.LENGTH_LONG).show()
-            }
-        }.apply { priority = Thread.NORM_PRIORITY - 1 }.start()
+fun tahminiBoyut(sureMs: Long): Long = sureMs / 1000 * (VIDEO_BIT + SES_BIT) / 8
+
+/**
+ * Seçilen aralığı MP4 yapar. Askıya alınmaz: çağıran tek bir arka plan iş parçacığında kalır (EGL bunu ister).
+ * [iptal] iş iptal edildiyse istisna atar.
+ */
+fun videoUret(
+    ctx: Context, uri: Uri, ad: String, analiz: Analiz, ayar: Ayar, arka: Bitmap,
+    basMs: Long, bitMs: Long, iptal: () -> Unit, ilerleme: (Float) -> Unit
+) {
+    check(ctx.cacheDir.usableSpace > tahminiBoyut(bitMs - basMs) * 2 + 50_000_000) { "telefonda yeterli boş alan yok" }
+    val ses = File.createTempFile("vs_ses", ".m4a", ctx.cacheDir)
+    val video = File.createTempFile("vs_video", ".mp4", ctx.cacheDir)
+    try {
+        sesYaz(ctx, uri, ses, basMs * 1000, bitMs * 1000, iptal) { ilerleme(it * 0.2f) }
+        goruntuYaz(video, ses, analiz, ayar, arka, basMs, bitMs, iptal) { ilerleme(0.2f + it * 0.78f) }
+        galeriyeKoy(ctx, video, ad, iptal)
+        ilerleme(1f)
+    } finally {
+        ses.delete()
+        video.delete()
     }
+}
 
-    private fun kontrol() { check(!iptalEdildi) { "iptal" } }
+/** Kesiti akış halinde AAC (m4a) yapar. */
+private fun sesYaz(ctx: Context, uri: Uri, dosya: File, basUs: Long, bitUs: Long, iptal: () -> Unit, ilerleme: (Float) -> Unit) {
+    var kodlayici: MediaCodec? = null
+    val yazici = MediaMuxer(dosya.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+    val bilgi = MediaCodec.BufferInfo()
+    var iz = -1
+    var hiz = 0
+    var kanal = 0
+    var verilen = 0L
 
-    private class Ses(val pcm: ShortArray, val boy: Int, val hiz: Int, val kanal: Int)
-
-    /** Seçilen kesiti PCM olarak açar (en fazla 2 kanal, 48 kHz). */
-    private fun sesCoz(ctx: Context, uri: Uri, basUs: Long, sureUs: Long): Ses {
-        val oku = MediaExtractor()
-        var cozucu: MediaCodec? = null
-        try {
-            oku.setDataSource(ctx, uri, null)
-            val iz = (0 until oku.trackCount).first {
-                oku.getTrackFormat(it).getString(MediaFormat.KEY_MIME)!!.startsWith("audio/")
-            }
-            val bicim = oku.getTrackFormat(iz)
-            oku.selectTrack(iz)
-            oku.seekTo(basUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
-            val c = MediaCodec.createDecoderByType(bicim.getString(MediaFormat.KEY_MIME)!!)
-            cozucu = c
-            c.configure(bicim, null, null, 0)
-            c.start()
-            val bilgi = MediaCodec.BufferInfo()
-            var pcm = ShortArray(0)
-            var boy = 0
-            var hiz = 0
-            var kanal = 0
-            var atla = 1
-            var sayac = 0
-            var ondalik = false
-            var girisBitti = false
-            var bos = 0
-            while (true) {
-                kontrol()
-                if (!girisBitti) {
-                    val i = c.dequeueInputBuffer(10_000)
-                    if (i >= 0) {
-                        val n = oku.readSampleData(c.getInputBuffer(i)!!, 0)
-                        if (n < 0) {
-                            c.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                            girisBitti = true
-                        } else {
-                            c.queueInputBuffer(i, 0, n, oku.sampleTime, 0)
-                            oku.advance()
-                        }
-                    }
-                }
-                val o = c.dequeueOutputBuffer(bilgi, 10_000)
-                if (o < 0) {
-                    check(++bos < 1000) { "ses açılamadı" }
-                    continue
-                }
-                bos = 0
-                if (hiz == 0) {
-                    val f = c.outputFormat
-                    val asilHiz = f.getInteger(MediaFormat.KEY_SAMPLE_RATE)
-                    kanal = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-                    ondalik = f.containsKey(MediaFormat.KEY_PCM_ENCODING) &&
-                        f.getInteger(MediaFormat.KEY_PCM_ENCODING) == AudioFormat.ENCODING_PCM_FLOAT
-                    atla = (asilHiz + 47999) / 48000
-                    hiz = asilHiz / atla
-                    pcm = ShortArray((sureUs * hiz / 1_000_000).toInt() * min(kanal, 2))
-                }
-                val veri = c.getOutputBuffer(o)!!.order(ByteOrder.nativeOrder())
-                veri.position(bilgi.offset)
-                val bayt = if (ondalik) 4 else 2
-                val kareSayisi = bilgi.size / (bayt * kanal)
-                for (k in 0 until kareSayisi) {
-                    val t = bilgi.presentationTimeUs + k * 1_000_000L / (hiz * atla)
-                    val al = t >= basUs && sayac++ % atla == 0
-                    for (n in 0 until kanal) {
-                        val deger = if (ondalik) (veri.float.coerceIn(-1f, 1f) * 32767).toInt().toShort() else veri.short
-                        if (al && n < 2 && boy < pcm.size) pcm[boy++] = deger
-                    }
-                }
-                c.releaseOutputBuffer(o, false)
-                if (boy >= pcm.size || bilgi.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
-            }
-            check(boy > 0) { "ses boş" }
-            return Ses(pcm, boy, hiz, min(kanal, 2))
-        } finally {
-            cozucu?.release()
-            oku.release()
-        }
-    }
-
-    private class Parca(val veri: ByteArray, val zaman: Long, val bayrak: Int)
-
-    private fun sesSikistir(ses: Ses): Pair<MediaFormat, List<Parca>> {
-        val bicim = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, ses.hiz, ses.kanal).apply {
-            setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
-            setInteger(MediaFormat.KEY_BIT_RATE, 128_000)
-            setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16384)
-        }
-        val c = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
-        try {
-            c.configure(bicim, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            c.start()
-            val bilgi = MediaCodec.BufferInfo()
-            val parcalar = ArrayList<Parca>()
-            var cikis: MediaFormat? = null
-            var yer = 0
-            var girisBitti = false
-            var bos = 0
-            while (true) {
-                kontrol()
-                if (!girisBitti) {
-                    val i = c.dequeueInputBuffer(10_000)
-                    if (i >= 0) {
-                        val tampon = c.getInputBuffer(i)!!
-                        tampon.clear()
-                        val n = min(ses.boy - yer, tampon.capacity() / (2 * ses.kanal) * ses.kanal)
-                        tampon.order(ByteOrder.nativeOrder()).asShortBuffer().put(ses.pcm, yer, n)
-                        val zaman = (yer / ses.kanal) * 1_000_000L / ses.hiz
-                        yer += n
-                        girisBitti = n == 0
-                        c.queueInputBuffer(i, 0, n * 2, zaman, if (girisBitti) MediaCodec.BUFFER_FLAG_END_OF_STREAM else 0)
-                    }
-                }
-                val o = c.dequeueOutputBuffer(bilgi, 10_000)
-                if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) cikis = c.outputFormat
-                if (o < 0) {
-                    check(++bos < 1000) { "ses sıkıştırılamadı" }
-                    continue
-                }
-                bos = 0
+    fun bosalt(son: Boolean) {
+        val c = kodlayici ?: return
+        var bos = 0
+        while (true) {
+            iptal()
+            val o = c.dequeueOutputBuffer(bilgi, if (son) 10_000L else 0L)
+            if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                iz = yazici.addTrack(c.outputFormat)
+                yazici.start()
+            } else if (o >= 0) {
                 if (bilgi.size > 0 && bilgi.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
-                    val tampon = c.getOutputBuffer(o)!!
-                    tampon.position(bilgi.offset)
-                    val veri = ByteArray(bilgi.size)
-                    tampon.get(veri)
-                    parcalar.add(Parca(veri, bilgi.presentationTimeUs, bilgi.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM.inv()))
+                    yazici.writeSampleData(iz, c.getOutputBuffer(o)!!, bilgi)
                 }
                 c.releaseOutputBuffer(o, false)
-                if (bilgi.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
+                if (bilgi.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return
+            } else if (o == MediaCodec.INFO_TRY_AGAIN_LATER) {
+                if (!son) return
+                check(++bos < 1000) { "ses sıkıştırılamadı" }
             }
-            return cikis!! to parcalar
-        } finally {
-            c.release()
         }
     }
 
-    /** Her video karesi için BANT adet ses şiddeti (0..1). */
-    private fun spektrum(ses: Ses): Array<FloatArray> {
-        val n = 1024
-        val toplam = ses.boy / ses.kanal
-        val kareler = max(1, (toplam.toLong() * KARE / ses.hiz).toInt())
-        val re = FloatArray(n)
-        val im = FloatArray(n)
-        val pencere = FloatArray(n) { (0.5 - 0.5 * cos(2 * PI * it / (n - 1))).toFloat() }
-        val sinirlar = IntArray(BANT + 1) {
-            (60.0 * (14000.0 / 60.0).pow(it.toDouble() / BANT) * n / ses.hiz).toInt().coerceIn(1, n / 2 - 1)
-        }
-        val db = Array(kareler) { k ->
-            kontrol()
-            val bas = (k.toLong() * ses.hiz / KARE).toInt() - n / 2
-            for (i in 0 until n) {
-                val s = bas + i
-                re[i] = if (s in 0 until toplam) ses.pcm[s * ses.kanal] * pencere[i] else 0f
-                im[i] = 0f
-            }
-            fft(re, im)
-            FloatArray(BANT) { b ->
-                var en = 0f
-                for (i in sinirlar[b]..max(sinirlar[b], sinirlar[b + 1] - 1)) en = max(en, re[i] * re[i] + im[i] * im[i])
-                10f * log10(en + 1f)
-            }
-        }
-        var tepe = 1f
-        for (kare in db) for (v in kare) tepe = max(tepe, v)
-        var onceki = FloatArray(BANT)
-        return Array(kareler) { k ->
-            val eski = onceki
-            FloatArray(BANT) { b -> max(((db[k][b] - tepe + 45f) / 45f).coerceIn(0f, 1f), eski[b] * 0.82f) }
-                .also { onceki = it }
-        }
-    }
-
-    private fun fft(re: FloatArray, im: FloatArray) {
-        val n = re.size
-        var j = 0
-        for (i in 1 until n) {
-            var bit = n shr 1
-            while (j and bit != 0) { j = j xor bit; bit = bit shr 1 }
-            j = j or bit
-            if (i < j) {
-                re[i] = re[j].also { re[j] = re[i] }
-                im[i] = im[j].also { im[j] = im[i] }
-            }
-        }
-        var boy = 2
-        while (boy <= n) {
-            val aci = -2 * PI / boy
-            for (k in 0 until boy / 2) {
-                val wr = cos(aci * k).toFloat()
-                val wi = sin(aci * k).toFloat()
-                var i = k
-                while (i < n) {
-                    val e = i + boy / 2
-                    val tr = re[e] * wr - im[e] * wi
-                    val ti = re[e] * wi + im[e] * wr
-                    re[e] = re[i] - tr; im[e] = im[i] - ti
-                    re[i] += tr; im[i] += ti
-                    i += boy
-                }
-            }
-            boy = boy shl 1
-        }
-    }
-
-    /** Kareleri ekran kartıyla çizer, donanım kodlayıcısıyla MP4 yapar. */
-    private fun uret(dosya: File, ses: Ses, arka: Bitmap, renk: Int, stil: Int) {
-        val (sesBicimi, sesParcalari) = sesSikistir(ses)
-        val kareler = spektrum(ses)
-        val bicim = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, VG, VY).apply {
-            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-            setInteger(MediaFormat.KEY_BIT_RATE, 4_000_000)
-            setInteger(MediaFormat.KEY_FRAME_RATE, KARE)
-            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
-        }
-        val kodlayici = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
-        var cizici: Cizici? = null
-        var yazici: MediaMuxer? = null
-        var yaziyor = false
-        try {
-            kodlayici.configure(bicim, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            val yuzey = kodlayici.createInputSurface()
-            kodlayici.start()
-            cizici = Cizici(yuzey, arka)
-            val m = MediaMuxer(dosya.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-            yazici = m
-            val bilgi = MediaCodec.BufferInfo()
-            var videoIzi = -1
-
-            fun bosalt(son: Boolean) {
-                var bos = 0
-                while (true) {
-                    val o = kodlayici.dequeueOutputBuffer(bilgi, if (son) 10_000L else 0L)
-                    if (o == MediaCodec.INFO_TRY_AGAIN_LATER) {
-                        if (!son) return
-                        kontrol()
-                        check(++bos < 1000) { "video kodlanamadı" }
-                    } else if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                        videoIzi = m.addTrack(kodlayici.outputFormat)
-                        val sesIzi = m.addTrack(sesBicimi)
-                        m.start()
-                        yaziyor = true
-                        val sesBilgi = MediaCodec.BufferInfo()
-                        for (p in sesParcalari) {
-                            sesBilgi.set(0, p.veri.size, p.zaman, p.bayrak)
-                            m.writeSampleData(sesIzi, ByteBuffer.wrap(p.veri), sesBilgi)
-                        }
-                    } else if (o >= 0) {
-                        if (bilgi.size > 0 && bilgi.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
-                            m.writeSampleData(videoIzi, kodlayici.getOutputBuffer(o)!!, bilgi)
-                        }
-                        kodlayici.releaseOutputBuffer(o, false)
-                        if (bilgi.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return
-                    }
-                }
-            }
-
-            for (k in kareler.indices) {
-                kontrol()
-                cizici.ciz(cubuklar(kareler[k], stil), renk, k * 1_000_000_000L / KARE)
+    fun ver(pcm: ShortArray, adet: Int, son: Boolean) {
+        val c = kodlayici!!
+        var yer = 0
+        var bekleme = 0
+        while (true) {
+            iptal()
+            val i = c.dequeueInputBuffer(10_000)
+            if (i < 0) {
+                check(++bekleme < 1000) { "ses sıkıştırılamadı" }
                 bosalt(false)
-                val y = k * 100 / kareler.size
-                if (y != yuzde) yuzde = y
+                continue
             }
-            kodlayici.signalEndOfInputStream()
-            bosalt(true)
-            m.stop()
-            yaziyor = false
-        } finally {
-            if (yaziyor) runCatching { yazici?.stop() }
-            yazici?.release()
-            cizici?.birak()
-            kodlayici.release()
+            val tampon = c.getInputBuffer(i)!!
+            tampon.clear()
+            val n = min(adet - yer, tampon.capacity() / (2 * kanal) * kanal)
+            tampon.order(ByteOrder.nativeOrder()).asShortBuffer().put(pcm, yer, n)
+            val zaman = verilen * 1_000_000L / hiz
+            yer += n
+            verilen += n / kanal
+            c.queueInputBuffer(i, 0, n * 2, zaman, if (son) MediaCodec.BUFFER_FLAG_END_OF_STREAM else 0)
+            bosalt(false)
+            if (yer >= adet) break
         }
     }
 
-    private class Cizici(private val yuzey: android.view.Surface, arka: Bitmap) {
-        private val ekran = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
-        private val baglam: EGLContext
-        private val hedef: EGLSurface
-
-        init {
-            val surum = IntArray(2)
-            check(EGL14.eglInitialize(ekran, surum, 0, surum, 1))
-            val ayar = intArrayOf(
-                EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8,
-                EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
-                0x3142 /* EGL_RECORDABLE_ANDROID */, 1, EGL14.EGL_NONE
-            )
-            val secenek = arrayOfNulls<EGLConfig>(1)
-            val adet = IntArray(1)
-            check(EGL14.eglChooseConfig(ekran, ayar, 0, secenek, 0, 1, adet, 0) && adet[0] > 0)
-            baglam = EGL14.eglCreateContext(ekran, secenek[0], EGL14.EGL_NO_CONTEXT,
-                intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE), 0)
-            hedef = EGL14.eglCreateWindowSurface(ekran, secenek[0], yuzey, intArrayOf(EGL14.EGL_NONE), 0)
-            check(EGL14.eglMakeCurrent(ekran, hedef, hedef, baglam))
-
-            fun golgelendirici(tur: Int, kod: String) = GLES20.glCreateShader(tur).also {
-                GLES20.glShaderSource(it, kod)
-                GLES20.glCompileShader(it)
+    try {
+        sesAkisi(ctx, uri, basUs, bitUs, iptal) { pcm, adet, h, k, konum ->
+            if (kodlayici == null) {
+                hiz = h
+                kanal = k
+                val bicim = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, hiz, kanal).apply {
+                    setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+                    setInteger(MediaFormat.KEY_BIT_RATE, SES_BIT)
+                    setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16384)
+                }
+                kodlayici = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC).apply {
+                    configure(bicim, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                    start()
+                }
             }
-            val program = GLES20.glCreateProgram()
-            GLES20.glAttachShader(program, golgelendirici(GLES20.GL_VERTEX_SHADER,
-                "attribute vec2 p; attribute vec2 t; varying vec2 v; void main(){ v=t; gl_Position=vec4(p,0.0,1.0); }"))
-            GLES20.glAttachShader(program, golgelendirici(GLES20.GL_FRAGMENT_SHADER,
-                "precision mediump float; varying vec2 v; uniform sampler2D s; void main(){ gl_FragColor=texture2D(s,v); }"))
-            GLES20.glLinkProgram(program)
-            GLES20.glUseProgram(program)
-
-            fun dizi(vararg d: Float) = ByteBuffer.allocateDirect(d.size * 4).order(ByteOrder.nativeOrder())
-                .asFloatBuffer().apply { put(d); position(0) }
-            val p = GLES20.glGetAttribLocation(program, "p")
-            val t = GLES20.glGetAttribLocation(program, "t")
-            GLES20.glVertexAttribPointer(p, 2, GLES20.GL_FLOAT, false, 0, dizi(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f))
-            GLES20.glVertexAttribPointer(t, 2, GLES20.GL_FLOAT, false, 0, dizi(0f, 1f, 1f, 1f, 0f, 0f, 1f, 0f))
-            GLES20.glEnableVertexAttribArray(p)
-            GLES20.glEnableVertexAttribArray(t)
-
-            val doku = IntArray(1)
-            GLES20.glGenTextures(1, doku, 0)
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, doku[0])
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
-            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, arka, 0)
-            GLES20.glViewport(0, 0, VG, VY)
+            check(h == hiz && k == kanal) { "ses biçimi değişti" }
+            ver(pcm, adet, false)
+            ilerleme(((konum - basUs).toFloat() / (bitUs - basUs)).coerceIn(0f, 1f))
         }
+        check(kodlayici != null) { "seçilen aralıkta ses yok" }
+        ver(ShortArray(0), 0, true)
+        bosalt(true)
+        yazici.stop()
+    } finally {
+        kodlayici?.release()
+        yazici.release()
+    }
+}
 
-        fun ciz(dikdortgenler: List<IntArray>, renk: Int, zamanNs: Long) {
-            GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
-            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
-            GLES20.glEnable(GLES20.GL_SCISSOR_TEST)
-            GLES20.glClearColor(
-                android.graphics.Color.red(renk) / 255f, android.graphics.Color.green(renk) / 255f,
-                android.graphics.Color.blue(renk) / 255f, 1f
-            )
-            for (d in dikdortgenler) {
-                GLES20.glScissor(d[0], VY - d[3], d[2] - d[0], d[3] - d[1])
-                GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+private fun goruntuYaz(
+    dosya: File, sesDosyasi: File, analiz: Analiz, ayar: Ayar, arka: Bitmap,
+    basMs: Long, bitMs: Long, iptal: () -> Unit, ilerleme: (Float) -> Unit
+) {
+    val bicim = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, ayar.oran.en, ayar.oran.boy).apply {
+        setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+        setInteger(MediaFormat.KEY_BIT_RATE, VIDEO_BIT)
+        setInteger(MediaFormat.KEY_FRAME_RATE, FPS)
+        setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
+    }
+    val oku = MediaExtractor()
+    val kodlayici = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+    var cizici: Cizici? = null
+    var yazici: MediaMuxer? = null
+    var yaziyor = false
+    try {
+        oku.setDataSource(sesDosyasi.path)
+        oku.selectTrack(0)
+        kodlayici.configure(bicim, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        val yuzey = kodlayici.createInputSurface()
+        kodlayici.start()
+        val renkler = cubukRenkleri(ayar)
+        cizici = Cizici(yuzey, arka, ayar.sayi * 14)
+        val m = MediaMuxer(dosya.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        yazici = m
+        val bilgi = MediaCodec.BufferInfo()
+        val sesBilgi = MediaCodec.BufferInfo()
+        val sesTamponu = ByteBuffer.allocate(256 * 1024)
+        var videoIzi = -1
+        var sesIzi = -1
+
+        fun sesKopyala(sinirUs: Long) {
+            while (oku.sampleTime >= 0 && oku.sampleTime <= sinirUs) {
+                iptal()
+                val n = oku.readSampleData(sesTamponu, 0)
+                if (n < 0) return
+                sesBilgi.set(0, n, oku.sampleTime, MediaCodec.BUFFER_FLAG_KEY_FRAME)
+                m.writeSampleData(sesIzi, sesTamponu, sesBilgi)
+                oku.advance()
             }
-            EGLExt.eglPresentationTimeANDROID(ekran, hedef, zamanNs)
-            EGL14.eglSwapBuffers(ekran, hedef)
         }
 
-        fun birak() {
-            EGL14.eglMakeCurrent(ekran, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
-            EGL14.eglDestroySurface(ekran, hedef)
-            EGL14.eglDestroyContext(ekran, baglam)
-            EGL14.eglReleaseThread()
-            yuzey.release()
+        fun bosalt(son: Boolean) {
+            var bos = 0
+            while (true) {
+                iptal()
+                val o = kodlayici.dequeueOutputBuffer(bilgi, if (son) 10_000L else 0L)
+                if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    videoIzi = m.addTrack(kodlayici.outputFormat)
+                    sesIzi = m.addTrack(oku.getTrackFormat(0))
+                    m.start()
+                    yaziyor = true
+                } else if (o >= 0) {
+                    if (bilgi.size > 0 && bilgi.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
+                        m.writeSampleData(videoIzi, kodlayici.getOutputBuffer(o)!!, bilgi)
+                        sesKopyala(bilgi.presentationTimeUs)
+                    }
+                    kodlayici.releaseOutputBuffer(o, false)
+                    if (bilgi.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return
+                } else if (o == MediaCodec.INFO_TRY_AGAIN_LATER) {
+                    if (!son) return
+                    check(++bos < 1000) { "video kodlanamadı" }
+                }
+            }
         }
+
+        val duzen = duzenle(ayar)
+        val seviye = FloatArray(ayar.sayi)
+        val ilkKare = (basMs * FPS / 1000).toInt()
+        val toplam = ((bitMs - basMs) * FPS / 1000).toInt().coerceAtLeast(1)
+        for (k in 0 until toplam) {
+            iptal()
+            analiz.seviyeler(ilkKare + k, seviye)
+            cizici.basla()
+            cubukCiz(ayar, duzen, seviye, renkler) { l, t, r, b, renk -> cizici.ekle(l, t, r, b, renk, ayar.oran) }
+            cizici.bitir(k * 1_000_000_000L / FPS)
+            bosalt(false)
+            if (k % FPS == 0) ilerleme(k.toFloat() / toplam)
+        }
+        kodlayici.signalEndOfInputStream()
+        bosalt(true)
+        sesKopyala(Long.MAX_VALUE)
+        m.stop()
+        yaziyor = false
+    } finally {
+        if (yaziyor) runCatching { yazici?.stop() }
+        yazici?.release()
+        cizici?.birak()
+        kodlayici.release()
+        oku.release()
+    }
+}
+
+/** Sabit katman doku olarak bir kez yüklenir; her karede yalnızca çubuklar ekran kartıyla çizilir. */
+private class Cizici(private val yuzey: android.view.Surface, arka: Bitmap, enFazla: Int) {
+    private val ekran = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+    private val baglam: EGLContext
+    private val hedef: EGLSurface
+    private val resimProgrami: Int
+    private val renkProgrami: Int
+    private val kose = dizi(16).apply {
+        put(floatArrayOf(-1f, -1f, 0f, 1f, 1f, -1f, 1f, 1f, -1f, 1f, 0f, 0f, 1f, 1f, 1f, 0f))
+    }
+    /** Dikdörtgen başına 6 köşe, köşe başına x, y, r, g, b, a. */
+    private val cubuklar = dizi(enFazla * 36)
+
+    private fun dizi(n: Int): FloatBuffer =
+        ByteBuffer.allocateDirect(n * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+
+    init {
+        val surum = IntArray(2)
+        check(EGL14.eglInitialize(ekran, surum, 0, surum, 1)) { "ekran kartı açılamadı" }
+        val istek = intArrayOf(
+            EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8,
+            EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+            0x3142 /* EGL_RECORDABLE_ANDROID */, 1, EGL14.EGL_NONE
+        )
+        val secenek = arrayOfNulls<EGLConfig>(1)
+        val adet = IntArray(1)
+        check(EGL14.eglChooseConfig(ekran, istek, 0, secenek, 0, 1, adet, 0) && adet[0] > 0)
+        baglam = EGL14.eglCreateContext(
+            ekran, secenek[0], EGL14.EGL_NO_CONTEXT,
+            intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE), 0
+        )
+        hedef = EGL14.eglCreateWindowSurface(ekran, secenek[0], yuzey, intArrayOf(EGL14.EGL_NONE), 0)
+        check(EGL14.eglMakeCurrent(ekran, hedef, hedef, baglam))
+
+        resimProgrami = program(
+            "attribute vec2 p; attribute vec2 t; varying vec2 v; void main(){ v=t; gl_Position=vec4(p,0.0,1.0); }",
+            "precision mediump float; varying vec2 v; uniform sampler2D s; void main(){ gl_FragColor=texture2D(s,v); }"
+        )
+        renkProgrami = program(
+            "attribute vec2 p; attribute vec4 c; varying vec4 v; void main(){ v=c; gl_Position=vec4(p,0.0,1.0); }",
+            "precision mediump float; varying vec4 v; void main(){ gl_FragColor=v; }"
+        )
+        val doku = IntArray(1)
+        GLES20.glGenTextures(1, doku, 0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, doku[0])
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, arka, 0)
+        GLES20.glViewport(0, 0, arka.width, arka.height)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
     }
 
-    private fun kaydet(ctx: Context, dosya: File, ad: String) {
-        kontrol()
-        val temiz = ad.replace(Regex("[\\\\/:*?\"<>|]"), " ").take(60).trim()
-        val deger = ContentValues().apply {
-            put(MediaStore.Video.Media.DISPLAY_NAME, "${temiz}_video_${System.currentTimeMillis() / 1000}.mp4")
-            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-            put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES)
-            put(MediaStore.Video.Media.IS_PENDING, 1)
+    private fun program(koseKodu: String, renkKodu: String): Int {
+        val p = GLES20.glCreateProgram()
+        for ((tur, kod) in listOf(GLES20.GL_VERTEX_SHADER to koseKodu, GLES20.GL_FRAGMENT_SHADER to renkKodu)) {
+            val g = GLES20.glCreateShader(tur)
+            GLES20.glShaderSource(g, kod)
+            GLES20.glCompileShader(g)
+            GLES20.glAttachShader(p, g)
         }
-        val cozucu = ctx.contentResolver
-        val uri = cozucu.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, deger) ?: error("kayıt açılamadı")
-        try {
-            cozucu.openOutputStream(uri)!!.use { cikis -> dosya.inputStream().use { it.copyTo(cikis) } }
-            cozucu.update(uri, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
-        } catch (e: Exception) {
-            cozucu.delete(uri, null, null)
-            throw e
+        GLES20.glLinkProgram(p)
+        return p
+    }
+
+    private fun bagla(program: Int, ad: String, boyut: Int, veri: FloatBuffer, kayma: Int, adim: Int): Int {
+        val yer = GLES20.glGetAttribLocation(program, ad)
+        veri.position(kayma)
+        GLES20.glVertexAttribPointer(yer, boyut, GLES20.GL_FLOAT, false, adim * 4, veri)
+        GLES20.glEnableVertexAttribArray(yer)
+        return yer
+    }
+
+    fun basla() {
+        cubuklar.clear()
+    }
+
+    fun ekle(l: Float, t: Float, r: Float, b: Float, renk: Int, oran: Oran) {
+        val x0 = l / oran.en * 2 - 1
+        val x1 = r / oran.en * 2 - 1
+        val y0 = 1 - t / oran.boy * 2
+        val y1 = 1 - b / oran.boy * 2
+        val cr = (renk shr 16 and 255) / 255f
+        val cg = (renk shr 8 and 255) / 255f
+        val cb = (renk and 255) / 255f
+        val ca = (renk ushr 24) / 255f
+        fun nokta(x: Float, y: Float) {
+            cubuklar.put(x).put(y).put(cr).put(cg).put(cb).put(ca)
         }
+        nokta(x0, y0); nokta(x1, y0); nokta(x0, y1)
+        nokta(x1, y0); nokta(x1, y1); nokta(x0, y1)
+    }
+
+    fun bitir(zamanNs: Long) {
+        val adet = cubuklar.position() / 6
+
+        GLES20.glDisable(GLES20.GL_BLEND)
+        GLES20.glUseProgram(resimProgrami)
+        val p = bagla(resimProgrami, "p", 2, kose, 0, 4)
+        val t = bagla(resimProgrami, "t", 2, kose, 2, 4)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        GLES20.glDisableVertexAttribArray(p)
+        GLES20.glDisableVertexAttribArray(t)
+
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glUseProgram(renkProgrami)
+        val q = bagla(renkProgrami, "p", 2, cubuklar, 0, 6)
+        val c = bagla(renkProgrami, "c", 4, cubuklar, 2, 6)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, adet)
+        GLES20.glDisableVertexAttribArray(q)
+        GLES20.glDisableVertexAttribArray(c)
+
+        EGLExt.eglPresentationTimeANDROID(ekran, hedef, zamanNs)
+        check(EGL14.eglSwapBuffers(ekran, hedef)) { "kare yazılamadı" }
+    }
+
+    fun birak() {
+        EGL14.eglMakeCurrent(ekran, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+        EGL14.eglDestroySurface(ekran, hedef)
+        EGL14.eglDestroyContext(ekran, baglam)
+        EGL14.eglReleaseThread()
+        yuzey.release()
+    }
+}
+
+private fun galeriyeKoy(ctx: Context, dosya: File, ad: String, iptal: () -> Unit) {
+    iptal()
+    val temiz = ad.replace(Regex("[\\\\/:*?\"<>|]"), " ").take(60).trim()
+    val deger = ContentValues().apply {
+        put(MediaStore.Video.Media.DISPLAY_NAME, "${temiz}_video_${System.currentTimeMillis() / 1000}.mp4")
+        put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+        put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES)
+        put(MediaStore.Video.Media.IS_PENDING, 1)
+    }
+    val cozucu = ctx.contentResolver
+    val uri = cozucu.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, deger) ?: error("kayıt açılamadı")
+    try {
+        cozucu.openOutputStream(uri)!!.use { cikis ->
+            dosya.inputStream().use { giris ->
+                val tampon = ByteArray(256 * 1024)
+                while (true) {
+                    iptal()
+                    val n = giris.read(tampon)
+                    if (n < 0) break
+                    cikis.write(tampon, 0, n)
+                }
+            }
+        }
+        cozucu.update(uri, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
+    } catch (e: Exception) {
+        cozucu.delete(uri, null, null)
+        throw e
     }
 }
