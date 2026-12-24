@@ -3,9 +3,7 @@ package com.ganyansosyal.mp3
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,7 +33,7 @@ fun Kirpici(
     val bildir by rememberUpdatedState(degis)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Canvas(
-            Modifier.fillMaxWidth().height(96.dp).padding(horizontal = 14.dp)
+            Modifier.fillMaxWidth().height(68.dp).padding(horizontal = 14.dp)
                 .pointerInput(sureMs) {
                     var basTutamaci = true
                     var x = 0f
@@ -66,8 +64,8 @@ fun Kirpici(
             for (x in floatArrayOf(sol, sag)) {
                 drawRect(Color.White, Offset(x - 1.5.dp.toPx(), 0f), Size(3.dp.toPx(), size.height))
                 drawRoundRect(
-                    Color.White, Offset(x - 8.dp.toPx(), size.height / 2 - 18.dp.toPx()),
-                    Size(16.dp.toPx(), 36.dp.toPx()), CornerRadius(8.dp.toPx())
+                    Color.White, Offset(x - 8.dp.toPx(), size.height / 2 - 14.dp.toPx()),
+                    Size(16.dp.toPx(), 28.dp.toPx()), CornerRadius(8.dp.toPx())
                 )
             }
             val k = konumMs()
@@ -79,9 +77,9 @@ fun Kirpici(
         fun uc(ad: String, deger: Long, ayarla: (Long) -> Unit) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("$ad  ${sureYazisi(deger)}", color = Color.White, modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = { ayarla(deger - 1000) }) { Text("-1 sn", color = Color.White) }
+                KucukHap("-1 sn") { ayarla(deger - 1000) }
                 Spacer(Modifier.width(8.dp))
-                OutlinedButton(onClick = { ayarla(deger + 1000) }) { Text("+1 sn", color = Color.White) }
+                KucukHap("+1 sn") { ayarla(deger + 1000) }
             }
         }
         uc("Başlangıç", basMs) { degis(it.coerceAtMost(bitMs - 1000), bitMs) }
@@ -91,6 +89,6 @@ fun Kirpici(
             "Video süresi: ${sureYazisi(bitMs - basMs)} • yaklaşık ${(tahminiBoyut(bitMs - basMs) / 1_000_000).coerceAtLeast(1)} MB",
             color = Soluk, fontSize = 13.sp
         )
-        TextButton(onClick = { degis(0L, sureMs) }) { Text("Tam Şarkı", color = Vurgu) }
+        KucukHap("Tam Şarkı") { degis(0L, sureMs) }
     }
 }

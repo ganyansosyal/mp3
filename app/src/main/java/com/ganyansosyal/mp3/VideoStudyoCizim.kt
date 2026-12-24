@@ -10,7 +10,6 @@ import kotlin.math.roundToInt
 enum class Oran(val en: Int, val boy: Int, val ad: String) { DIKEY(720, 1280, "9:16"), KARE(720, 720, "1:1"), YATAY(1280, 720, "16:9") }
 enum class Stil(val ad: String) { CUBUK("Çubuk"), AYNA("Ayna"), BLOK("Blok") }
 enum class Konum(val ad: String) { UST("Üst"), ORTA("Orta"), ALT("Alt") }
-enum class Gorsel(val ad: String) { KAPAK("Kapak"), MASKOT("Maskot"), YOK("Yok") }
 
 val Paletler: List<Pair<String, IntArray>> = listOf(
     "Yeşil" to intArrayOf(0xFF1ED760.toInt(), 0xFF1ED760.toInt()),
@@ -32,8 +31,11 @@ data class Ayar(
     val opaklik: Float = 1f,
     val bulaniklik: Float = 0.3f,
     val karartma: Float = 0.35f,
-    val gorsel: Gorsel = Gorsel.KAPAK,
-    val gorselBoyu: Float = 0.6f,
+    /** true: fotoğraf arka planı doldurur; false: tamamı görünecek şekilde boş alana sığdırılır. */
+    val tamEkran: Boolean = false,
+    val fotoBoyu: Float = 1f,
+    /** Seçilen fotoğrafın en/boy oranı; fotoğraf yoksa 0. */
+    val fotoOrani: Float = 0f,
     val baslik: String = "",
     val altYazi: String = "",
     val yaziBoyu: Float = 1f,
@@ -62,36 +64,42 @@ fun duzenle(a: Ayar): Duzen {
     }
     val eq = RectF((en - eqEn) / 2, eqUst, (en + eqEn) / 2, eqUst + eqBoy)
 
-    fun kare(ust: Float, k: Float) = if (a.gorsel == Gorsel.YOK || k < kisa * 0.1f) null
-    else RectF((en - k) / 2, ust, (en + k) / 2, ust + k)
+    val varMi = !a.tamEkran && a.fotoOrani > 0f
+    val enFazlaEn = en - 2 * pay
 
-    val istenen = if (a.gorsel == Gorsel.YOK) 0f else kisa * a.gorselBoyu
+    /** Verilen yükseklikteki alana sığan fotoğrafın boyu. */
+    fun sigan(alan: Float): Float =
+        if (!varMi) 0f else max(0f, min(alan, enFazlaEn / a.fotoOrani)) * a.fotoBoyu
+
+    fun kutu(ust: Float, h: Float) = if (!varMi || h < kisa * 0.1f) null
+    else RectF((en - h * a.fotoOrani) / 2, ust, (en + h * a.fotoOrani) / 2, ust + h)
+
     val gorsel: RectF?
     val yaziUst: Float
     if (a.konum == Konum.ORTA) {
         val bolge = eq.top - bosluk - pay
-        val k = min(istenen, bolge)
+        val k = sigan(bolge)
         val altBas = eq.bottom + bosluk
         if (a.yaziUstte) {
             yaziUst = pay + (bolge - yaziBoy) / 2
-            gorsel = kare(altBas + (bolge - k) / 2, k)
+            gorsel = kutu(altBas + (bolge - k) / 2, k)
         } else {
-            gorsel = kare(pay + (bolge - k) / 2, k)
+            gorsel = kutu(pay + (bolge - k) / 2, k)
             yaziUst = altBas + (bolge - yaziBoy) / 2
         }
     } else {
         val z0 = if (a.konum == Konum.UST) eq.bottom + bosluk else pay
         val z1 = if (a.konum == Konum.UST) boy - pay else eq.top - bosluk
         val ara = if (yaziBoy > 0f) bosluk else 0f
-        var k = min(istenen, z1 - z0 - yaziBoy - ara)
+        var k = sigan(z1 - z0 - yaziBoy - ara)
         if (k < kisa * 0.1f) k = 0f
         val toplam = k + yaziBoy + if (k > 0f) ara else 0f
         val bas = z0 + max(0f, (z1 - z0 - toplam) / 2)
         if (a.yaziUstte) {
             yaziUst = bas
-            gorsel = kare(bas + yaziBoy + ara, k)
+            gorsel = kutu(bas + yaziBoy + ara, k)
         } else {
-            gorsel = kare(bas, k)
+            gorsel = kutu(bas, k)
             yaziUst = bas + if (k > 0f) k + ara else 0f
         }
     }
@@ -170,17 +178,16 @@ private fun ortadanKirp(b: Bitmap, hedefEn: Float, hedefBoy: Float): Rect {
 }
 
 /** Sabit katman: arka plan, görsel ve yazılar. Yalnızca ayar değişince çizilir. */
-fun sabitKatman(a: Ayar, foto: Bitmap?, kapak: Bitmap?, maskot: Bitmap?, tema: Int): Bitmap {
+fun sabitKatman(a: Ayar, foto: Bitmap?, tema: Int): Bitmap {
     val en = a.oran.en
     val boy = a.oran.boy
     val sonuc = Bitmap.createBitmap(en, boy, Bitmap.Config.ARGB_8888)
     val c = Canvas(sonuc)
     val boya = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    val zemin = foto ?: kapak
-    if (zemin != null) {
+    if (foto != null) {
         val bolen = 1 + a.bulaniklik * 7
         val kucuk = Bitmap.createBitmap((en / bolen).toInt(), (boy / bolen).toInt(), Bitmap.Config.ARGB_8888)
-        Canvas(kucuk).drawBitmap(zemin, ortadanKirp(zemin, en.toFloat(), boy.toFloat()), Rect(0, 0, kucuk.width, kucuk.height), boya)
+        Canvas(kucuk).drawBitmap(foto, ortadanKirp(foto, en.toFloat(), boy.toFloat()), Rect(0, 0, kucuk.width, kucuk.height), boya)
         if (a.bulaniklik > 0.02f) bulaniklastir(kucuk, 1 + (a.bulaniklik * 4).toInt())
         c.drawBitmap(kucuk, null, Rect(0, 0, en, boy), boya)
         kucuk.recycle()
@@ -192,17 +199,16 @@ fun sabitKatman(a: Ayar, foto: Bitmap?, kapak: Bitmap?, maskot: Bitmap?, tema: I
     c.drawColor(Color.argb((a.karartma * 255).toInt(), 0, 0, 0))
 
     val d = duzenle(a)
-    val resim = if (a.gorsel == Gorsel.MASKOT) maskot else kapak ?: maskot
     val alan = d.gorsel
-    if (alan != null && resim != null) {
-        val kose = alan.width() * 0.08f
+    if (alan != null && foto != null) {
+        val kose = min(alan.width(), alan.height()) * 0.06f
         boya.color = Color.BLACK
         boya.setShadowLayer(d.pay * 0.5f, 0f, d.pay * 0.2f, 0x99000000.toInt())
         c.drawRoundRect(alan, kose, kose, boya)
         boya.clearShadowLayer()
         c.save()
         c.clipPath(Path().apply { addRoundRect(alan, kose, kose, Path.Direction.CW) })
-        c.drawBitmap(resim, ortadanKirp(resim, 1f, 1f), alan, boya)
+        c.drawBitmap(foto, null, alan, boya)
         c.restore()
     }
 

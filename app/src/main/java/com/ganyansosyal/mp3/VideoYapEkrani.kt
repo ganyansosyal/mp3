@@ -5,6 +5,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -49,10 +58,10 @@ fun VideoYapSayfasi(s: Sarki, yenile: () -> Unit, kapat: () -> Unit) {
     var yardim by remember { mutableStateOf(false) }
 
     // Sabit katman yalnızca görünümü değiştiğinde, arka planda yeniden çizilir
-    val katman by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, ayar, model.foto, model.kapak) {
+    val katman by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, ayar, model.foto) {
         delay(80)
         value = withContext(Dispatchers.Default) {
-            sabitKatman(ayar, model.foto, model.kapak, model.maskot, temaRengi).asImageBitmap()
+            sabitKatman(ayar, model.foto, temaRengi).asImageBitmap()
         }
     }
     val dalga = remember(analiz) { analiz?.dalga(140) }
@@ -82,20 +91,34 @@ fun VideoYapSayfasi(s: Sarki, yenile: () -> Unit, kapat: () -> Unit) {
                 IconButton(onClick = kapat) { Icon(Ikon.Kapat, "Kapat") }
                 Text("Video Yap Studio", fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 TextButton(onClick = { yardim = true }) { Text("?", color = Color.White, fontSize = 18.sp) }
-                IconButton(
-                    enabled = analiz != null && aktarma == null,
-                    onClick = { if (oynatici.caliyor) oynatici.duraklat() else oynatici.oynat(model.basMs, model.bitMs) }
-                ) { Icon(if (oynatici.caliyor) Ikon.Duraklat else Ikon.Oynat, "Önizleme") }
                 Button(
                     enabled = analiz != null && aktarma == null,
                     onClick = { oynatici.duraklat(); model.olustur(temaRengi) },
                     colors = ButtonDefaults.buttonColors(containerColor = Vurgu, contentColor = Color.Black)
                 ) { Text("Oluştur") }
             }
-            Box(Modifier.fillMaxWidth().weight(0.46f).padding(8.dp), contentAlignment = Alignment.Center) {
-                Onizleme(ayar, katman, analiz, { oynatici.konumMs })
+            // Önizleme orana göre yer kaplar; altında boşluk kalmaz
+            val enFazla = (LocalConfiguration.current.screenHeightDp * 0.4f).dp
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                val boy = minOf(enFazla, maxWidth * (ayar.oran.boy.toFloat() / ayar.oran.en))
+                Onizleme(ayar, katman, analiz, { oynatici.konumMs }, Modifier.height(boy))
             }
-            Column(Modifier.fillMaxWidth().weight(0.54f)) {
+            val hazir = analiz != null && aktarma == null
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(52.dp).clip(CircleShape).background(if (hazir) Vurgu else Vurgu.copy(alpha = 0.35f))
+                        .clickable(enabled = hazir) {
+                            if (oynatici.caliyor) oynatici.duraklat() else oynatici.oynat(model.basMs, model.bitMs)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(if (oynatici.caliyor) Ikon.Duraklat else Ikon.Oynat, "Önizleme", tint = Color.Black, modifier = Modifier.size(30.dp))
+                }
+            }
+            Column(Modifier.fillMaxWidth().weight(1f)) {
                 val hata = model.hata
                 when {
                     aktarma != null -> Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -110,15 +133,15 @@ fun VideoYapSayfasi(s: Sarki, yenile: () -> Unit, kapat: () -> Unit) {
                         LinearProgressIndicator(progress = { model.analizYuzde }, color = Vurgu, modifier = Modifier.fillMaxWidth())
                     }
                     else -> {
-                        TabRow(selectedTabIndex = sekme, containerColor = Color.Transparent, contentColor = Color.White) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Sekmeler.forEachIndexed { i, ad ->
-                                Tab(sekme == i, { sekme = i }, text = { Text(ad, maxLines = 1, fontSize = 13.sp) })
+                                KucukHap(ad, sekme == i, Modifier.weight(1f)) { sekme = i }
                             }
                         }
                         key(sekme) {
                             Column(
-                                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 when (sekme) {
                                     0 -> Kirpici(dalga, model.sureMs, model.basMs, model.bitMs, { oynatici.konumMs }) { b, e ->
@@ -140,32 +163,58 @@ fun VideoYapSayfasi(s: Sarki, yenile: () -> Unit, kapat: () -> Unit) {
             onDismissRequest = { yardim = false },
             confirmButton = { TextButton(onClick = { yardim = false }) { Text("Tamam") } },
             title = { Text("Nasıl kullanılır?") },
-            text = { Text("Süre sekmesinde beyaz tutamaçları sürükleyerek aralığı seç. Ekolayzer, görsel ve yazıyı ayarla, oynat düğmesiyle dene, sonra Oluştur’a bas. Video Videolar sekmesine kaydedilir.") }
+            text = { Text("Süre sekmesinde beyaz tutamaçları sürükleyerek aralığı seç. Ekolayzer, fotoğraf ve yazıyı ayarla, yeşil oynat düğmesiyle dene, sonra Oluştur’a bas. Video Videolar sekmesine kaydedilir.") }
         )
+    }
+}
+
+/** İnce, küçük seçim düğmesi. */
+@Composable
+fun KucukHap(ad: String, secili: Boolean = false, modifier: Modifier = Modifier, tikla: () -> Unit) {
+    Box(
+        modifier.height(32.dp).clip(CircleShape).background(if (secili) Vurgu else Color(0x1FFFFFFF))
+            .clickable(onClick = tikla).padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(ad, fontSize = 13.sp, maxLines = 1, color = if (secili) Color.Black else Color.White)
     }
 }
 
 @Composable
 private fun Secim(secenekler: List<String>, secili: Int, sec: (Int) -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        secenekler.forEachIndexed { i, ad ->
-            val renk = if (i == secili) Color.Black else Color.White
-            Button(
-                onClick = { sec(i) },
-                colors = ButtonDefaults.buttonColors(containerColor = if (i == secili) Vurgu else Color(0x22FFFFFF), contentColor = renk)
-            ) { Text(ad) }
-        }
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        secenekler.forEachIndexed { i, ad -> KucukHap(ad, i == secili) { sec(i) } }
     }
 }
 
+/** Tek satırlık ince sürgü: ad, çizgi, değer. */
 @Composable
 private fun Ayarci(ad: String, deger: Float, aralik: ClosedFloatingPointRange<Float>, yazi: String, degis: (Float) -> Unit) {
-    Column {
-        Row {
-            Text(ad, Modifier.weight(1f), fontSize = 14.sp)
-            Text(yazi, color = Soluk, fontSize = 13.sp)
+    val bildir by rememberUpdatedState(degis)
+    fun deger(x: Float, en: Int) =
+        aralik.start + (x / en).coerceIn(0f, 1f) * (aralik.endInclusive - aralik.start)
+    Row(Modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(ad, Modifier.width(96.dp), fontSize = 13.sp, maxLines = 1)
+        Canvas(
+            Modifier.weight(1f).fillMaxHeight().padding(horizontal = 8.dp)
+                .pointerInput(aralik) { detectTapGestures { bildir(deger(it.x, size.width)) } }
+                .pointerInput(aralik) {
+                    detectHorizontalDragGestures { olay, _ ->
+                        olay.consume()
+                        bildir(deger(olay.position.x, size.width))
+                    }
+                }
+        ) {
+            val y = size.height / 2
+            val x = ((deger - aralik.start) / (aralik.endInclusive - aralik.start)).coerceIn(0f, 1f) * size.width
+            drawLine(Color(0x33FFFFFF), Offset(0f, y), Offset(size.width, y), 3.dp.toPx(), StrokeCap.Round)
+            drawLine(Vurgu, Offset(0f, y), Offset(x, y), 3.dp.toPx(), StrokeCap.Round)
+            drawCircle(Vurgu, 7.dp.toPx(), Offset(x, y))
         }
-        Slider(deger, degis, valueRange = aralik, colors = SliderDefaults.colors(thumbColor = Vurgu, activeTrackColor = Vurgu))
+        Text(yazi, Modifier.width(40.dp), color = Soluk, fontSize = 12.sp, textAlign = TextAlign.End)
     }
 }
 
@@ -178,10 +227,10 @@ private fun EkolayzerAyarlari(a: Ayar, degis: (Ayar) -> Unit) {
     Secim(Konum.entries.map { it.ad }, a.konum.ordinal) { degis(a.copy(konum = Konum.entries[it])) }
     Text("Renk", fontSize = 14.sp)
     Secim(Paletler.map { it.first }, a.palet) { degis(a.copy(palet = it)) }
-    Ayarci("Ölçek (genişlik)", a.genislik, 0.4f..1f, yuzde(a.genislik)) { degis(a.copy(genislik = it)) }
+    Ayarci("Genişlik", a.genislik, 0.4f..1f, yuzde(a.genislik)) { degis(a.copy(genislik = it)) }
     Ayarci("Yükseklik", a.yukseklik, 0.08f..0.38f, yuzde(a.yukseklik)) { degis(a.copy(yukseklik = it)) }
     Ayarci("Çubuk sayısı", a.sayi.toFloat(), 12f..64f, "${a.sayi}") { degis(a.copy(sayi = it.roundToInt())) }
-    Ayarci("Çubuk kalınlığı", a.kalinlik, 0.2f..0.9f, yuzde(a.kalinlik)) { degis(a.copy(kalinlik = it)) }
+    Ayarci("Kalınlık", a.kalinlik, 0.2f..0.9f, yuzde(a.kalinlik)) { degis(a.copy(kalinlik = it)) }
     Ayarci("Opaklık", a.opaklik, 0.2f..1f, yuzde(a.opaklik)) { degis(a.copy(opaklik = it)) }
 }
 
@@ -191,21 +240,19 @@ private fun GorselAyarlari(model: VideoStudyoModel) {
     val secici = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) {
         if (it != null) model.fotoSec(it)
     }
-    Text("En-boy oranı", fontSize = 14.sp)
     Secim(Oran.entries.map { it.ad }, a.oran.ordinal) { model.ayar = a.copy(oran = Oran.entries[it]) }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = { secici.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-            Text("Galeriden fotoğraf", color = Color.White)
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        KucukHap(if (model.foto == null) "Fotoğraf seç" else "Fotoğrafı değiştir") {
+            secici.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         }
-        if (model.foto != null) TextButton(onClick = { model.fotoSec(null) }) { Text("Kaldır", color = Vurgu) }
+        if (model.foto != null) KucukHap("Kaldır") { model.fotoSec(null) }
     }
-    Ayarci("Bulanıklık", a.bulaniklik, 0f..1f, yuzde(a.bulaniklik)) { model.ayar = a.copy(bulaniklik = it) }
+    if (model.foto != null) {
+        Secim(listOf("Sığdır", "Arka plan yap"), if (a.tamEkran) 1 else 0) { model.ayar = a.copy(tamEkran = it == 1) }
+        if (!a.tamEkran) Ayarci("Boyut", a.fotoBoyu, 0.3f..1f, yuzde(a.fotoBoyu)) { model.ayar = a.copy(fotoBoyu = it) }
+        Ayarci("Bulanıklık", a.bulaniklik, 0f..1f, yuzde(a.bulaniklik)) { model.ayar = a.copy(bulaniklik = it) }
+    }
     Ayarci("Karartma", a.karartma, 0f..0.85f, yuzde(a.karartma)) { model.ayar = a.copy(karartma = it) }
-    Text("Ortadaki görsel", fontSize = 14.sp)
-    Secim(Gorsel.entries.map { it.ad }, a.gorsel.ordinal) { model.ayar = a.copy(gorsel = Gorsel.entries[it]) }
-    if (a.gorsel != Gorsel.YOK) {
-        Ayarci("Görsel boyutu", a.gorselBoyu, 0.25f..0.8f, yuzde(a.gorselBoyu)) { model.ayar = a.copy(gorselBoyu = it) }
-    }
 }
 
 @Composable
@@ -220,5 +267,5 @@ private fun YaziAyarlari(a: Ayar, degis: (Ayar) -> Unit) {
     )
     Ayarci("Yazı boyutu", a.yaziBoyu, 0.6f..1.6f, yuzde(a.yaziBoyu)) { degis(a.copy(yaziBoyu = it)) }
     Secim(listOf("Sola", "Ortaya", "Sağa"), a.hiza) { degis(a.copy(hiza = it)) }
-    Secim(listOf("Görselin altında", "Görselin üstünde"), if (a.yaziUstte) 1 else 0) { degis(a.copy(yaziUstte = it == 1)) }
+    Secim(listOf("Fotoğrafın altında", "Fotoğrafın üstünde"), if (a.yaziUstte) 1 else 0) { degis(a.copy(yaziUstte = it == 1)) }
 }

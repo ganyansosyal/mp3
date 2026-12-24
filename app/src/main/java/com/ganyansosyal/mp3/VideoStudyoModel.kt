@@ -2,9 +2,6 @@ package com.ganyansosyal.mp3
 
 import android.app.Application
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.runtime.getValue
@@ -34,8 +31,6 @@ class VideoStudyoModel(app: Application) : AndroidViewModel(app) {
     var ayar by mutableStateOf(Ayar())
     var foto by mutableStateOf<Bitmap?>(null)
         private set
-    var kapak by mutableStateOf<Bitmap?>(null)
-        private set
     var analiz by mutableStateOf<Analiz?>(null)
         private set
     var analizYuzde by mutableFloatStateOf(0f)
@@ -48,14 +43,6 @@ class VideoStudyoModel(app: Application) : AndroidViewModel(app) {
     var bitenSayisi by mutableIntStateOf(0)
         private set
 
-    val maskot: Bitmap by lazy {
-        val d = app.getDrawable(R.drawable.ic_launcher)!!
-        Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888).also {
-            d.setBounds(0, 0, 512, 512)
-            d.draw(Canvas(it))
-        }
-    }
-
     private var yukleme: Job? = null
     private var aktarmaIsi: Job? = null
 
@@ -65,8 +52,8 @@ class VideoStudyoModel(app: Application) : AndroidViewModel(app) {
         yukleme?.cancel()
         sarki = s
         sureMs = 0; basMs = 0; bitMs = 0
-        analiz = null; analizYuzde = 0f; hata = null; foto = null; kapak = null
-        ayar = ayar.copy(baslik = s.baslik, altYazi = s.sanatci.takeUnless { it == "<unknown>" }.orEmpty())
+        analiz = null; analizYuzde = 0f; hata = null; foto = null
+        ayar = ayar.copy(fotoOrani = 0f, baslik = s.baslik, altYazi = s.sanatci.takeUnless { it == "<unknown>" }.orEmpty())
         val ctx = getApplication<Application>()
         yukleme = viewModelScope.launch {
             try {
@@ -74,7 +61,6 @@ class VideoStudyoModel(app: Application) : AndroidViewModel(app) {
                 check(sure > 0) { "süre okunamadı" }
                 sureMs = sure
                 bitMs = sure
-                kapak = withContext(Dispatchers.IO) { kapakOku(s) }
                 analiz = withContext(Dispatchers.Default) {
                     analizEt(ctx, s.uri, sure, { ensureActive() }) { analizYuzde = it }
                 }
@@ -91,20 +77,6 @@ class VideoStudyoModel(app: Application) : AndroidViewModel(app) {
         yukleme?.cancel()
     }
 
-    private fun kapakOku(s: Sarki): Bitmap? {
-        val ctx = getApplication<Application>()
-        if (OzelKapak.varMi(s.id)) OzelKapak.oku(ctx, s.id)?.let { return it }
-        val r = MediaMetadataRetriever()
-        return try {
-            r.setDataSource(ctx, s.uri)
-            r.embeddedPicture?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-        } catch (e: Exception) {
-            null
-        } finally {
-            r.release()
-        }
-    }
-
     fun aralik(bas: Long, bit: Long) {
         val enAz = minOf(1000L, sureMs)
         basMs = bas.coerceIn(0L, sureMs - enAz)
@@ -114,10 +86,13 @@ class VideoStudyoModel(app: Application) : AndroidViewModel(app) {
     fun fotoSec(uri: Uri?) {
         if (uri == null) {
             foto = null
+            ayar = ayar.copy(fotoOrani = 0f)
             return
         }
         viewModelScope.launch {
-            foto = withContext(Dispatchers.IO) { OzelKapak.resimAc(getApplication(), uri) } ?: foto
+            val yeni = withContext(Dispatchers.IO) { OzelKapak.resimAc(getApplication(), uri) } ?: return@launch
+            foto = yeni
+            ayar = ayar.copy(fotoOrani = yeni.width.toFloat() / yeni.height)
         }
     }
 
@@ -128,14 +103,13 @@ class VideoStudyoModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         val secim = ayar
         val f = foto
-        val k = kapak
         val bas = basMs
         val bit = bitMs
         aktarma = 0f
         aktarmaIsi = viewModelScope.launch {
             try {
                 withContext(Dispatchers.Default) {
-                    val arka = sabitKatman(secim, f, k, maskot, tema)
+                    val arka = sabitKatman(secim, f, tema)
                     videoUret(ctx, s.uri, s.baslik, a, secim, arka, bas, bit, { ensureActive() }) { aktarma = it }
                 }
                 bitenSayisi++
