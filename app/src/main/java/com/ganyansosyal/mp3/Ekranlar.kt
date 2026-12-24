@@ -371,6 +371,7 @@ fun Ana(model: Mp3Model, izinIste: () -> Unit) {
         }
         kirpilanVideo?.let { v -> VideoDuzenleyiciSayfasi(v, { model.videoTara() }) { kirpilanVideo = null } }
         kirpilanSarki?.let { s -> SesDuzenleyiciSayfasi(model, s, kesmeAc = { sekme = 7 }) { kirpilanSarki = null } }
+        VideoYapDurum.acik?.let { s -> VideoYapSayfasi(s, { model.videoTara() }) { VideoYapDurum.acik = null } }
         if (ekoAcik) EkolayzerEkrani({ ustRenk }) { ekoAcik = false }
         eklenecek?.let { s -> ListeSecDialog(model, s) { eklenecek = null } }
         if (menuUyku) UykuDialog { menuUyku = false }
@@ -477,7 +478,7 @@ fun CalanKapak(model: Mp3Model, s: Sarki, modifier: Modifier, koseler: Dp = 6.dp
             )
         }
     } else {
-        Kapak(s.albumId, modifier, koseler, bulanik = true, renkId = s.id)
+        Kapak(s.albumId, modifier, koseler, bulanik = true)
     }
 }
 
@@ -516,7 +517,7 @@ private fun KapakDugmesi(simge: ImageVector, tikla: () -> Unit) {
 }
 
 @Composable
-fun Kapak(albumId: Long, modifier: Modifier, koseler: Dp = 6.dp, sarkiId: Long = -1L, bulanik: Boolean = false, renkId: Long = sarkiId) {
+fun Kapak(albumId: Long, modifier: Modifier, koseler: Dp = 6.dp, sarkiId: Long = -1L, bulanik: Boolean = false) {
     if (sarkiId >= 0 && OzelKapak.varMi(sarkiId)) {
         OzelKucuk(sarkiId, modifier, koseler)
         return
@@ -567,8 +568,8 @@ fun Kapak(albumId: Long, modifier: Modifier, koseler: Dp = 6.dp, sarkiId: Long =
                 modifier = Modifier.fillMaxSize()
             )
         } else if (arandi) {
-            // Kapak yok: şarkıya özel renkli 3D nota (kullanıcı isterse özel kapak ekleyebilir)
-            NotaKapak(if (renkId >= 0) renkId else albumId, Modifier.fillMaxSize())
+            // Kapak yok: müzik işareti (kullanıcı istediği zaman özel kapak ekleyip değiştirebilir)
+            Icon(Ikon.Nota, null, tint = Soluk.copy(alpha = 0.7f), modifier = Modifier.fillMaxSize(0.5f))
         }
     }
 }
@@ -834,6 +835,9 @@ private fun SarkiMenusu(s: Sarki, ekle: () -> Unit, kirp: () -> Unit, birlestir:
                     MenuHizli(Ikon.ListeEkle, stringResource(R.string.menu_listeye), Color.White, Modifier.weight(1f)) { acik = false; ekle() }
                     MenuHizli(Ikon.Paylas, stringResource(R.string.video_paylas), Color.White, Modifier.weight(1f)) { acik = false; paylas() }
                     MenuHizli(Ikon.Kilit, stringResource(R.string.gizle), Color.White, Modifier.weight(1f)) { acik = false; gizle() }
+                }
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    MenuSatir(Ikon.Nota, "Video yap", Color.White) { acik = false; VideoYapDurum.acik = s }
                 }
                 MenuSatir(Ikon.Karistir, stringResource(R.string.birlestir_menu), Color.White) { acik = false; birlestir() }
                 MenuSatir(Ikon.Kalem, stringResource(R.string.menu_ad_degistir), Color.White) { acik = false; adDegistir() }
