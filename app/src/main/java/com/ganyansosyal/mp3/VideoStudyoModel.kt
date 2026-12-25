@@ -117,7 +117,10 @@ class VideoStudyoModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                Toast.makeText(ctx, "Video oluşturulamadı: ${e.message}", Toast.LENGTH_LONG).show()
+                // Mesaj boş gelse de hatanın adı ve yeri görünsün
+                val yer = e.stackTrace.firstOrNull { it.className.startsWith("com.ganyansosyal") }
+                val ayrinti = "${e.javaClass.simpleName} ${yer?.fileName ?: ""}:${yer?.lineNumber ?: ""} ${e.message ?: ""}"
+                Toast.makeText(ctx, "Video oluşturulamadı: $ayrinti", Toast.LENGTH_LONG).show()
             } finally {
                 aktarma = null
             }

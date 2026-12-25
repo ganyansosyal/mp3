@@ -7,7 +7,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-enum class Oran(val en: Int, val boy: Int, val ad: String) { DIKEY(720, 1280, "9:16"), KARE(720, 720, "1:1"), YATAY(1280, 720, "16:9") }
+enum class Oran(val en: Int, val boy: Int, val ad: String) { DIKEY(720, 1280, "9:16"), KARE(1080, 1080, "1:1"), YATAY(1280, 720, "16:9") }
 enum class Stil(val ad: String) { CUBUK("Çubuk"), AYNA("Ayna"), BLOK("Blok") }
 enum class Konum(val ad: String) { UST("Üst"), ORTA("Orta"), ALT("Alt") }
 
