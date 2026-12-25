@@ -10,7 +10,7 @@ import android.net.Uri
 import java.nio.ByteOrder
 import kotlin.math.*
 
-const val FPS = 30
+const val FPS = 24
 private const val BANT = 64
 private const val PENCERE = 1024
 /** 45 dB'lik aralık, dB * 1.7 olarak saklanan değerlerde. */

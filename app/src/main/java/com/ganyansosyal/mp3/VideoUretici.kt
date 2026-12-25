@@ -55,7 +55,11 @@ fun videoUret(
         goruntuYaz(goruntu, analiz, ayar, arka, basMs, bitMs, iptal) { ilerleme(it * 0.92f) }
         sesIsi.join()
         iptal()
-        sesHatasi?.let { throw it }
+        // Ses kodlayıcı bazen ilk seferde takılıyor: görüntü bittikten sonra bir kez daha denenir
+        if (sesHatasi != null) {
+            ses.delete()
+            sesYaz(ctx, uri, ses, basMs * 1000, bitMs * 1000, iptal) {}
+        }
         birlestir(goruntu, ses, video, iptal)
         ilerleme(0.96f)
         galeriyeKoy(ctx, video, ad, iptal)
