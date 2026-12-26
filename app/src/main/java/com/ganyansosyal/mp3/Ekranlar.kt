@@ -649,21 +649,37 @@ fun SarkiSatiri(
     val ad = if (ayrik) s.baslik.substringAfter(" - ") else s.baslik
     val sanatci = if (ayrik) s.baslik.substringBefore(" - ") else if (bilinmiyor) "" else s.sanatci
     val altYazi = if (sanatci.isEmpty()) sureYaz(s.sure) else "$sanatci · ${sureYaz(s.sure)}"
-    KalinKart(modifier = modifier, secili = calan || secimSirasi > 0, koseler = 14.dp, cerceve = calan, tikla = tikla, motif = false) {
+    // Kartsız satır: kapak, ad ve bilgi; şarkılar arasında yazıdan başlayan ince çizgi.
+    // Çalan şarkıda ad yeşil olur, bilgi satırının başında küçük ekolayzer görünür.
+    Row(
+        modifier
+            .fillMaxWidth()
+            .background(if (secimSirasi > 0) Color.White.copy(alpha = 0.08f) else Color.Transparent)
+            .clickable(onClick = tikla)
+            .height(86.dp)
+            .padding(start = 16.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (secimSirasi >= 0) {
+            SecimRozeti(secimSirasi)
+            Spacer(Modifier.width(10.dp))
+        }
+        Kapak(s.albumId, Modifier.size(72.dp), 24.dp, s.id)
+        Spacer(Modifier.width(14.dp))
         Row(
             Modifier
-                .fillMaxWidth()
-                .height(70.dp) // 66dp yüzey + 4dp iç kalın kenar
-                .padding(start = 12.dp, end = 4.dp),
+                .weight(1f)
+                .fillMaxHeight()
+                .drawBehind {
+                    if (ayirac) drawLine(
+                        Color.White.copy(alpha = 0.10f),
+                        androidx.compose.ui.geometry.Offset(0f, 0f),
+                        androidx.compose.ui.geometry.Offset(size.width, 0f),
+                        1.dp.toPx()
+                    )
+                },
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (secimSirasi >= 0) {
-                Spacer(Modifier.width(10.dp))
-                SecimRozeti(secimSirasi)
-                Spacer(Modifier.width(10.dp))
-            }
-            Kapak(s.albumId, Modifier.size(52.dp), 10.dp, s.id)
-            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                 // Tek satır: çalan şarkının adı kayar, diğerlerinin sonu solar
                 Text(
@@ -675,21 +691,40 @@ fun SarkiSatiri(
                     softWrap = false,
                     modifier = if (calan) Modifier.fillMaxWidth().sagaSol().basicMarquee(iterations = Int.MAX_VALUE) else Modifier.fillMaxWidth().sagaSol()
                 )
+                Spacer(Modifier.height(2.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (calan) {
-                        Icon(Ikon.Esitleyici, null, tint = Vurgu, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(4.dp))
+                        MiniEkolayzer(caliyor)
+                        Spacer(Modifier.width(6.dp))
                     }
-                    Text(
-                        altYazi,
-                        color = Soluk,
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Text(altYazi, color = Soluk, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             ek()
+        }
+    }
+}
+
+/** Üç çubuk: çalarken hareket eder, duraklatınca sabit durur. */
+@Composable
+private fun MiniEkolayzer(oynuyor: Boolean) {
+    val faz = remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(oynuyor) {
+        while (oynuyor) {
+            faz.snapTo(0f)
+            faz.animateTo(1f, androidx.compose.animation.core.tween(900, easing = androidx.compose.animation.core.LinearEasing))
+        }
+    }
+    androidx.compose.foundation.Canvas(Modifier.size(13.dp)) {
+        val en = 3.dp.toPx()
+        for (i in 0..2) {
+            val dalga = kotlin.math.sin((faz.value + i / 3f) * 2f * Math.PI.toFloat())
+            val boy = size.height * (0.65f + 0.35f * dalga)
+            drawRect(
+                Vurgu,
+                androidx.compose.ui.geometry.Offset(i * (en + 2.dp.toPx()), size.height - boy),
+                androidx.compose.ui.geometry.Size(en, boy)
+            )
         }
     }
 }
