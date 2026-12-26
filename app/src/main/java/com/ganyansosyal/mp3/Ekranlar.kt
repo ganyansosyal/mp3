@@ -649,7 +649,7 @@ fun SarkiSatiri(
     val ad = if (ayrik) s.baslik.substringAfter(" - ") else s.baslik
     val sanatci = if (ayrik) s.baslik.substringBefore(" - ") else if (bilinmiyor) "" else s.sanatci
     val altYazi = if (sanatci.isEmpty()) sureYaz(s.sure) else "$sanatci · ${sureYaz(s.sure)}"
-    val ton = LocalTon.current
+    // Kartsız satır: kapak, ad ve bilgi; şarkılar arasında yazıdan başlayan ince çizgi.
     // Çalan şarkıda ad yeşil olur, bilgi satırının başında küçük ekolayzer görünür.
     Row(
         modifier
@@ -657,7 +657,7 @@ fun SarkiSatiri(
             .background(if (secimSirasi > 0) Color.White.copy(alpha = 0.08f) else Color.Transparent)
             .clickable(onClick = tikla)
             .height(86.dp)
-            .padding(start = 16.dp, end = 12.dp),
+            .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (secimSirasi >= 0) {
@@ -666,13 +666,18 @@ fun SarkiSatiri(
         }
         Kapak(s.albumId, Modifier.size(72.dp), 24.dp, s.id)
         Spacer(Modifier.width(14.dp))
-        // Kapak dışarıda; şarkı bilgisi ve düğmeler ince kalınlıklı katmanda
         Row(
             Modifier
                 .weight(1f)
-                .height(70.dp)
-                .kalinYuzey({ yuzeyZemin(ton()) }, 20.dp, 2.dp)
-                .padding(start = 14.dp),
+                .fillMaxHeight()
+                .drawBehind {
+                    if (ayirac) drawLine(
+                        Color.White.copy(alpha = 0.10f),
+                        androidx.compose.ui.geometry.Offset(0f, 0f),
+                        androidx.compose.ui.geometry.Offset(size.width, 0f),
+                        1.dp.toPx()
+                    )
+                },
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
