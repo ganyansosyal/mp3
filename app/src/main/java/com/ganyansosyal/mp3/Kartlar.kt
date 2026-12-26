@@ -96,6 +96,8 @@ fun KalinKart(
     tikla: (() -> Unit)? = null,
     // true: kartın solunda ince yeşil şerit (çalan şarkı)
     cerceve: Boolean = false,
+    // false: sade zemin, daire motifi çizilmez
+    motif: Boolean = true,
     icerik: @Composable () -> Unit
 ) {
     val ton = LocalTon.current
@@ -106,7 +108,7 @@ fun KalinKart(
                 .kalinYuzey({ kartZemin(ton(), secili) }, koseler, 4.dp, ici = true)
                 .drawBehind {
                     // Daire motifi kalın kenar şeridinin üstüne binmesin
-                    clipRect(0f, 0f, size.width, size.height - 4.dp.toPx()) {
+                    if (motif) clipRect(0f, 0f, size.width, size.height - 4.dp.toPx()) {
                         daireMotifi(kartZemin(ton(), secili), secili)
                     }
                 }

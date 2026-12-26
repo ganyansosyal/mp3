@@ -643,11 +643,17 @@ fun SarkiSatiri(
     // Kalın kart: dolu yuvarlak zemin + altında koyu kalınlık şeridi (gerçek gölge yok, yük yok).
     // Zemin kapak tonuna boyalı; şarkı değişince tüm kartlar birlikte yumuşakça renk değiştirir.
     // Kapak kartın içinde, kenarlardan boşluklu yuvarlak kutuda; çalan şarkıda kartın solunda yeşil şerit.
-    KalinKart(modifier = modifier, secili = calan || secimSirasi > 0, koseler = 16.dp, cerceve = calan, tikla = tikla) {
+    // Sanatçı bilgisi yoksa "Sanatçı - Şarkı" biçimindeki addan ayrılır
+    val bilinmiyor = s.sanatci.isBlank() || s.sanatci == "<unknown>"
+    val ayrik = bilinmiyor && s.baslik.contains(" - ")
+    val ad = if (ayrik) s.baslik.substringAfter(" - ") else s.baslik
+    val sanatci = if (ayrik) s.baslik.substringBefore(" - ") else if (bilinmiyor) "" else s.sanatci
+    val altYazi = if (sanatci.isEmpty()) sureYaz(s.sure) else "$sanatci · ${sureYaz(s.sure)}"
+    KalinKart(modifier = modifier, secili = calan || secimSirasi > 0, koseler = 14.dp, cerceve = calan, tikla = tikla, motif = false) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(84.dp) // 80dp yüzey + 4dp iç kalın kenar
+                .height(70.dp) // 66dp yüzey + 4dp iç kalın kenar
                 .padding(start = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -656,16 +662,12 @@ fun SarkiSatiri(
                 SecimRozeti(secimSirasi)
                 Spacer(Modifier.width(10.dp))
             }
-            // Süre rozeti kapağın içinde, altta
-            Box(Modifier.size(64.dp)) {
-                Kapak(s.albumId, Modifier.fillMaxSize(), 12.dp, s.id)
-                SureRozeti(s.sure, Modifier.align(Alignment.BottomCenter))
-            }
+            Kapak(s.albumId, Modifier.size(52.dp), 10.dp, s.id)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                 // Tek satır: çalan şarkının adı kayar, diğerlerinin sonu solar
                 Text(
-                    s.baslik,
+                    ad,
                     color = if (calan) Vurgu else Color.White,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -673,15 +675,15 @@ fun SarkiSatiri(
                     softWrap = false,
                     modifier = if (calan) Modifier.fillMaxWidth().sagaSol().basicMarquee(iterations = Int.MAX_VALUE) else Modifier.fillMaxWidth().sagaSol()
                 )
-                if (calan || s.sanatci.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     if (calan) {
                         Icon(Ikon.Esitleyici, null, tint = Vurgu, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(4.dp))
                     }
                     Text(
-                        s.sanatci,
+                        altYazi,
                         color = Soluk,
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
