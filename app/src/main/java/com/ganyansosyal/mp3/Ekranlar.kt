@@ -1199,7 +1199,21 @@ fun MuzikEkrani(
                     }
                 }
                 Box(Modifier.weight(1f)) {
-LazyColumn(Modifier.fillMaxSize().then(surukleTutus), state = listeDurumu, contentPadding = PaddingValues(bottom = 8.dp)) {
+val panelTon = LocalTon.current
+// Listenin arkasındaki tek yarı saydam düz katman (blur/gölge/animasyon yok)
+val listePaneli = Modifier.drawBehind {
+    val ust = listeDurumu.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "oynat_satiri" }
+    val y = if (ust != null) (ust.offset + ust.size).toFloat().coerceAtLeast(0f) else 0f
+    val pay = 8.dp.toPx()
+    val kose = 20.dp.toPx()
+    drawRoundRect(
+        androidx.compose.ui.graphics.lerp(panelTon(), Color.Black, 0.45f).copy(alpha = 0.72f),
+        topLeft = androidx.compose.ui.geometry.Offset(pay, y),
+        size = androidx.compose.ui.geometry.Size(size.width - 2 * pay, size.height - y + kose),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(kose)
+    )
+}
+LazyColumn(Modifier.fillMaxSize().clipToBounds().then(listePaneli).then(surukleTutus), state = listeDurumu, contentPadding = PaddingValues(bottom = 8.dp)) {
                     val altListe = yerelSira ?: listeY
                     item(key = "oynat_satiri") {
                         OynatSatiri(
