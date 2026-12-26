@@ -79,9 +79,12 @@ fun DrawScope.yuvarlaklar(ton: Color, a: Float = DesenSiddeti) {
 private fun DrawScope.yuvarlakCiz(c1: Color, c2: Color, c3: Color) {
     val w = size.width
     val h = size.height
-    drawCircle(c1, w * 0.285f, Offset(w * 0.80f, h * 0.88f))
-    drawCircle(c2, w * 0.361f, Offset(w * 0.08f, h * 0.52f))
-    drawCircle(c3, w * 0.247f, Offset(w * 0.86f, h * 0.16f))
+    // Keskin kenar yok: renk merkezden dışa doğru eriyip kaybolur
+    fun leke(c: Color, r: Float, merkez: Offset) =
+        drawCircle(Brush.radialGradient(listOf(c, c.copy(alpha = 0f)), center = merkez, radius = r), r, merkez)
+    leke(c1, w * 0.97f, Offset(w * 0.90f, h * 0.92f))
+    leke(c2, w * 0.97f, Offset(0f, h * 0.52f))
+    leke(c3, w * 0.86f, Offset(w, h * 0.18f))
 }
 
 /**
