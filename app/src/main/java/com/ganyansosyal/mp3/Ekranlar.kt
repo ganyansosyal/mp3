@@ -403,7 +403,7 @@ fun UstBar(secili: Int, favSayi: Int, dans: Boolean, menuAc: () -> Unit, aramaAc
             )
             // Büyüteç internette arar; Müziklerim ve Mix kendi arama kutusunu kullanır
             if (secili == 0) {
-                Box(Modifier.size(36.dp).clip(CircleShape).drawBehind { drawRect(yuzeyZemin(ton())) }) {
+                Box(Modifier.size(36.dp).kalinYuzey({ yuzeyZemin(ton()) }, 18.dp, 3.dp)) {
                     SimgeDugme(Ikon.Ara, aramaAc, Color.White, kutu = 36.dp, boyut = 20.dp)
                 }
             }
@@ -429,8 +429,7 @@ fun Hap(yazi: String, secili: Boolean, tikla: () -> Unit) {
     val ton = LocalTon.current
     Box(
         Modifier
-            .clip(RoundedCornerShape(50))
-            .drawBehind { drawRect(if (secili) Vurgu else yuzeyZemin(ton())) }
+            .kalinYuzey({ if (secili) Vurgu else yuzeyZemin(ton()) }, 50.dp, 3.dp)
             .clickable(onClick = tikla)
             .padding(horizontal = 10.dp, vertical = 5.dp)
     ) {
@@ -751,8 +750,7 @@ fun OynatSatiri(
                 Modifier
                     .weight(1f)
                     .height(40.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .drawBehind { drawRect(yuzeyZemin(ton())) }
+                    .kalinYuzey({ yuzeyZemin(ton()) }, 20.dp, 3.dp)
                     .padding(start = 12.dp, end = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -795,8 +793,7 @@ fun OynatSatiri(
         Box(
             Modifier
                 .size(44.dp)
-                .clip(CircleShape)
-                .drawBehind { drawRect(Vurgu) }
+                .kalinYuzey({ Vurgu }, 22.dp, 3.dp)
                 .clickable {
                     if (liste.isEmpty()) return@clickable
                     if (buListedeCaliyor) model.oynatDuraklat()
