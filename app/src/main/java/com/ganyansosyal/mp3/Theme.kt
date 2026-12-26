@@ -77,11 +77,7 @@ fun DrawScope.yuvarlaklar(ton: Color, a: Float = DesenSiddeti) {
 }
 
 private fun DrawScope.yuvarlakCiz(c1: Color, c2: Color, c3: Color) {
-    val w = size.width
-    val h = size.height
-    drawCircle(c1, w * 0.285f, Offset(w * 0.80f, h * 0.88f))
-    drawCircle(c2, w * 0.361f, Offset(w * 0.08f, h * 0.52f))
-    drawCircle(c3, w * 0.247f, Offset(w * 0.86f, h * 0.16f))
+    // Daireler kaldırıldı: arka planda yalnızca renk geçişi kalır
 }
 
 /**
